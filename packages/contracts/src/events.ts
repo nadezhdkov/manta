@@ -1,0 +1,194 @@
+// Ported and trimmed from Navarch (packages/contracts/src/events.ts, MIT, same owner). Only the events the v1 core
+// needs; new types are added here first (contracts first). Workspaces are new in Manta (ADR 0002, architecture overview).
+import { z } from "zod";
+import { RunStatus, TaskStatus } from "./status.ts";
+
+/** Who caused an event. `device_id` names the paired device a mobile action came from. */
+export const Actor = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("user"), via: z.enum(["cli", "web", "mobile", "api"]), device_id: z.string().optional() }),
+  z.object({ kind: z.literal("system"), component: z.string() }),
+  z.object({
+    kind: z.literal("agent"),
+    profile: z.string(),
+    adapter: z.string(),
+    model: z.string().optional(),
+  }),
+]);
+export type Actor = z.infer<typeof Actor>;
+
+export const ErrorKind = z.enum([
+  "transient",
+  "rate_limited",
+  "fatal",
+  "policy_denied",
+  "budget_exceeded",
+  "cancelled",
+  "interrupted",
+]);
+export type ErrorKind = z.infer<typeof ErrorKind>;
+
+/** Reason of `running → interrupted → ready` when the user interrupts an agent to give it an instruction; not an attempt. */
+export const INSTRUCTION_INTERRUPT = "instruction";
+
+/** Reason of `running → interrupted → ready` when the user pauses a run; not an attempt either. */
+export const PAUSE_INTERRUPT = "pause";
+
+export const TaskError = z.object({
+  kind: ErrorKind,
+  message: z.string(),
+  /** For `rate_limited`: when the provider said the quota resets (ISO 8601), if it said so. */
+  retry_at: z.string().optional(),
+});
+export type TaskError = z.infer<typeof TaskError>;
+
+export const Billing = z.enum(["metered", "plan"]);
+export type Billing = z.infer<typeof Billing>;
+
+export const UsageRecord = z.object({
+  model: z.string(),
+  tokens_in: z.number().int().nonnegative(),
+  tokens_out: z.number().int().nonnegative(),
+  cached_tokens: z.number().int().nonnegative(),
+  cost: z.number().nonnegative(),
+  latency_ms: z.number().int().nonnegative().optional(),
+  /**
+   * `metered`: billed per use (API keys); `plan`: included in a subscription or free tier, where `cost` is only an
+   * API-equivalent figure. Budgets count `metered` only; absent means `metered`.
+   */
+  billing: Billing.optional(),
+});
+export type UsageRecord = z.infer<typeof UsageRecord>;
+
+/** Payload schema for each event type. */
+export const EventPayloads = {
+  /** A registered repository (or plain folder) on the daemon's machine. */
+  "project.added": z.object({ project_id: z.string(), name: z.string(), repo: z.string().nullable(), path: z.string() }),
+  "project.removed": z.object({ project_id: z.string() }),
+  /**
+   * A working copy of a project: a git worktree on its own branch, or a folder (no git assumptions: Orca's "folder
+   * workspaces"). A run has exactly one workspace; a workspace may have no run (manual work).
+   */
+  "workspace.created": z.object({
+    workspace_id: z.string(),
+    project_id: z.string(),
+    name: z.string(),
+    kind: z.enum(["worktree", "folder"]),
+    path: z.string(),
+    /** Absent for folders. */
+    branch: z.string().optional(),
+    base_commit: z.string().optional(),
+  }),
+  "workspace.deleted": z.object({ workspace_id: z.string() }),
+  /** Control of a workspace moved between an agent and the human (the "hand-off" of the architecture overview). */
+  "workspace.handoff": z.object({
+    workspace_id: z.string(),
+    to: z.enum(["human", "agent"]),
+    note: z.string().optional(),
+  }),
+  "run.created": z.object({
+    /** The run's codename, e.g. "calm-manta"; derived from the id when absent. */
+    name: z.string().optional(),
+    workspace_id: z.string(),
+    prompt: z.string(),
+    budget: z.number().nonnegative(),
+    adapter: z.string(),
+    profile: z.string(),
+    allow_commands: z.array(z.string()),
+    setup_commands: z.array(z.string()).optional(),
+    model: z.string().optional(),
+    /** The Flow this run executes (the flow engine arrives in M1 #4). */
+    flow_name: z.string().optional(),
+    /** From `.manta/project.yaml` at the base commit, else the daemon's default. */
+    autonomy_level: z.number().int().min(0).max(4).optional(),
+    protected_paths: z.array(z.string()).optional(),
+  }),
+  "run.status_changed": z.object({ from: RunStatus, to: RunStatus, reason: z.string().optional() }),
+  "task.created": z.object({
+    node_id: z.string(),
+    type: z.string(),
+    profile: z.string(),
+    adapter: z.string(),
+    max_attempts: z.number().int().positive(),
+    /** 1 for the first pass; loop nodes create one task per iteration. */
+    iteration: z.number().int().positive().optional(),
+    /** The run state while this task is in progress. */
+    stage: RunStatus.optional(),
+    /** For action nodes: the operation, e.g. `verification.run`. */
+    uses: z.string().optional(),
+    /** Inputs resolved when the task was created, rendered as text for the agent's prompt. */
+    inputs: z.record(z.string(), z.string()).optional(),
+  }),
+  "task.status_changed": z.object({
+    from: TaskStatus,
+    to: TaskStatus,
+    attempt: z.number().int().nonnegative(),
+    reason: z.string().optional(),
+    error: TaskError.optional(),
+    /** On `failed → ready` after a rate limit: the task is not dispatched before this time (ISO 8601). */
+    not_before: z.string().optional(),
+  }),
+  "task.progress": z.object({ message: z.string(), tool: z.string().optional() }),
+  "task.completed": z.object({
+    status: z.enum(["succeeded", "failed", "needs_input"]),
+    summary: z.string(),
+    cost: z.number().nonnegative(),
+    duration_ms: z.number().int().nonnegative(),
+    error: TaskError.optional(),
+    /** What later nodes can read as `nodes.<id>.outputs`. */
+    outputs: z.record(z.string(), z.unknown()).optional(),
+  }),
+  "model.call.completed": UsageRecord,
+  "approval.requested": z.object({
+    approval_id: z.string(),
+    action: z.string(),
+    resource: z.string(),
+    reason: z.string(),
+    /** What will happen, shown to whoever decides. */
+    summary: z.string(),
+    /** Options the approver may pick when approving, the default first. */
+    choices: z.array(z.string()).min(1).optional(),
+  }),
+  "approval.decided": z.object({
+    approval_id: z.string(),
+    decision: z.enum(["approved", "rejected"]),
+    reason: z.string().optional(),
+    choice: z.string().optional(),
+  }),
+  "policy.denied": z.object({ action: z.string(), resource: z.string(), reason: z.string() }),
+} as const;
+
+export type EventType = keyof typeof EventPayloads;
+export const EventType = z.enum(Object.keys(EventPayloads) as [EventType, ...EventType[]]);
+export type EventPayload<T extends EventType> = z.infer<(typeof EventPayloads)[T]>;
+
+/** The event schema version stored with every event; bump only with a migration. */
+export const EVENT_SCHEMA_VERSION = 1;
+
+export type MantaEvent<T extends EventType = EventType> = {
+  [K in T]: {
+    id: string;
+    seq: number;
+    ts: string;
+    type: K;
+    run_id: string | null;
+    task_id: string | null;
+    actor: Actor;
+    payload: EventPayload<K>;
+    schema_version: typeof EVENT_SCHEMA_VERSION;
+  };
+}[T];
+
+/** An event before the store assigns `id`, `seq` and `ts`. */
+export type NewEvent<T extends EventType = EventType> = {
+  [K in T]: {
+    type: K;
+    run_id: string | null;
+    task_id: string | null;
+    actor: Actor;
+    payload: EventPayload<K>;
+  };
+}[T];
+
+export function parsePayload<T extends EventType>(type: T, payload: unknown): EventPayload<T> {
+  return EventPayloads[type].parse(payload) as EventPayload<T>;
+}

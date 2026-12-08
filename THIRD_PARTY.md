@@ -5,9 +5,26 @@ its origin in a header comment and is listed here.
 
 | Origin | License | What Manta uses | Where |
 |---|---|---|---|
-| [Navarch](https://github.com/nadezhdkov/nav) | MIT, © 2026 nadezhdkov (same owner) | core packages ported in M1 ([ADR 0002](docs/decisions/0002-foundation.md)) | to be listed as they are ported |
+| [Navarch](https://github.com/nadezhdkov/nav) | MIT, © 2026 nadezhdkov (same owner), commit `dd656c9` | core packages ported in M1 ([ADR 0002](docs/decisions/0002-foundation.md)) | see the table below |
 | [Orca](https://github.com/stablyai/orca) | MIT, © 2026 Lovecast Inc. | design ideas; any ported module is listed here with the notice below | none yet |
 | [VS Code (Code - OSS)](https://github.com/microsoft/vscode) | MIT, © Microsoft Corporation | a VS Code server run as a separate program, not part of Manta's source ([ADR 0003](docs/decisions/0003-vscode-in-the-browser.md)) | none yet |
+
+## Ported from Navarch
+
+Each file names its origin in a header comment. "Trimmed" means features Manta does not have yet were left out.
+
+| Manta | From Navarch | Changes |
+|---|---|---|
+| `packages/contracts/src/ids.ts` | `packages/contracts/src/ids.ts` | own monotonic ULID instead of the `ulid` package; Manta's id prefixes |
+| `packages/contracts/src/status.ts` | same | none (task and run state machines) |
+| `packages/contracts/src/redact.ts` | same | device token prefix `mt[dr]_` |
+| `packages/contracts/src/events.ts` | same | trimmed to the v1 core; adds `workspace.*`; `run.created` points at a workspace |
+| `packages/contracts/src/grant.ts` | `ToolGrant` in `packages/contracts/src/adapter.ts` | none |
+| `packages/contracts/src/names.ts` | `apps/daemon/src/orchestrator/names.ts` | sea creatures instead of ships |
+| `packages/event-store/src/chain.ts` | `apps/daemon/src/events/chain.ts` | no unhashed "legacy" prefix |
+| `packages/event-store/src/schema.ts`, `projections.ts`, `store.ts` | `apps/daemon/src/events/` | trimmed; workspaces; invariants on parents; projections versioned by `PRAGMA user_version` |
+| `packages/policy/src/commands.ts` | `packages/adapters/kit/src/commands.ts` | none |
+| `packages/policy/src/engine.ts` | `apps/daemon/src/policy/engine.ts` | trimmed to the v1 core; `manta/*` branches; workspace and hand-off actions |
 
 ## MIT License text (applies to the MIT components above)
 

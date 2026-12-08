@@ -27,8 +27,8 @@ Goal: prove the thesis end to end on the smallest surface.
 
 | # | Pull request | Notes |
 |---|---|---|
-| 1 | Monorepo, toolchain, `make verify` | in review: pnpm, Node ≥ 24, TypeScript 7, Vitest 5, CI on Node 24 and 26, `@manta/contracts` (runtime paths, `MANTA_HOME`), `.agents/rules` |
-| 2 | Port `contracts`, event store, Policy Engine | from Navarch, renamed `@manta/*`, tests kept |
+| 1 | Monorepo, toolchain, `make verify` | PR #1: pnpm, Node ≥ 24, TypeScript 7, Vitest 5, CI on Node 24 and 26, `@manta/contracts` (runtime paths, `MANTA_HOME`), `.agents/rules` |
+| 2 | Port `contracts`, event store, Policy Engine | in review: `@manta/contracts` (ids, state machines, redaction, core events incl. workspaces), `@manta/event-store` (SQLite log, hash chain, projections with invariants, replay), `@manta/policy` (rules, command allowlist, task grants); 60 tests |
 | 3 | Port `runner` + workspaces | worktree create/delete, `.manta/project.yaml` setup script, `.worktreeinclude` |
 | 4 | Port `adapters` (claude-code, codex) + `flow-engine` with the `task` Flow | a prompt run in a workspace |
 | 5 | `mantad` gateway: token sign-in, static UI, WS events | |

@@ -74,6 +74,18 @@ Status: accepted, nothing implemented yet. Built on [ADR 0002](../decisions/0002
 - Storage: SQLite (`node:sqlite`), state under `~/.manta/` (`MANTA_HOME` to change it).
 - VS Code: see [research/vscode.md](../research/vscode.md).
 
+## Packages (M1)
+
+| Package | Role |
+|---|---|
+| `@manta/contracts` | ids, run and task state machines, event schemas (Zod), redaction, runtime paths |
+| `@manta/event-store` | append-only SQLite log with hash chain, transactional projections, replay |
+| `@manta/policy` | Policy Engine: rules by actor and action, command allowlist, task grants |
+
+Invariants the store enforces when it projects an event: a workspace needs a live project, a run a live workspace, a task
+a run; a workspace with an unfinished run cannot be deleted, nor a project with workspaces; run and task transitions
+follow their state machines; an approval is decided once and only with one of its choices.
+
 ## Runtime layout
 
 ```
