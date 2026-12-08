@@ -1,0 +1,40 @@
+# Roadmap
+
+Milestones are in [CHARTER.md](../CHARTER.md), section 5. Status:
+
+| | Content | Status |
+|---|---|---|
+| M0 | Documentation: charter, research, architecture, first decisions | done |
+| M1 | Spike: three surfaces, one daemon | not started |
+| M2 | Workbench | not started |
+| M3 | Mobile | not started |
+| M4 | Flows everywhere | not started |
+| M5 | v1.0 | not started |
+
+## M0 plan
+
+| # | Task | Status |
+|---|---|---|
+| 1 | Analyse Navarch, Orca, VS Code ([research/](research/)) | done |
+| 2 | Charter, architecture, ADRs 0001–0005 | accepted |
+| 3 | Owner answers the open questions ([CHARTER.md](../CHARTER.md) §6): license, repository, VS Code build, where the daemon lives | answered ([ADR 0006](decisions/0006-license-and-defaults.md)) |
+| 4 | Visual identity: logo, banner, tokens ([brand.md](brand.md)) | done: owner's logo, banners |
+| 5 | Repository scaffolding: `AGENTS.md` rules in `.agents/`, `.github/` PR template and CI, `Makefile`, changelog | with M1 #1 |
+
+## M1 plan
+
+Goal: prove the thesis end to end on the smallest surface.
+
+| # | Pull request | Notes |
+|---|---|---|
+| 1 | Monorepo, toolchain, `make verify` | pnpm, Node 24, TypeScript, Vitest; CI |
+| 2 | Port `contracts`, event store, Policy Engine | from Navarch, renamed `@manta/*`, tests kept |
+| 3 | Port `runner` + workspaces | worktree create/delete, `.manta/project.yaml` setup script, `.worktreeinclude` |
+| 4 | Port `adapters` (claude-code, codex) + `flow-engine` with the `task` Flow | a prompt run in a workspace |
+| 5 | `mantad` gateway: token sign-in, static UI, WS events | |
+| 6 | Web UI skeleton: Home, Run (graph), Workspace list | Vue 3, from Navarch's components |
+| 7 | **VS Code spike** ([ADR 0003](decisions/0003-vscode-in-the-browser.md)) | code-server vs OpenVSCode Server vs own `reh-web`; memory, start time, proxy under `/code/<ws>/`, auth off behind the gateway |
+| 8 | Code host: open a workspace in VS Code from the Run screen | idle shutdown |
+| 9 | Phone over Tailscale: pairing, Home and Run on a phone | from Navarch's device sessions |
+
+Exit: a run started from the phone, its agent editing files, the same files changing live in VS Code on the desktop.

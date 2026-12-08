@@ -1,0 +1,35 @@
+# 0003: VS Code in the browser, served by Manta, one per workspace
+
+Status: accepted (owner, 2026-12-08).
+
+## Context
+
+The owner wants an IDE inside Manta to read code, adjust it and watch agents edit it. Orca has Monaco only. The VS Code
+source (MIT) builds a web server target (`vscode-reh-web`); Microsoft's own product, marketplace and several extensions
+are not open. Facts in [research/vscode.md](../research/vscode.md).
+
+## Decision
+
+1. Each workspace can be opened in a **VS Code workbench served by `mantad`** at `/code/<workspace>/`, through the same
+   gateway, sign-in, device sessions and policy as the rest of Manta. The VS Code server binds to loopback with a random
+   connection token and is never exposed directly.
+2. Extensions come from **Open VSX**. No Microsoft marketplace, no proprietary extensions, no Microsoft branding.
+3. **M1 spike decides the build:** an existing MIT distribution (code-server or OpenVSCode Server) first; our own
+   pinned `reh-web` build if the distribution's patches or auth get in the way. The spike records versions, memory per
+   workspace and start time.
+4. On **phones**, Manta shows a Monaco viewer with quick edits instead of the workbench; "Open in VS Code" is offered on
+   tablets and desktops.
+5. A **Manta extension for VS Code** (M2) shows the workspace's run and agent and lets the user send it a note.
+
+## Alternatives
+
+- **Monaco only, like Orca.** Light, but no extensions, language servers or debugger: not what the owner asked for.
+- **`code serve-web` (Microsoft's CLI).** Downloads Microsoft's licensed server; not ours to redistribute or wrap.
+- **Fork VS Code.** Far beyond one person's maintenance budget.
+
+## Consequences
+
+- 🟢 A real IDE per workspace, live view of agents' edits, from any desktop browser.
+- 🟡 Memory: one VS Code server per open workspace costs hundreds of MB; idle servers are stopped after a timeout.
+- 🟡 Users of Pylance, Live Share or Remote-SSH must use open alternatives.
+- 🔴 Facts about code-server and OpenVSCode Server come from their documentation and are not yet checked here.

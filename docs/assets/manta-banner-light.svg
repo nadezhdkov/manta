@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 240" width="960" height="240">
+  <rect width="960" height="240" rx="16" fill="#F7F9FC"/>
+  <g transform="translate(165 70) scale(1.25)">
+    <path d="M60 24 C43 9 20 11 3 6 C10 34 33 55 53 51 L60 76 L67 51 C87 55 110 34 117 6 C100 11 77 9 60 24Z" fill="#a89af5"/>
+    <path d="M60 24 L60 66 L53 51 C33 55 10 34 3 6 C20 20 43 26 60 24" fill="#7364cb"/>
+    <path d="M49 24 L55 12 L60 24 L65 12 L71 24" fill="#a89af5"/>
+  </g>
+  <text x="335" y="135" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="72" font-weight="600" letter-spacing="10" fill="#0F172A">manta</text>
+  <text x="339" y="172" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="18" letter-spacing="3" fill="#5B6678">AGENTIC DEVELOPMENT ENVIRONMENT</text>
+</svg>
