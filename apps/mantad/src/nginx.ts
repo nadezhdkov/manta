@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, isAbsolute, join } from "node:path";
 import { redact } from "@manta/contracts";
+import { CSP, IMMUTABLE_CACHE, MIME_TYPES } from "./web.ts";
 
 /**
  * The edge: an nginx that mantad starts, configures and stops. It faces the clients (the public port) and takes the
@@ -14,8 +15,6 @@ import { redact } from "@manta/contracts";
 export const EDGE_BODY_LIMIT = "64k";
 const TOKEN = /^[0-9a-f]{32,}$/;
 const HOSTNAME = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/i;
-/** The web UI loads nothing from anywhere else, runs no inline script and cannot be framed. */
-export const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const SAFE_PATH = /^[^"\\$;{}\r\n\0]+$/;
 
 export type EdgeConfig = {
@@ -46,6 +45,10 @@ export function renderNginxConfig(c: EdgeConfig): string {
   for (const h of hosts) if (!HOSTNAME.test(h)) throw new Error(`invalid host name ${JSON.stringify(h)}`);
   const dir = (name: string) => quoted(join(c.dir, name));
   const up = `127.0.0.1:${c.upstreamPort}`;
+  // `types` wants one line per type, with every extension that has it.
+  const byType = new Map<string, string[]>();
+  for (const [ext, type] of Object.entries(MIME_TYPES)) byType.set(type, [...(byType.get(type) ?? []), ext]);
+  const typesBlock = [...byType].map(([type, exts]) => `    ${type} ${exts.join(" ")};\n`).join("");
   const json = (status: number, error: string, message: string) => `return ${status} '{"error":"${error}","message":"${message}"}'`;
   const proxy = `
       proxy_pass http://${up};
@@ -66,7 +69,7 @@ export function renderNginxConfig(c: EdgeConfig): string {
     location /assets/ {
       root ${quoted(c.webRoot)};
       default_type application/octet-stream;
-      try_files $uri =404;${headers("public, max-age=31536000, immutable")}
+      try_files $uri =404;${headers(IMMUTABLE_CACHE)}
     }
 
     location ~ /\\. { return 404; }
@@ -96,17 +99,7 @@ http {
   # The types of what the UI is made of, here and not from the distribution's mime.types (its path varies). Anything
   # else is a download, never something a browser runs.
   types {
-    text/html html;
-    text/css css;
-    text/javascript js mjs;
-    application/json json map;
-    application/manifest+json webmanifest;
-    image/svg+xml svg;
-    image/png png;
-    image/x-icon ico;
-    font/woff2 woff2;
-    text/plain txt;
-  }
+${typesBlock}  }
   map_hash_bucket_size 128; # the key "Bearer <64 hex>" does not fit the default 64
   client_body_temp_path ${dir("tmp/client")};
   proxy_temp_path ${dir("tmp/proxy")};

@@ -19,7 +19,8 @@ well-known piece faces the network (the phone reaches it through `tailscale serv
    `MANTA_HOSTS` (a Tailscale name); rejects a request without the bearer token before it reaches Node (the token is
    also accepted as `?token=` on the event stream only); limits requests per address (30 a second, burst 60) and
    connections per address; limits bodies to 64 KiB; keeps event streams unbuffered; adds security headers; hides its
-   version; logs without query strings or the `Authorization` header. The static web UI (M1 #6) will be served by it.
+   version; logs without query strings or the `Authorization` header. It serves the static web UI. Without nginx the
+   daemon serves the same files itself, with the same types, CSP and cache rules (`apps/mantad/src/web.ts`).
 4. **What stays in the daemon:** the token check (constant time), strict validation, the Policy Engine, and every
    decision about what a request may do. The daemon behind nginx has no per-address rate limiting, because every request
    comes from nginx's address; in direct mode (below) it does it itself.
