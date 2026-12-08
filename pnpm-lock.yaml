@@ -242,6 +242,15 @@ importers:
         specifier: ~4.6.7
         version: 4.6.7
 
+  packages/verification:
+    dependencies:
+      '@manta/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@manta/runner':
+        specifier: workspace:*
+        version: link:../runner
+
 packages:
 
   '@jridgewell/resolve-uri@3.1.3':
