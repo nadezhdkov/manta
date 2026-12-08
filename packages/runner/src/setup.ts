@@ -1,6 +1,6 @@
-import { execFile } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { redact } from "@manta/contracts";
+import { commandArgv, minimalEnv, redactedTail, runCommand } from "./command.ts";
 
 /**
  * Runs a project's `setup` commands (from `.manta/project.yaml`) in a worktree, once, before an agent starts.
@@ -43,37 +43,13 @@ export const DEFAULT_SETUP_TIMEOUT_MS = 10 * 60 * 1000;
 /** How much output a step keeps. */
 export const MAX_OUTPUT_BYTES = 4 * 1024;
 
-/** Variables a setup command is given from the daemon's environment. Nothing that carries a credential by name. */
-const PASSTHROUGH = ["PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "TERM"];
-
-function minimalEnv(extra: Readonly<Record<string, string>> = {}): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { CI: "1", GIT_TERMINAL_PROMPT: "0" };
-  for (const name of PASSTHROUGH) {
-    const value = process.env[name];
-    if (value !== undefined) env[name] = value;
-  }
-  return { ...env, ...extra };
-}
-
-/** Redacts the whole text first, then keeps its tail, so a secret cut at the boundary cannot slip past a pattern. */
-function tail(text: string): string {
-  const safe = redact(text);
-  const buf = Buffer.from(safe, "utf8");
-  return buf.length <= MAX_OUTPUT_BYTES ? safe : `…${buf.subarray(buf.length - MAX_OUTPUT_BYTES).toString("utf8")}`;
-}
-
-function runOne(argv: string[], cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<Omit<SetupStep, "command" | "durationMs">> {
-  return new Promise((resolve) => {
-    execFile(argv[0]!, argv.slice(1), { cwd, env, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, killSignal: "SIGKILL" }, (err, stdout, stderr) => {
-      const output = tail(`${stdout}${stderr}`);
-      if (!err) return resolve({ status: "ok", code: 0, output });
-      const e = err as NodeJS.ErrnoException & { killed?: boolean; code?: number | string };
-      if (e.killed) return resolve({ status: "timeout", output });
-      if (typeof e.code === "number") return resolve({ status: "failed", code: e.code, output });
-      // Could not start at all (not found, not executable).
-      return resolve({ status: "error", output: tail(`${e.message}\n${output}`) });
-    });
-  });
+async function runOne(command: string, cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<Omit<SetupStep, "command" | "durationMs">> {
+  const result = await runCommand(commandArgv(command), { cwd, env, timeoutMs });
+  const output = redactedTail(result.output, MAX_OUTPUT_BYTES);
+  if (result.spawnError !== undefined) return { status: "error", output: redactedTail(`${result.spawnError}\n${result.output}`, MAX_OUTPUT_BYTES) };
+  if (result.timedOut) return { status: "timeout", output };
+  if (result.code === 0) return { status: "ok", code: 0, output };
+  return { status: "failed", ...(result.code !== null ? { code: result.code } : {}), output };
 }
 
 export async function runSetup(options: SetupOptions): Promise<SetupResult> {
@@ -96,7 +72,7 @@ export async function runSetup(options: SetupOptions): Promise<SetupResult> {
       steps.push({ command: redact(command), status: "denied", output: "", durationMs: Date.now() - started });
       return { ok: false, steps, skipped: commands.slice(index + 1).map(redact) };
     }
-    const result = await runOne(command.split(" "), cwd, env, timeoutMs);
+    const result = await runOne(command, cwd, env, timeoutMs);
     steps.push({ command: redact(command), ...result, durationMs: Date.now() - started });
     if (result.status !== "ok") return { ok: false, steps, skipped: commands.slice(index + 1).map(redact) };
   }

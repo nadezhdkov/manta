@@ -36,6 +36,10 @@ Each file names its origin in a header comment. "Trimmed" means features Manta d
 | `packages/flow-engine/src/check.ts`, `flow.ts` | same | trimmed to the five node types; only the `verification.run` action; no plan revision, subflow catalog or PR step |
 | `packages/flow-engine/test/flow.test.ts` | `test/flow.test.ts`, `test/progress.test.ts` | trimmed; new tests for refused node types, the Navarch `apiVersion`, approval with `when`, and `progress` |
 | `flows/task.yaml` | `flows/task.yaml` | `manta/v1` |
+| `packages/runner/src/command.ts` | `packages/runner/src/shell.ts` | no `sh -c`: a program and its arguments; output delivered in whole lines with UTF-8 decoding; SIGTERM then SIGKILL; `minimalEnv` and `redactedTail` added |
+| `packages/contracts/src/verification.ts` | `VerificationCheck`, `VerificationReport` in `packages/contracts/src/work.ts` | without the container sandbox fields |
+| `packages/verification/src/index.ts` | `packages/verification/src/index.ts` | no container mode; checks run without a shell; output redacted line by line; `matchesPath` rewritten without a regular expression |
+| `packages/verification/test/verification.test.ts` | same | no container tests; checks written as programs; new tests for redaction, timeout, missing programs and matcher speed |
 | `test/no-real-agents.ts` | same | no Grok home; `manta-test-` temp root |
 | `packages/policy/src/commands.ts` | `packages/adapters/kit/src/commands.ts` | none |
 | `packages/policy/src/engine.ts` | `apps/daemon/src/policy/engine.ts` | trimmed to the v1 core; `manta/*` branches; workspace and hand-off actions |

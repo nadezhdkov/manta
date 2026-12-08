@@ -3,3 +3,4 @@ export { BRANCH_PREFIX, assertManagedBranch, branchFor, createWorktree, isInside
 export { copyIncluded, parseWorktreeInclude, type IncludeReport } from "./include.ts";
 export { CONFIG_PATH, MAX_CONFIG_BYTES, ProjectConfig, ProjectConfigError, commitExists, parseProjectConfig, readProjectConfig, type ProjectConfig as ProjectConfigType } from "./project-config.ts";
 export { DEFAULT_SETUP_TIMEOUT_MS, MAX_OUTPUT_BYTES, runSetup, type SetupOptions, type SetupResult, type SetupStatus, type SetupStep } from "./setup.ts";
+export { PASSTHROUGH_ENV, commandArgv, minimalEnv, redactedTail, runCommand, type CommandOptions, type CommandResult } from "./command.ts";
