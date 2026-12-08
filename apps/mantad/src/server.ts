@@ -1,0 +1,187 @@
+// Adapted from Navarch (apps/daemon/src/api/server.ts, MIT, same owner), reduced to the M1 Core API: projects, runs,
+// approvals and events. Surfaces hold no logic (architecture rule 1): every route calls the store or the orchestrator.
+import { basename, isAbsolute } from "node:path";
+import { newId, type Actor, type MantaEvent } from "@manta/contracts";
+import { OrchestratorError } from "@manta/orchestrator";
+import { toplevel } from "@manta/runner";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
+import { z } from "zod";
+import type { Daemon } from "./daemon.ts";
+import { RateLimiter } from "./rate-limit.ts";
+import { safeEqual } from "./token.ts";
+
+/** The local token's holder: the CLI or a browser on this machine. Phone sign-in comes with M1 #9. */
+const caller: Actor = { kind: "user", via: "api" };
+const ALLOWED_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+const BODY_LIMIT = 64 * 1024;
+const STREAM_BACKLOG_LIMIT = 1024 * 1024;
+const HEARTBEAT_MS = 15_000;
+
+const AddProject = z.strictObject({ path: z.string().min(1), name: z.string().min(1).max(100).optional() });
+const StartRun = z.strictObject({
+  project_id: z.string().min(1),
+  prompt: z.string().min(1).max(100_000),
+  flow: z.string().min(1).optional(),
+  adapter: z.string().min(1).optional(),
+  model: z.string().min(1).optional(),
+  budget: z.number().nonnegative().optional(),
+});
+const Decide = z.strictObject({ decision: z.enum(["approved", "rejected"]), reason: z.string().max(2000).optional(), choice: z.string().optional() });
+const Paging = z.object({ after: z.coerce.number().int().nonnegative().optional(), limit: z.coerce.number().int().min(1).max(1000).optional() });
+
+class HttpError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export async function buildServer(daemon: Daemon, opts: { now?: () => number } = {}): Promise<FastifyInstance> {
+  const app = Fastify({ logger: false, bodyLimit: BODY_LIMIT, forceCloseConnections: true });
+  const { store, orchestrator } = daemon;
+  // Failed sign-ins are counted per address and block it for the rest of the minute; everything else is capped too.
+  const failures = new RateLimiter(10, 60_000, opts.now);
+  const traffic = new RateLimiter(600, 60_000, opts.now);
+
+  app.addHook("onRequest", async (req, reply) => {
+    // A browser pointed at another name that resolves to this address (DNS rebinding) must not reach the daemon.
+    const host = (req.headers.host ?? "").replace(/:\d+$/, "").toLowerCase();
+    if (!ALLOWED_HOSTS.has(host)) return reply.code(403).send({ error: "forbidden", message: "unexpected Host header" });
+    const ip = req.ip;
+    if (failures.blocked(ip) || !traffic.hit(ip)) return reply.code(429).send({ error: "rate_limited", message: "too many requests" });
+    if (req.method === "GET" && req.routeOptions.url === "/health") return;
+    // EventSource cannot set headers, so only the event stream accepts the token in the query string.
+    const header = req.headers.authorization ?? "";
+    const query = req.routeOptions.url === "/api/events" ? ((req.query as { token?: string }).token ?? "") : "";
+    const given = header.startsWith("Bearer ") ? header.slice(7) : query;
+    if (!safeEqual(given, daemon.token)) {
+      failures.hit(ip);
+      return reply.code(401).send({ error: "unauthorized", message: "missing or invalid token" });
+    }
+  });
+
+  app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof HttpError) return reply.code(err.status).send({ error: err.code, message: err.message });
+    if (err instanceof z.ZodError) return reply.code(400).send({ error: "invalid_request", message: err.issues[0] ? `${err.issues[0].path.join(".") || "(body)"}: ${err.issues[0].message}` : "invalid request" });
+    if (err instanceof OrchestratorError) {
+      const status = err.code.startsWith("unknown_") ? 404 : err.code === "policy_denied" ? 403 : err.code === "already_decided" ? 409 : 400;
+      return reply.code(status).send({ error: err.code, message: err.message });
+    }
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status && status < 500) return reply.code(status).send({ error: "bad_request", message: (err as Error).message });
+    // Never leak internals (paths, stack traces) to a client.
+    console.error(`mantad: ${(err as Error).stack ?? err}`);
+    return reply.code(500).send({ error: "internal", message: "internal error" });
+  });
+
+  // Open event streams end with the server, at once, instead of waiting for their clients to hang up.
+  const streams = new Set<{ end(): void }>();
+  app.addHook("onClose", async () => {
+    for (const s of streams) s.end();
+  });
+
+  app.get("/health", async () => ({ ok: true }));
+
+  // --- projects ---
+  app.get("/api/projects", async () => store.listProjects());
+  app.post("/api/projects", async (req, reply) => {
+    const body = AddProject.parse(req.body);
+    if (!isAbsolute(body.path)) throw new HttpError(400, "invalid_request", "path must be absolute");
+    const decision = daemon.policy.decide(caller, "project.add", body.path, { autonomyLevel: 0 });
+    if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
+    let root: string;
+    try {
+      root = await toplevel(body.path);
+    } catch {
+      throw new HttpError(400, "invalid_repo", `${body.path} is not inside a git repository`);
+    }
+    if (store.listProjects().some((p) => p.path === root)) throw new HttpError(409, "conflict", `${root} is already a project`);
+    const project_id = newId("prj");
+    store.append([{ type: "project.added", run_id: null, task_id: null, actor: caller, payload: { project_id, name: body.name ?? basename(root), repo: null, path: root } }]);
+    return reply.code(201).send(store.getProject(project_id));
+  });
+
+  // --- runs ---
+  app.get("/api/runs", async () => store.listRuns());
+  app.post("/api/runs", async (req, reply) => {
+    const run = await orchestrator.startRun(StartRun.parse(req.body), caller);
+    daemon.driveInBackground(run.id);
+    return reply.code(202).send(run);
+  });
+  app.get("/api/runs/:ref", async (req) => {
+    const run = runOf(req);
+    return { run, workspace: store.getWorkspace(run.workspace_id), tasks: store.tasksOfRun(run.id), approvals: store.listApprovals().filter((a) => a.run_id === run.id) };
+  });
+  app.get("/api/runs/:ref/events", async (req) => {
+    const run = runOf(req);
+    const q = Paging.parse(req.query);
+    return store.events({ runId: run.id, afterSeq: q.after ?? 0, limit: q.limit ?? 500 });
+  });
+  app.post("/api/runs/:ref/cancel", async (req, reply) => {
+    await orchestrator.cancel(runOf(req).id, caller);
+    return reply.code(200).send(runOf(req));
+  });
+
+  // --- approvals ---
+  app.get("/api/approvals", async (req) => {
+    const status = z.enum(["pending", "approved", "rejected"]).optional().parse((req.query as { status?: string }).status);
+    return store.listApprovals(status);
+  });
+  app.post("/api/approvals/:id/decide", async (req) => {
+    const { id } = req.params as { id: string };
+    const body = Decide.parse(req.body);
+    const approval = store.getApproval(id);
+    if (!approval) throw new HttpError(404, "unknown_approval", `no approval ${id}`);
+    orchestrator.decide(id, body.decision, caller, body.reason, body.choice);
+    daemon.driveInBackground(approval.run_id);
+    return store.getApproval(id);
+  });
+
+  // --- events (server-sent events) ---
+  app.get("/api/events", async (req, reply) => {
+    const q = z.object({ after: z.coerce.number().int().nonnegative().optional(), run: z.string().optional() }).parse(req.query);
+    const lastId = Number(req.headers["last-event-id"]);
+    const runId = q.run ? runOf({ params: { ref: q.run } } as unknown as FastifyRequest).id : undefined;
+    stream(req, reply, q.after ?? (Number.isInteger(lastId) && lastId > 0 ? lastId : 0), runId);
+  });
+
+  function runOf(req: FastifyRequest) {
+    const { ref } = req.params as { ref: string };
+    const run = store.getRun(ref);
+    if (!run) throw new HttpError(404, "unknown_run", `no run ${ref}`);
+    return run;
+  }
+
+  /** Replays what the client missed, then follows live. The replay is synchronous, so no event can fall between. */
+  function stream(req: FastifyRequest, reply: FastifyReply, after: number, runId: string | undefined): void {
+    reply.hijack();
+    const res = reply.raw;
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive", "x-accel-buffering": "no" });
+    streams.add(res);
+    res.write(": connected\n\n"); // flushes the headers now, not at the first event
+    let last = after;
+    const send = (e: MantaEvent) => {
+      if (e.seq <= last || (runId && e.run_id !== runId)) return;
+      last = e.seq;
+      res.write(`id: ${e.seq}\nevent: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`);
+      // A client that stops reading must not make the daemon hold its backlog.
+      if (res.writableLength > STREAM_BACKLOG_LIMIT) res.destroy();
+    };
+    for (let page = store.events({ ...(runId ? { runId } : {}), afterSeq: last, limit: 500 }); page.length; page = store.events({ ...(runId ? { runId } : {}), afterSeq: last, limit: 500 })) {
+      for (const e of page) send(e);
+    }
+    const unsubscribe = store.subscribe(send);
+    const heartbeat = setInterval(() => res.write(": keep-alive\n\n"), HEARTBEAT_MS);
+    req.raw.on("close", () => {
+      streams.delete(res);
+      clearInterval(heartbeat);
+      unsubscribe();
+    });
+  }
+
+  return app;
+}
