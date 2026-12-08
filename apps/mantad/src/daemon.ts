@@ -12,6 +12,7 @@ import { parseFlow } from "@manta/flow-engine";
 import { Orchestrator, type OrchestratorDeps } from "@manta/orchestrator";
 import { PolicyEngine } from "@manta/policy";
 import type { FastifyInstance } from "fastify";
+import { Edge, type EdgeConfig } from "./nginx.ts";
 import { buildServer } from "./server.ts";
 import { loadToken } from "./token.ts";
 
@@ -40,6 +41,11 @@ export type DaemonOptions = {
   adapters?: readonly AgentAdapter[];
   defaultAdapter?: string;
   flowsDir?: string;
+  /**
+   * Put nginx in front: it listens on `port` and the daemon moves to a random loopback port behind it. Without it the
+   * daemon listens on `port` itself and does its own rate limiting.
+   */
+  edge?: { nginx: string; hosts?: readonly string[] };
   orchestrator?: Partial<Pick<OrchestratorDeps, "defaultAutonomy" | "defaultBudget" | "taskTimeoutMs" | "verifyTimeoutMs">>;
 };
 
@@ -52,6 +58,8 @@ export class Daemon {
   private readonly adapters: readonly AgentAdapter[];
   private readonly port: number;
   private app: FastifyInstance | undefined;
+  private edge: Edge | undefined;
+  private readonly edgeOptions: DaemonOptions["edge"];
   private listening: string | undefined;
   private readonly drives = new Set<Promise<void>>();
 
@@ -64,6 +72,7 @@ export class Daemon {
     this.adapters = options.adapters ?? [new ClaudeCodeAdapter(), new CodexAdapter()];
     if (!this.adapters.length) throw new Error("the daemon needs at least one adapter");
     this.port = options.port ?? DEFAULT_PORT;
+    this.edgeOptions = options.edge;
     const runtime = new AgentRuntime({
       adapters: new Map(this.adapters.map((a) => [a.id, a])),
       publish: (event) => void this.store.append([event]),
@@ -80,18 +89,31 @@ export class Daemon {
     });
   }
 
-  /** `http://127.0.0.1:<port>`, once started. */
+  /** What clients use: nginx's address when there is one, else the gateway's: `http://127.0.0.1:<port>`. */
   get url(): string {
     if (!this.listening) throw new Error("the daemon is not started");
     return this.listening;
   }
 
   async start(): Promise<void> {
-    this.app = await buildServer(this);
-    await this.app.listen({ host: HOST, port: this.port });
+    this.app = await buildServer(this, { behindProxy: !!this.edgeOptions });
+    await this.app.listen({ host: HOST, port: this.edgeOptions ? 0 : this.port });
     const address = this.app.server.address();
     if (!address || typeof address === "string") throw new Error("the gateway has no TCP address");
-    this.listening = `http://${HOST}:${address.port}`;
+    if (!this.edgeOptions) {
+      this.listening = `http://${HOST}:${address.port}`;
+      return;
+    }
+    const config: EdgeConfig = { dir: join(this.paths.home, "nginx"), port: this.port, upstreamPort: address.port, token: this.token, ...(this.edgeOptions.hosts ? { hosts: this.edgeOptions.hosts } : {}) };
+    this.edge = new Edge(this.edgeOptions.nginx, config);
+    try {
+      await this.edge.start();
+    } catch (err) {
+      await this.app.close();
+      this.edge = undefined;
+      throw err;
+    }
+    this.listening = this.edge.url;
   }
 
   /** Drives a run without making the caller wait. A crash of the loop is logged, redacted, never thrown at the caller. */
@@ -104,6 +126,7 @@ export class Daemon {
   }
 
   async stop(): Promise<void> {
+    await this.edge?.stop();
     await this.app?.close(); // also ends event streams
     await this.orchestrator.stop();
     await Promise.all([...this.drives]);

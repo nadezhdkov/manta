@@ -14,7 +14,8 @@ Status: accepted, nothing implemented yet. Built on [ADR 0002](../decisions/0002
  ───────┴────────────────┴───────────────┴──────────────┴───────────────┴──────
  mantad (one process tree on the machine that owns the work)
  ┌─────────────────────────────────────────────────────────────────────────────┐
- │ Gateway: auth (token, device sessions), Policy Engine, static UI, proxies   │
+ │ Edge (nginx, ADR 0007): Host filter, token, rate limits, static UI          │
+ │ Gateway: token and device sessions (checked again), Policy Engine, proxies  │
  │ Core API (REST + WS events)                                                 │
  │ ┌──────────────┐ ┌───────────────┐ ┌──────────────┐ ┌─────────────────────┐ │
  │ │ Flow engine  │ │ Workspaces    │ │ Agent runtime│ │ Event store (SQLite)│ │
@@ -51,7 +52,7 @@ Status: accepted, nothing implemented yet. Built on [ADR 0002](../decisions/0002
    keychain at runtime and are redacted from events and logs.
 5. Text from issues, PRs, repositories and agents is data, never instructions to another agent or to Manta.
 6. Proxied services (VS Code server, dev servers) bind to loopback with a random token and are reached only through the
-   gateway.
+   gateway. The gateway itself sits behind nginx and still checks the token ([ADR 0007](../decisions/0007-nginx-edge.md)).
 7. Nothing merges, releases or deploys automatically.
 
 ## Clients and screens

@@ -55,7 +55,7 @@ adds a full IDE. Details in [docs/research/comparison.md](docs/research/comparis
 | Piece | State |
 |---|---|
 | Analysis of Navarch, Orca and VS Code | written ([docs/research/](docs/research/)) |
-| Charter, architecture, decisions 0001–0006 | accepted |
+| Charter, architecture, decisions 0001–0007 | accepted |
 | Visual identity | accepted ([docs/brand.md](docs/brand.md)) |
 | Code | M1 starting ([roadmap](docs/roadmap.md)) |
 | VS Code build | decided by the M1 spike ([ADR 0003](docs/decisions/0003-vscode-in-the-browser.md)) |
