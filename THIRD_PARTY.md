@@ -23,6 +23,11 @@ Each file names its origin in a header comment. "Trimmed" means features Manta d
 | `packages/contracts/src/names.ts` | `apps/daemon/src/orchestrator/names.ts` | sea creatures instead of ships |
 | `packages/event-store/src/chain.ts` | `apps/daemon/src/events/chain.ts` | no unhashed "legacy" prefix |
 | `packages/event-store/src/schema.ts`, `projections.ts`, `store.ts` | `apps/daemon/src/events/` | trimmed; workspaces; invariants on parents; projections versioned by `PRAGMA user_version` |
+| `packages/contracts/src/adapter.ts` | `packages/contracts/src/adapter.ts` | a task runs in a `workspace` (`WorkspaceHandle`), not a "sandbox"; no container kind; `ToolGrant` is in `grant.ts` |
+| `packages/adapter-kit/src/process.ts` | `packages/adapters/kit/src/process.ts` | without the container sandbox hook (Navarch ADR 0069), which Manta has not decided on |
+| `packages/adapter-kit/src/result.ts` | `packages/adapters/kit/src/result.ts` | `MANTA_*` secret variable names; no legacy prefix |
+| `packages/adapter-kit/src/retry.ts` | `packages/adapters/kit/src/retry.ts` | none |
+| `test/no-real-agents.ts` | same | no Grok home; `manta-test-` temp root |
 | `packages/policy/src/commands.ts` | `packages/adapters/kit/src/commands.ts` | none |
 | `packages/policy/src/engine.ts` | `apps/daemon/src/policy/engine.ts` | trimmed to the v1 core; `manta/*` branches; workspace and hand-off actions |
 
