@@ -1,0 +1,140 @@
+// Adapted from Navarch (apps/daemon/src/policy/engine.ts, MIT, same owner): the declarative rule matcher and the
+// rules for the v1 core. Navarch's inbox, schedule, away, webauthn and spec rules are left out until Manta has
+// those features. Every side effect is decided here, with its actor (architecture rule 3).
+import type { Actor, ToolGrant } from "@manta/contracts";
+import { commandAllowed } from "./commands.ts";
+
+export type PolicyEffect = "allow" | "deny" | "require_approval";
+
+export type PolicyContext = {
+  /** 0 observe, 1 analyse, 2 edit, 3 draft PRs without asking, 4 reserved. */
+  autonomyLevel: number;
+  /** For `budget.exceed`: the used-up scopes, described. */
+  budgetExceeded?: string[];
+  branch?: string;
+  command?: string;
+  allowCommands?: string[];
+  /** For `task.start`: whether the agent's profile edits files. */
+  edits?: boolean;
+};
+
+export type PolicyRequest = {
+  actor: Actor;
+  action: string;
+  resource: string;
+  context: PolicyContext;
+};
+
+export type PolicyDecision = { effect: PolicyEffect; reason: string };
+
+export type PolicyRule = {
+  match: (req: PolicyRequest) => boolean;
+  effect: PolicyEffect;
+  reason: string;
+};
+
+/** Branches Manta may push to. Never anything else. */
+export const PUSH_BRANCH_PATTERN = "manta/*";
+
+const glob = (pattern: string, value: string | undefined): boolean => {
+  if (value === undefined) return false;
+  const re = new RegExp(`^${pattern.split("*").map(escapeRegExp).join(".*")}$`);
+  return re.test(value);
+};
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const isUser = (r: PolicyRequest): boolean => r.actor.kind === "user";
+const isSystem = (r: PolicyRequest): boolean => r.actor.kind === "system";
+
+/** A user action that needs the desktop or the CLI, not a paired phone (configuration that changes what runs). */
+const isUserNotMobile = (r: PolicyRequest): boolean => r.actor.kind === "user" && r.actor.via !== "mobile";
+
+const ownerOnly = (actions: string[], reason: string, allowed: (r: PolicyRequest) => boolean = isUser): PolicyRule[] => [
+  { match: (r) => actions.includes(r.action) && allowed(r), effect: "allow", reason },
+  { match: (r) => actions.includes(r.action), effect: "deny", reason: `only the owner may do this: ${reason}` },
+];
+
+/** Default rules, first match wins; anything no rule names is denied. */
+export const defaultRules: PolicyRule[] = [
+  // Git and GitHub: pushes only to manta/*, never merge on our own.
+  { match: (r) => r.action === "git.push" && glob(PUSH_BRANCH_PATTERN, r.context.branch), effect: "allow", reason: "push to manta/* branches is allowed" },
+  { match: (r) => r.action === "git.push", effect: "deny", reason: "push outside manta/* is never allowed" },
+  { match: (r) => r.action === "github.pr.merge", effect: "require_approval", reason: "merging always needs the owner; Manta never merges on its own" },
+  { match: (r) => r.action === "github.pr.create" && r.context.autonomyLevel >= 3, effect: "allow", reason: "autonomy level 3+ opens draft PRs on manta/* branches" },
+  { match: (r) => r.action === "github.pr.create", effect: "require_approval", reason: "opening a PR requires approval below autonomy level 3" },
+  { match: (r) => (r.action === "github.pr.review" || r.action === "github.pr.comment") && r.context.autonomyLevel >= 3, effect: "allow", reason: "autonomy level 3+ posts reviews and comments on pull requests" },
+  { match: (r) => r.action === "github.pr.review" || r.action === "github.pr.comment", effect: "require_approval", reason: "posting on a pull request requires approval below autonomy level 3" },
+  { match: (r) => r.action === "verification.run" && r.context.autonomyLevel >= 2, effect: "allow", reason: "autonomy level 2+ runs local verification" },
+  { match: (r) => r.action === "verification.run", effect: "require_approval", reason: "running verification commands requires approval below autonomy level 2" },
+
+  // Control of runs and workspaces belongs to the owner.
+  ...ownerOnly(["run.message"], "the user may instruct their own runs"),
+  ...ownerOnly(["run.pause", "run.resume", "fleet.stop"], "the user may pause, resume and stop their own runs"),
+  ...ownerOnly(["project.add", "project.remove"], "the user chooses which repositories Manta works on", isUserNotMobile),
+  // A workspace is created by the user or by the daemon for a run (agents never create them) and deleted by the user.
+  { match: (r) => r.action === "workspace.create" && (isUser(r) || isSystem(r)), effect: "allow", reason: "workspaces are created by the user or by the daemon for a run" },
+  { match: (r) => r.action === "workspace.create", effect: "deny", reason: "agents do not create workspaces" },
+  ...ownerOnly(["workspace.delete"], "the user removes workspaces"),
+  ...ownerOnly(["workspace.handoff"], "the user takes over a workspace from an agent, or hands it back"),
+  ...ownerOnly(["session.open"], "the user opens an agent session in a workspace"),
+
+  { match: (r) => r.action === "notification.send" && isSystem(r), effect: "allow", reason: "the daemon notifies the owner's paired devices" },
+  { match: (r) => r.action === "notification.send", effect: "deny", reason: "only the daemon sends notifications" },
+
+  // Flows and budgets.
+  { match: (r) => r.action === "flow.approval", effect: "require_approval", reason: "the flow asks a human at this step" },
+  { match: (r) => r.action === "budget.exceed", effect: "require_approval", reason: "a budget is used up; spending beyond it needs a human" },
+
+  // Starting an agent task.
+  { match: (r) => r.action === "task.start" && r.context.autonomyLevel < 1, effect: "require_approval", reason: "autonomy level 0 (observe) requires approval for any agent execution" },
+  { match: (r) => r.action === "task.start" && r.context.edits === true && r.context.autonomyLevel < 2, effect: "require_approval", reason: "autonomy level 1 (analyse) requires approval to edit files" },
+  { match: (r) => r.action === "task.start", effect: "allow", reason: "agent task within the autonomy level" },
+
+  // Commands an agent wants to run.
+  {
+    match: (r) => r.action === "cmd.exec" && !commandAllowed(r.context.command ?? "", r.context.allowCommands ?? [], ALWAYS_DENIED_COMMANDS),
+    effect: "require_approval",
+    reason: "command is not in the allowlist",
+  },
+  { match: (r) => r.action === "cmd.exec", effect: "allow", reason: "command is in the allowlist" },
+];
+
+export class PolicyEngine {
+  private readonly rules: PolicyRule[];
+
+  constructor(rules: PolicyRule[] = defaultRules) {
+    this.rules = rules;
+  }
+
+  decide(actor: Actor, action: string, resource: string, context: PolicyContext): PolicyDecision {
+    const req = { actor, action, resource, context };
+    for (const rule of this.rules) {
+      if (rule.match(req)) return { effect: rule.effect, reason: rule.reason };
+    }
+    return { effect: "deny", reason: `no rule allows ${action}` };
+  }
+
+  /**
+   * What an agent task may do, in neutral terms; each adapter translates it to its agent's own mechanism. Commands
+   * outside the allowlist are not granted: headless agents deny them instead of prompting.
+   */
+  taskGrant(allowCommands: string[], edits = true): ToolGrant {
+    return {
+      editFiles: edits,
+      // Read-only profiles (triage, plan, review) get git's read commands and nothing that writes.
+      allowCommands: edits ? [...SAFE_GIT, ...allowCommands] : READ_GIT,
+      denyCommands: ALWAYS_DENIED_COMMANDS,
+      denyPaths: ["~/.ssh", "~/.manta", "~/.aws", "~/.config/gh", "~/.gnupg"],
+      network: false,
+    };
+  }
+}
+
+const READ_GIT = ["git status", "git diff *", "git log *", "git show *"];
+const SAFE_GIT = [...READ_GIT, "git add *", "git commit *"];
+
+/** Command prefixes denied in every task. */
+export const ALWAYS_DENIED_COMMANDS = ["git push", "git remote", "git config", "git worktree", "sudo", "ssh", "curl", "wget"];

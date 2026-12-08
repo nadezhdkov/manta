@@ -1,0 +1,386 @@
+// Adapted from Navarch (apps/daemon/src/events/store.ts, MIT, same owner), trimmed to the v1 core.
+import { DatabaseSync } from "node:sqlite";
+import {
+  EVENT_SCHEMA_VERSION,
+  newId,
+  parsePayload,
+  type MantaEvent,
+  type NewEvent,
+  type RunStatus,
+  type TaskStatus,
+} from "@manta/contracts";
+import { chainHash, chainTip, verifyChain, type ChainReport } from "./chain.ts";
+import { applyEvent } from "./projections.ts";
+import { dropProjections, eventsTable, PROJECTION_VERSION, projectionTables } from "./schema.ts";
+
+export type EventListener = (event: MantaEvent) => void;
+
+type Row = Record<string, unknown>;
+
+export type ProjectRecord = { id: string; name: string; repo: string | null; path: string; added_at: string; removed_at: string | null };
+export type WorkspaceRecord = {
+  id: string;
+  project_id: string;
+  name: string;
+  kind: "worktree" | "folder";
+  path: string;
+  branch: string | null;
+  base_commit: string | null;
+  /** Who has control: the agent (default) or the human after a hand-off. */
+  holder: "agent" | "human";
+  created_at: string;
+  deleted_at: string | null;
+};
+export type RunRecord = {
+  id: string;
+  name: string;
+  status: RunStatus;
+  workspace_id: string;
+  prompt: string;
+  budget: number;
+  cost_total: number;
+  plan_cost: number;
+  adapter: string;
+  profile: string;
+  allow_commands: string[];
+  setup_commands: string[];
+  model: string | null;
+  flow_name: string | null;
+  autonomy_level: number | null;
+  protected_paths: string[];
+  created_at: string;
+  updated_at: string;
+  ended_at: string | null;
+};
+export type TaskRecord = {
+  id: string;
+  run_id: string;
+  node_id: string;
+  type: string;
+  status: TaskStatus;
+  attempt: number;
+  max_attempts: number;
+  profile: string;
+  adapter: string;
+  cost: number;
+  plan_cost: number;
+  summary: string | null;
+  error: string | null;
+  not_before: string | null;
+  iteration: number;
+  stage: string | null;
+  uses: string | null;
+  last_activity: string | null;
+  updated_at: string;
+};
+export type ApprovalRecord = {
+  id: string;
+  run_id: string;
+  task_id: string;
+  action: string;
+  resource: string;
+  reason: string;
+  summary: string;
+  status: "pending" | "approved" | "rejected";
+  decision_reason: string | null;
+  choices: string[] | null;
+  choice: string | null;
+  created_at: string;
+  decided_at: string | null;
+};
+
+const json = <T>(value: unknown): T => JSON.parse(String(value)) as T;
+const str = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
+
+/**
+ * The event store: events are validated, written, hash-chained and projected in one transaction, and published to
+ * listeners only after the commit. Projections are derived data and can be rebuilt from the log at any time.
+ */
+export class EventStore {
+  readonly db: DatabaseSync;
+  private readonly listeners = new Set<EventListener>();
+  /** Where event timestamps come from; tests drive it to make time-based services deterministic. */
+  private readonly clock: () => Date;
+
+  constructor(path: string, opts: { now?: () => Date } = {}) {
+    this.clock = opts.now ?? (() => new Date());
+    this.db = new DatabaseSync(path);
+    this.db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;");
+    this.db.exec(eventsTable);
+    const version = Number((this.db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
+    if (version === PROJECTION_VERSION) {
+      this.db.exec(projectionTables);
+    } else {
+      // A new database, or projections from another version: derive them again from the log.
+      this.rebuildProjections();
+      this.db.exec(`PRAGMA user_version = ${PROJECTION_VERSION}`);
+    }
+  }
+
+  close(): void {
+    this.listeners.clear();
+    this.db.close();
+  }
+
+  subscribe(listener: EventListener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** Appends events atomically; throws (and writes nothing) if any is invalid or cannot be applied. */
+  append(events: NewEvent[]): MantaEvent[] {
+    const stored: MantaEvent[] = [];
+    const insert = this.db.prepare(
+      "INSERT INTO events (id, ts, type, run_id, task_id, actor, payload, schema_version, hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    );
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      let tip = chainTip(this.db);
+      for (const e of events) {
+        const payload = parsePayload(e.type, e.payload);
+        const id = newId("evt");
+        const ts = this.clock().toISOString();
+        const actorJson = JSON.stringify(e.actor);
+        const payloadJson = JSON.stringify(payload);
+        tip = chainHash(tip, { id, ts, type: e.type, run_id: e.run_id, task_id: e.task_id, actor: actorJson, payload: payloadJson, schema_version: EVENT_SCHEMA_VERSION });
+        const info = insert.run(id, ts, e.type, e.run_id, e.task_id, actorJson, payloadJson, EVENT_SCHEMA_VERSION, tip);
+        const event = {
+          id,
+          seq: Number(info.lastInsertRowid),
+          ts,
+          type: e.type,
+          run_id: e.run_id,
+          task_id: e.task_id,
+          actor: e.actor,
+          payload,
+          schema_version: EVENT_SCHEMA_VERSION,
+        } as MantaEvent;
+        applyEvent(this.db, event);
+        stored.push(event);
+      }
+      this.db.exec("COMMIT");
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
+    for (const event of stored) {
+      for (const listener of this.listeners) {
+        try {
+          listener(event);
+        } catch {
+          // A failing subscriber must not affect the writer or other subscribers.
+        }
+      }
+    }
+    return stored;
+  }
+
+  events(filter: { runId?: string; afterSeq?: number; limit?: number } = {}): MantaEvent[] {
+    const rows = filter.runId
+      ? this.db.prepare("SELECT * FROM events WHERE run_id = ? AND seq > ? ORDER BY seq LIMIT ?").all(filter.runId, filter.afterSeq ?? 0, filter.limit ?? 10_000)
+      : this.db.prepare("SELECT * FROM events WHERE seq > ? ORDER BY seq LIMIT ?").all(filter.afterSeq ?? 0, filter.limit ?? 10_000);
+    return rows.map(rowToEvent);
+  }
+
+  /** The latest events of one type, newest first. */
+  eventsOfType(type: string, limit = 20): MantaEvent[] {
+    return this.db.prepare("SELECT * FROM events WHERE type = ? ORDER BY seq DESC LIMIT ?").all(type, limit).map(rowToEvent);
+  }
+
+  /** Whether the log has an event whose hash is `hash` (a head the owner kept earlier). */
+  hasHash(hash: string): boolean {
+    return !!this.db.prepare("SELECT 1 FROM events WHERE hash = ? LIMIT 1").get(hash);
+  }
+
+  /** Recomputes the hash chain of the whole log. */
+  verifyChain(): ChainReport {
+    return verifyChain(this.db);
+  }
+
+  /** Rebuilds every projection from the event log (replay). */
+  rebuildProjections(): void {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.db.exec(dropProjections);
+      this.db.exec(projectionTables);
+      for (const row of this.db.prepare("SELECT * FROM events ORDER BY seq").all()) applyEvent(this.db, rowToEvent(row));
+      this.db.exec("COMMIT");
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
+  }
+
+  // --- projection queries ---
+
+  /** Registered projects, oldest first; removed ones only with `withRemoved`. */
+  listProjects(withRemoved = false): ProjectRecord[] {
+    const rows = this.db.prepare(`SELECT * FROM projects ${withRemoved ? "" : "WHERE removed_at IS NULL"} ORDER BY added_at, rowid`).all();
+    return rows.map(toProject);
+  }
+
+  getProject(id: string): ProjectRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM projects WHERE id = ?").get(id);
+    return row ? toProject(row) : undefined;
+  }
+
+  /** A project's workspaces, oldest first; deleted ones only with `withDeleted`. */
+  listWorkspaces(projectId?: string, withDeleted = false): WorkspaceRecord[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM workspaces WHERE (? IS NULL OR project_id = ?) ${withDeleted ? "" : "AND deleted_at IS NULL"} ORDER BY created_at, rowid`)
+      .all(projectId ?? null, projectId ?? null);
+    return rows.map(toWorkspace);
+  }
+
+  getWorkspace(id: string): WorkspaceRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM workspaces WHERE id = ?").get(id);
+    return row ? toWorkspace(row) : undefined;
+  }
+
+  /** Newest first. */
+  listRuns(limit = 50): RunRecord[] {
+    return this.db.prepare("SELECT * FROM runs ORDER BY created_at DESC, id DESC LIMIT ?").all(limit).map(toRun);
+  }
+
+  /** A run by id or codename. */
+  getRun(ref: string): RunRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM runs WHERE id = ? OR name = ? LIMIT 1").get(ref, ref);
+    return row ? toRun(row) : undefined;
+  }
+
+  /** The runs of a workspace, newest first. */
+  runsOfWorkspace(workspaceId: string): RunRecord[] {
+    return this.db.prepare("SELECT * FROM runs WHERE workspace_id = ? ORDER BY created_at DESC, id DESC").all(workspaceId).map(toRun);
+  }
+
+  tasksOfRun(runId: string): TaskRecord[] {
+    return this.db.prepare("SELECT * FROM tasks WHERE run_id = ? ORDER BY rowid").all(runId).map(toTask);
+  }
+
+  getTask(id: string): TaskRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
+    return row ? toTask(row) : undefined;
+  }
+
+  tasksWithStatus(status: TaskStatus): TaskRecord[] {
+    return this.db.prepare("SELECT * FROM tasks WHERE status = ? ORDER BY rowid").all(status).map(toTask);
+  }
+
+  listApprovals(status?: ApprovalRecord["status"]): ApprovalRecord[] {
+    const rows = status
+      ? this.db.prepare("SELECT * FROM approvals WHERE status = ? ORDER BY created_at, rowid").all(status)
+      : this.db.prepare("SELECT * FROM approvals ORDER BY created_at, rowid").all();
+    return rows.map(toApproval);
+  }
+
+  getApproval(id: string): ApprovalRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM approvals WHERE id = ?").get(id);
+    return row ? toApproval(row) : undefined;
+  }
+
+  /** Whether a task has an approved approval, optionally for one action. */
+  taskApproved(taskId: string, action?: string): boolean {
+    return !!this.db.prepare("SELECT 1 FROM approvals WHERE task_id = ? AND status = 'approved' AND (? IS NULL OR action = ?) LIMIT 1").get(taskId, action ?? null, action ?? null);
+  }
+
+  /** Billed (`metered`) and plan-equivalent cost since an ISO time, or in total. */
+  usageTotals(since: string | null = null): { billed: number; plan: number; calls: number } {
+    const row = this.db
+      .prepare(
+        `SELECT COALESCE(SUM(CASE WHEN billing = 'plan' THEN 0 ELSE cost END), 0) AS billed,
+                COALESCE(SUM(CASE WHEN billing = 'plan' THEN cost ELSE 0 END), 0) AS plan, COUNT(*) AS calls
+         FROM usage WHERE (? IS NULL OR ts >= ?)`,
+      )
+      .get(since, since) as { billed: number; plan: number; calls: number };
+    return { billed: Number(row.billed), plan: Number(row.plan), calls: Number(row.calls) };
+  }
+}
+
+function rowToEvent(row: Row): MantaEvent {
+  return {
+    id: String(row.id),
+    seq: Number(row.seq),
+    ts: String(row.ts),
+    type: row.type,
+    run_id: str(row.run_id),
+    task_id: str(row.task_id),
+    actor: json(row.actor),
+    payload: json(row.payload),
+    schema_version: EVENT_SCHEMA_VERSION,
+  } as MantaEvent;
+}
+
+const toProject = (r: Row): ProjectRecord => ({ id: String(r.id), name: String(r.name), repo: str(r.repo), path: String(r.path), added_at: String(r.added_at), removed_at: str(r.removed_at) });
+
+const toWorkspace = (r: Row): WorkspaceRecord => ({
+  id: String(r.id),
+  project_id: String(r.project_id),
+  name: String(r.name),
+  kind: String(r.kind) as WorkspaceRecord["kind"],
+  path: String(r.path),
+  branch: str(r.branch),
+  base_commit: str(r.base_commit),
+  holder: String(r.holder) as WorkspaceRecord["holder"],
+  created_at: String(r.created_at),
+  deleted_at: str(r.deleted_at),
+});
+
+const toRun = (r: Row): RunRecord => ({
+  id: String(r.id),
+  name: String(r.name),
+  status: String(r.status) as RunStatus,
+  workspace_id: String(r.workspace_id),
+  prompt: String(r.prompt),
+  budget: Number(r.budget),
+  cost_total: Number(r.cost_total),
+  plan_cost: Number(r.plan_cost),
+  adapter: String(r.adapter),
+  profile: String(r.profile),
+  allow_commands: json(r.allow_commands),
+  setup_commands: json(r.setup_commands),
+  model: str(r.model),
+  flow_name: str(r.flow_name),
+  autonomy_level: r.autonomy_level === null ? null : Number(r.autonomy_level),
+  protected_paths: json(r.protected_paths),
+  created_at: String(r.created_at),
+  updated_at: String(r.updated_at),
+  ended_at: str(r.ended_at),
+});
+
+const toTask = (r: Row): TaskRecord => ({
+  id: String(r.id),
+  run_id: String(r.run_id),
+  node_id: String(r.node_id),
+  type: String(r.type),
+  status: String(r.status) as TaskStatus,
+  attempt: Number(r.attempt),
+  max_attempts: Number(r.max_attempts),
+  profile: String(r.profile),
+  adapter: String(r.adapter),
+  cost: Number(r.cost),
+  plan_cost: Number(r.plan_cost),
+  summary: str(r.summary),
+  error: str(r.error),
+  not_before: str(r.not_before),
+  iteration: Number(r.iteration),
+  stage: str(r.stage),
+  uses: str(r.uses),
+  last_activity: str(r.last_activity),
+  updated_at: String(r.updated_at),
+});
+
+const toApproval = (r: Row): ApprovalRecord => ({
+  id: String(r.id),
+  run_id: String(r.run_id),
+  task_id: String(r.task_id),
+  action: String(r.action),
+  resource: String(r.resource),
+  reason: String(r.reason),
+  summary: String(r.summary),
+  status: String(r.status) as ApprovalRecord["status"],
+  decision_reason: str(r.decision_reason),
+  choices: r.choices === null ? null : json<string[]>(r.choices),
+  choice: str(r.choice),
+  created_at: String(r.created_at),
+  decided_at: str(r.decided_at),
+});
