@@ -2,15 +2,24 @@
 import { resolveMantaHome } from "@manta/contracts";
 import { homedir } from "node:os";
 import { DEFAULT_PORT, Daemon } from "./daemon.ts";
+import { findNginx } from "./nginx.ts";
 
 const home = resolveMantaHome(process.env, homedir());
 const port = process.env.MANTA_PORT ? Number(process.env.MANTA_PORT) : DEFAULT_PORT;
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`MANTA_PORT must be a port number, got "${process.env.MANTA_PORT}"`);
 
-const daemon = new Daemon({ home, port });
+// MANTA_NGINX: auto (default) puts nginx in front when it is installed; on requires it; off serves directly.
+const mode = process.env.MANTA_NGINX ?? "auto";
+if (!["auto", "on", "off"].includes(mode)) throw new Error(`MANTA_NGINX must be auto, on or off, got "${mode}"`);
+const nginx = mode === "off" ? undefined : (process.env.MANTA_NGINX_BIN || findNginx());
+if (mode === "on" && !nginx) throw new Error("MANTA_NGINX=on but nginx was not found on PATH (set MANTA_NGINX_BIN to its path)");
+if (mode === "auto" && !nginx) console.warn("mantad: nginx not found; serving directly on 127.0.0.1 (the daemon rate-limits and checks the token itself)");
+const hosts = (process.env.MANTA_HOSTS ?? "").split(",").map((h) => h.trim()).filter(Boolean);
+
+const daemon = new Daemon({ home, port, ...(nginx ? { edge: { nginx, hosts } } : {}) });
 await daemon.start();
 // The token is never printed; it is in <home>/token (mode 0600).
-console.log(`mantad listening on ${daemon.url} (home ${home}, token in ${daemon.paths.home}/token)`);
+console.log(`mantad listening on ${daemon.url}${nginx ? ` behind nginx (${nginx})` : ""} (home ${home}, token in ${daemon.paths.home}/token)`);
 
 let stopping = false;
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

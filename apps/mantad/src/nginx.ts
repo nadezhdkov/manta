@@ -1,0 +1,215 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { delimiter, isAbsolute, join } from "node:path";
+import { redact } from "@manta/contracts";
+
+/**
+ * The edge: an nginx that mantad starts, configures and stops. It faces the clients (the public port) and takes the
+ * generic work off the daemon: it refuses unknown `Host` names, rejects requests without the token before they reach
+ * Node, limits the rate of requests per address, limits bodies, and keeps event streams
+ * unbuffered. The daemon behind it listens on a random loopback port and still checks the token itself, so a process
+ * that reaches that port without going through nginx gets nothing (architecture rule 6, ADR 0007).
+ */
+
+export const EDGE_BODY_LIMIT = "64k";
+const TOKEN = /^[0-9a-f]{32,}$/;
+const HOSTNAME = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/i;
+const SAFE_PATH = /^[^"\\$;{}\r\n\0]+$/;
+
+export type EdgeConfig = {
+  /** Directory nginx runs in: config, pid, logs and temp files. Mode 0700 is the caller's business (the Manta home). */
+  dir: string;
+  /** The port clients use, on 127.0.0.1. */
+  port: number;
+  /** The daemon's loopback port. */
+  upstreamPort: number;
+  /** The daemon's bearer token: what clients must present. */
+  token: string;
+  /** Host names accepted besides 127.0.0.1 and localhost (a Tailscale name, for example). */
+  hosts?: readonly string[];
+};
+
+const quoted = (path: string): string => {
+  if (!isAbsolute(path) || !SAFE_PATH.test(path)) throw new Error(`the nginx directory must be an absolute path without quotes, backslashes, $ ; { } or line breaks: ${JSON.stringify(path)}`);
+  return `"${path}"`;
+};
+
+/** The nginx configuration text. Every value that reaches it is validated, so nothing can add directives. */
+export function renderNginxConfig(c: EdgeConfig): string {
+  if (!TOKEN.test(c.token)) throw new Error("the token must be at least 32 lowercase hex characters");
+  for (const p of [c.port, c.upstreamPort]) if (!Number.isInteger(p) || p < 1 || p > 65535) throw new Error(`invalid port ${p}`);
+  const hosts = ["127.0.0.1", "localhost", ...(c.hosts ?? [])];
+  for (const h of hosts) if (!HOSTNAME.test(h)) throw new Error(`invalid host name ${JSON.stringify(h)}`);
+  const dir = (name: string) => quoted(join(c.dir, name));
+  const up = `127.0.0.1:${c.upstreamPort}`;
+  const json = (status: number, error: string, message: string) => `return ${status} '{"error":"${error}","message":"${message}"}'`;
+  const proxy = `
+      proxy_pass http://${up};
+      proxy_http_version 1.1;
+      proxy_set_header Host ${up};
+      proxy_set_header Connection "";
+      proxy_next_upstream off;`;
+  const authenticated = `
+      if ($authorized = 0) { ${json(401, "unauthorized", "missing or invalid token")}; }`;
+
+  return `# Written by mantad on every start. Do not edit: it holds the token, so it is mode 0600.
+worker_processes 1;
+daemon off;
+pid ${dir("nginx.pid")};
+error_log ${dir("error.log")} warn;
+
+events { worker_connections 512; }
+
+http {
+  server_tokens off;
+  map_hash_bucket_size 128; # the key "Bearer <64 hex>" does not fit the default 64
+  client_body_temp_path ${dir("tmp/client")};
+  proxy_temp_path ${dir("tmp/proxy")};
+  fastcgi_temp_path ${dir("tmp/fastcgi")};
+  uwsgi_temp_path ${dir("tmp/uwsgi")};
+  scgi_temp_path ${dir("tmp/scgi")};
+
+  # No query string and no Authorization header in the access log: the event stream accepts the token in the query.
+  log_format manta '$remote_addr "$request_method $uri" $status $body_bytes_sent';
+  access_log ${dir("access.log")} manta;
+
+  limit_req_status 429;
+  limit_conn_status 429;
+
+  # Every request, per address.
+  limit_req_zone $binary_remote_addr zone=edge:1m rate=30r/s;
+  limit_conn_zone $binary_remote_addr zone=conns:1m;
+
+  # A request is authorized by the Authorization header, or, on the event stream only, by ?token= (EventSource cannot
+  # set headers). The token has 256 bits: guessing it is not the risk, so failures are not counted apart; the limit
+  # above bounds what anyone can make nginx do.
+  map $http_authorization $auth_header_ok { default 0; "Bearer ${c.token}" 1; }
+  map $arg_token $auth_query_ok { default 0; "${c.token}" 1; }
+
+  # Any Host that is not named below gets its connection closed.
+  server {
+    listen 127.0.0.1:${c.port} default_server;
+    return 444;
+  }
+
+  server {
+    listen 127.0.0.1:${c.port};
+    server_name ${hosts.join(" ")};
+
+    client_max_body_size ${EDGE_BODY_LIMIT};
+    limit_req zone=edge burst=60 nodelay;
+    limit_conn conns 40;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    add_header X-Frame-Options DENY always;
+    add_header Cache-Control no-store always;
+    default_type application/json;
+
+    set $authorized $auth_header_ok;
+
+    error_page 413 = @too_large;
+    error_page 429 = @rate_limited;
+    error_page 502 503 504 = @unavailable;
+    location @too_large { ${json(413, "payload_too_large", "the body is larger than " + EDGE_BODY_LIMIT)}; }
+    location @rate_limited { ${json(429, "rate_limited", "too many requests")}; }
+    location @unavailable { ${json(502, "unavailable", "the daemon is not answering")}; }
+
+    location = /health {${proxy}
+    }
+
+    # Event streams stay open for hours and must not be buffered.
+    location = /api/events {
+      if ($auth_query_ok = 1) { set $authorized 1; }${authenticated}${proxy}
+      proxy_buffering off;
+      proxy_cache off;
+      gzip off;
+      proxy_read_timeout 1h;
+      proxy_send_timeout 1h;
+    }
+
+    location /api/ {${authenticated}${proxy}
+      proxy_read_timeout 60s;
+    }
+
+    location / { ${json(404, "not_found", "no such route")}; }
+  }
+}
+`;
+}
+
+/** The nginx executable on PATH (or the given directories), if there is one. */
+export function findNginx(pathEnv: string | undefined = process.env.PATH): string | undefined {
+  for (const dir of (pathEnv ?? "").split(delimiter)) {
+    if (!dir) continue;
+    const candidate = join(dir, "nginx");
+    try {
+      accessSync(candidate, constants.X_OK);
+      return candidate;
+    } catch {
+      // keep looking
+    }
+  }
+  return undefined;
+}
+
+/** nginx as a child of the daemon. */
+export class Edge {
+  private readonly nginx: string;
+  private readonly config: EdgeConfig;
+  private child: ChildProcess | undefined;
+  private stderr = "";
+  private exited: Promise<void> | undefined;
+
+  constructor(nginx: string, config: EdgeConfig) {
+    this.nginx = nginx;
+    this.config = config;
+  }
+
+  get url(): string {
+    return `http://127.0.0.1:${this.config.port}`;
+  }
+
+  /** Writes the configuration (mode 0600) and starts nginx; resolves when it answers, rejects with nginx's own message if it does not. */
+  async start(timeoutMs = 8000): Promise<void> {
+    const { dir } = this.config;
+    for (const sub of ["", "tmp/client", "tmp/proxy", "tmp/fastcgi", "tmp/uwsgi", "tmp/scgi"]) mkdirSync(join(dir, sub), { recursive: true, mode: 0o700 });
+    const conf = join(dir, "nginx.conf");
+    writeFileSync(conf, renderNginxConfig(this.config), { mode: 0o600 });
+    const pidFile = join(dir, "nginx.pid");
+    rmSync(pidFile, { force: true }); // a stale one from an earlier run must not pass for ours
+    const child = spawn(this.nginx, ["-p", dir, "-c", conf, "-e", join(dir, "error.log")], { stdio: ["ignore", "ignore", "pipe"] });
+    this.child = child;
+    child.stderr!.on("data", (d: Buffer) => (this.stderr = (this.stderr + d.toString()).slice(-4000)));
+    this.exited = new Promise((resolve) => child.once("exit", () => resolve()));
+    let early: string | undefined;
+    child.once("exit", (code, signal) => (early = `nginx exited (${signal ?? code}) before it answered`));
+    child.once("error", (err) => (early = `nginx could not start: ${err.message}`));
+
+    const end = Date.now() + timeoutMs;
+    while (Date.now() < end) {
+      if (early) throw new Error(`${early}${this.stderr ? `: ${redact(this.stderr.trim())}` : ""}`);
+      try {
+        // Ready is: this child wrote its pid file (it bound the port) and the port answers. Answering alone could be
+        // another nginx that already owns the port while ours is about to fail.
+        if (existsSync(pidFile) && readFileSync(pidFile, "utf8").trim() === String(child.pid)) {
+          const res = await fetch(`${this.url}/health`, { signal: AbortSignal.timeout(500) });
+          if (res.status === 200) return;
+        }
+      } catch {
+        // not listening yet
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    await this.stop();
+    throw new Error(`nginx did not answer on ${this.url} within ${timeoutMs} ms${this.stderr ? `: ${redact(this.stderr.trim())}` : ""}`);
+  }
+
+  async stop(): Promise<void> {
+    const child = this.child;
+    if (!child || child.exitCode !== null || child.signalCode !== null) return;
+    child.kill("SIGTERM"); // fast shutdown: open event streams are closed, not waited for
+    const killer = setTimeout(() => child.kill("SIGKILL"), 3000);
+    await this.exited;
+    clearTimeout(killer);
+  }
+}

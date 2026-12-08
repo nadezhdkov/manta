@@ -40,7 +40,11 @@ class HttpError extends Error {
   }
 }
 
-export async function buildServer(daemon: Daemon, opts: { now?: () => number } = {}): Promise<FastifyInstance> {
+/**
+ * `behindProxy`: nginx faces the clients, so every request comes from its address and the per-address rate limits here
+ * would punish everyone for one client. nginx does that work then; the token is still checked here.
+ */
+export async function buildServer(daemon: Daemon, opts: { now?: () => number; behindProxy?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, bodyLimit: BODY_LIMIT, forceCloseConnections: true });
   const { store, orchestrator } = daemon;
   // Failed sign-ins are counted per address and block it for the rest of the minute; everything else is capped too.
@@ -52,7 +56,7 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number } =
     const host = (req.headers.host ?? "").replace(/:\d+$/, "").toLowerCase();
     if (!ALLOWED_HOSTS.has(host)) return reply.code(403).send({ error: "forbidden", message: "unexpected Host header" });
     const ip = req.ip;
-    if (failures.blocked(ip) || !traffic.hit(ip)) return reply.code(429).send({ error: "rate_limited", message: "too many requests" });
+    if (!opts.behindProxy && (failures.blocked(ip) || !traffic.hit(ip))) return reply.code(429).send({ error: "rate_limited", message: "too many requests" });
     if (req.method === "GET" && req.routeOptions.url === "/health") return;
     // EventSource cannot set headers, so only the event stream accepts the token in the query string.
     const header = req.headers.authorization ?? "";
