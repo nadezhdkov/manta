@@ -215,6 +215,15 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  packages/flow-engine:
+    dependencies:
+      '@manta/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+
   packages/policy:
     dependencies:
       '@manta/contracts':

@@ -1,0 +1,27 @@
+# A run started from a prompt: implement in a workspace, verify, fix. No PR.
+# Ported from Navarch (flows/task.yaml, MIT, same owner).
+apiVersion: manta/v1
+kind: Flow
+metadata:
+  name: task
+  description: Implement a prompt in an isolated workspace, then verify and fix until the checks pass.
+params:
+  max_fix_iterations: { type: int, default: 3 }
+
+nodes:
+  - id: implement_loop
+    type: loop
+    max_iterations: ${{ params.max_fix_iterations }}
+    until: ${{ nodes.verify.outputs.passed }}
+    body:
+      - id: implement
+        type: agent
+        profile: implementer
+        inputs:
+          previous_failures: ${{ nodes.verify.outputs.blocking_failures }}
+      - id: verify
+        type: action
+        uses: verification.run
+
+edges:
+  - implement_loop

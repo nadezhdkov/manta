@@ -6,3 +6,4 @@ export * from "./names.ts";
 export * from "./redact.ts";
 export { resolveMantaHome, runtimePaths, type RuntimePaths } from "./paths.ts";
 export * from "./adapter.ts";
+export * from "./flow.ts";
