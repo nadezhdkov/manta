@@ -166,6 +166,27 @@ describe("a prompt run in a workspace", () => {
   });
 });
 
+describe("restart", () => {
+  it("picks up a run the daemon was stopped in, and finishes it", async () => {
+    let release!: (r: TaskResult) => void;
+    const home = mkdtempSync(join(tmpdir(), "mantad-home-"));
+    const first = new Daemon({ home, port: 0, adapters: [adapter(() => new Promise<TaskResult>((r) => (release = r)), () => release({ ...ok, status: "failed", error: { kind: "cancelled", message: "stopped" } }))] });
+    await first.start();
+    const headers = { authorization: `Bearer ${first.token}`, "content-type": "application/json" };
+    const project = await (await fetch(`${first.url}/api/projects`, { method: "POST", headers, body: JSON.stringify({ path: repo() }) })).json() as { id: string };
+    const run = await (await fetch(`${first.url}/api/runs`, { method: "POST", headers, body: JSON.stringify({ project_id: project.id, prompt: "p" }) })).json() as { id: string };
+    await until(async () => first.store.tasksOfRun(run.id)[0]?.status, (s) => s === "running");
+    await first.stop();
+
+    const second = new Daemon({ home, port: 0, adapters: [adapter(writesOk)] });
+    daemons.push(second);
+    await second.start();
+    expect(second.token).toBe(first.token);
+    await until(async () => second.store.getRun(run.id)?.status, (s) => s === "done");
+    expect(second.store.tasksOfRun(run.id).map((t) => t.status)).toEqual(["succeeded", "succeeded"]);
+  });
+});
+
 describe("event stream", () => {
   it("replays what a client missed, then follows live, and stops with the daemon", async () => {
     const { daemon, call } = await start();
