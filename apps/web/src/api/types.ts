@@ -1,0 +1,75 @@
+/**
+ * What the Core API returns. Written out here, not imported: `@manta/contracts` and the event store reach for Node, and
+ * this code runs in a browser. The API tests in apps/mantad keep the server side honest; `test/types.test.ts` here
+ * checks the status lists.
+ */
+export const RUN_STATUSES = ["created", "planning", "awaiting_approval", "executing", "verifying", "reviewing", "ready_for_pr", "pr_opened", "done", "failed", "cancelled", "paused", "budget_exceeded"] as const;
+export type RunStatus = (typeof RUN_STATUSES)[number];
+export const TASK_STATUSES = ["pending", "ready", "waiting_approval", "blocked", "running", "paused", "succeeded", "failed", "interrupted", "cancelled"] as const;
+export type TaskStatus = (typeof TASK_STATUSES)[number];
+
+export type Project = { id: string; name: string; repo: string | null; path: string; added_at: string; removed_at: string | null };
+export type Workspace = {
+  id: string;
+  project_id: string;
+  name: string;
+  kind: "worktree" | "folder";
+  path: string;
+  branch: string | null;
+  base_commit: string | null;
+  holder: "agent" | "human";
+  created_at: string;
+  deleted_at: string | null;
+};
+export type Run = {
+  id: string;
+  name: string;
+  status: RunStatus;
+  workspace_id: string;
+  prompt: string;
+  budget: number;
+  cost_total: number;
+  plan_cost: number;
+  adapter: string;
+  profile: string;
+  flow_name: string | null;
+  autonomy_level: number | null;
+  created_at: string;
+  updated_at: string;
+  ended_at: string | null;
+};
+export type Task = {
+  id: string;
+  run_id: string;
+  node_id: string;
+  type: string;
+  status: TaskStatus;
+  attempt: number;
+  max_attempts: number;
+  profile: string;
+  adapter: string;
+  cost: number;
+  summary: string | null;
+  error: string | null;
+  iteration: number;
+  stage: string | null;
+  uses: string | null;
+  last_activity: string | null;
+  inputs: Record<string, string> | null;
+  outputs: Record<string, unknown> | null;
+  updated_at: string;
+};
+export type Approval = {
+  id: string;
+  run_id: string;
+  task_id: string;
+  action: string;
+  resource: string;
+  reason: string;
+  summary: string;
+  status: "pending" | "approved" | "rejected";
+  choices: string[] | null;
+  created_at: string;
+};
+export type RunDetail = { run: Run; workspace: Workspace | null; tasks: Task[]; approvals: Approval[] };
+export type MantaEvent = { id: string; seq: number; ts: string; type: string; run_id: string | null; task_id: string | null; actor: { kind: string; [k: string]: unknown }; payload: Record<string, unknown> };

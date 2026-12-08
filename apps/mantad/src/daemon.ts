@@ -19,6 +19,8 @@ import { loadToken } from "./token.ts";
 /** The repository's built-in Flows. */
 export const FLOWS_DIR = fileURLToPath(new URL("../../../flows/", import.meta.url));
 /** The gateway listens here and nowhere else (architecture rule 6). */
+/** The built web UI, where `make web-build` puts it. */
+export const WEB_DIR = fileURLToPath(new URL("../../web/dist/", import.meta.url));
 export const HOST = "127.0.0.1";
 export const DEFAULT_PORT = 7777;
 
@@ -45,7 +47,7 @@ export type DaemonOptions = {
    * Put nginx in front: it listens on `port` and the daemon moves to a random loopback port behind it. Without it the
    * daemon listens on `port` itself and does its own rate limiting.
    */
-  edge?: { nginx: string; hosts?: readonly string[] };
+  edge?: { nginx: string; hosts?: readonly string[]; webRoot?: string };
   orchestrator?: Partial<Pick<OrchestratorDeps, "defaultAutonomy" | "defaultBudget" | "taskTimeoutMs" | "verifyTimeoutMs">>;
 };
 
@@ -105,7 +107,7 @@ export class Daemon {
       this.resumeRuns();
       return;
     }
-    const config: EdgeConfig = { dir: join(this.paths.home, "nginx"), port: this.port, upstreamPort: address.port, token: this.token, ...(this.edgeOptions.hosts ? { hosts: this.edgeOptions.hosts } : {}) };
+    const config: EdgeConfig = { dir: join(this.paths.home, "nginx"), port: this.port, upstreamPort: address.port, token: this.token, ...(this.edgeOptions.hosts ? { hosts: this.edgeOptions.hosts } : {}), ...(this.edgeOptions.webRoot ? { webRoot: this.edgeOptions.webRoot } : {}) };
     this.edge = new Edge(this.edgeOptions.nginx, config);
     try {
       await this.edge.start();

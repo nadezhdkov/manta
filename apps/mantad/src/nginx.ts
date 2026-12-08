@@ -14,6 +14,8 @@ import { redact } from "@manta/contracts";
 export const EDGE_BODY_LIMIT = "64k";
 const TOKEN = /^[0-9a-f]{32,}$/;
 const HOSTNAME = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/i;
+/** The web UI loads nothing from anywhere else, runs no inline script and cannot be framed. */
+export const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const SAFE_PATH = /^[^"\\$;{}\r\n\0]+$/;
 
 export type EdgeConfig = {
@@ -27,6 +29,8 @@ export type EdgeConfig = {
   token: string;
   /** Host names accepted besides 127.0.0.1 and localhost (a Tailscale name, for example). */
   hosts?: readonly string[];
+  /** The built web UI (`apps/web/dist`). Served at `/`, with `index.html` for the app's own routes. Without it `/` is a 404. */
+  webRoot?: string;
 };
 
 const quoted = (path: string): string => {
@@ -49,6 +53,32 @@ export function renderNginxConfig(c: EdgeConfig): string {
       proxy_set_header Host ${up};
       proxy_set_header Connection "";
       proxy_next_upstream off;`;
+  const headers = (cache: string) => `
+      add_header X-Content-Type-Options nosniff always;
+      add_header Referrer-Policy no-referrer always;
+      add_header X-Frame-Options DENY always;
+      add_header Cache-Control "${cache}" always;
+      add_header Content-Security-Policy "${CSP}" always;`;
+  const ui = c.webRoot
+    ? `
+    # The web UI: static files, no token (the app asks for it). add_header in a location drops the server's, so each
+    # one repeats the set.
+    location /assets/ {
+      root ${quoted(c.webRoot)};
+      default_type application/octet-stream;
+      try_files $uri =404;${headers("public, max-age=31536000, immutable")}
+    }
+
+    location ~ /\\. { return 404; }
+
+    location / {
+      root ${quoted(c.webRoot)};
+      default_type application/octet-stream;
+      limit_except GET HEAD { deny all; }
+      try_files $uri /index.html;${headers("no-store")}
+    }`
+    : `
+    location / { ${json(404, "not_found", "no such route")}; }`;
   const authenticated = `
       if ($authorized = 0) { ${json(401, "unauthorized", "missing or invalid token")}; }`;
 
@@ -62,6 +92,21 @@ events { worker_connections 512; }
 
 http {
   server_tokens off;
+
+  # The types of what the UI is made of, here and not from the distribution's mime.types (its path varies). Anything
+  # else is a download, never something a browser runs.
+  types {
+    text/html html;
+    text/css css;
+    text/javascript js mjs;
+    application/json json map;
+    application/manifest+json webmanifest;
+    image/svg+xml svg;
+    image/png png;
+    image/x-icon ico;
+    font/woff2 woff2;
+    text/plain txt;
+  }
   map_hash_bucket_size 128; # the key "Bearer <64 hex>" does not fit the default 64
   client_body_temp_path ${dir("tmp/client")};
   proxy_temp_path ${dir("tmp/proxy")};
@@ -131,7 +176,7 @@ http {
       proxy_read_timeout 60s;
     }
 
-    location / { ${json(404, "not_found", "no such route")}; }
+${ui}
   }
 }
 `;
