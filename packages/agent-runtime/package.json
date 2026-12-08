@@ -9,7 +9,9 @@
   "dependencies": {
     "@manta/contracts": "workspace:*",
     "@manta/flow-engine": "workspace:*",
-    "@manta/policy": "workspace:*",
     "@manta/runner": "workspace:*"
+  },
+  "devDependencies": {
+    "@manta/policy": "workspace:*"
   }
 }

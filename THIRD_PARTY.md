@@ -42,6 +42,7 @@ Each file names its origin in a header comment. "Trimmed" means features Manta d
 | `packages/verification/test/verification.test.ts` | same | no container tests; checks written as programs; new tests for redaction, timeout, missing programs and matcher speed |
 | `packages/agent-runtime/src/runtime.ts` | `packages/agent-runtime/src/runtime.ts` | one task: adapter call to events and the changed files; no container hardening, model router, summary artifacts or setup |
 | `packages/agent-runtime/src/profiles.ts` | `apps/daemon/src/orchestrator/profiles.ts` | the implementer profile, the instructions builder and the tool grant; `<task>` tags in the prompt are now broken too |
+| `packages/orchestrator/src/orchestrator.ts` | `apps/daemon/src/orchestrator/orchestrator.ts` | trimmed to the `task` Flow: no work items, pull requests, subflows, Studio Flows, teams, messages, routing or containers; setup is run by the orchestrator, checks come from the base commit |
 | `test/no-real-agents.ts` | same | no Grok home; `manta-test-` temp root |
 | `packages/policy/src/commands.ts` | `packages/adapters/kit/src/commands.ts` | none |
 | `packages/policy/src/engine.ts` | `apps/daemon/src/policy/engine.ts` | trimmed to the v1 core; `manta/*` branches; workspace and hand-off actions |

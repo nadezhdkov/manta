@@ -1,0 +1,18 @@
+{
+  "name": "@manta/orchestrator",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@manta/agent-runtime": "workspace:*",
+    "@manta/contracts": "workspace:*",
+    "@manta/event-store": "workspace:*",
+    "@manta/flow-engine": "workspace:*",
+    "@manta/policy": "workspace:*",
+    "@manta/runner": "workspace:*",
+    "@manta/verification": "workspace:*"
+  }
+}

@@ -211,12 +211,13 @@ importers:
       '@manta/flow-engine':
         specifier: workspace:*
         version: link:../flow-engine
-      '@manta/policy':
-        specifier: workspace:*
-        version: link:../policy
       '@manta/runner':
         specifier: workspace:*
         version: link:../runner
+    devDependencies:
+      '@manta/policy':
+        specifier: workspace:*
+        version: link:../policy
 
   packages/contracts:
     dependencies:
@@ -238,6 +239,30 @@ importers:
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
+
+  packages/orchestrator:
+    dependencies:
+      '@manta/agent-runtime':
+        specifier: workspace:*
+        version: link:../agent-runtime
+      '@manta/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@manta/event-store':
+        specifier: workspace:*
+        version: link:../event-store
+      '@manta/flow-engine':
+        specifier: workspace:*
+        version: link:../flow-engine
+      '@manta/policy':
+        specifier: workspace:*
+        version: link:../policy
+      '@manta/runner':
+        specifier: workspace:*
+        version: link:../runner
+      '@manta/verification':
+        specifier: workspace:*
+        version: link:../verification
 
   packages/policy:
     dependencies:
