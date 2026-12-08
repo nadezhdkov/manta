@@ -71,6 +71,12 @@ export type TaskRecord = {
   stage: string | null;
   uses: string | null;
   last_activity: string | null;
+  /** Inputs the task was created with, rendered as text for the agent's prompt. */
+  inputs: Record<string, string> | null;
+  /** What later nodes read as `nodes.<id>.outputs`; set when the task completed. */
+  outputs: Record<string, unknown> | null;
+  /** The agent session an earlier attempt opened, to resume. */
+  resume_token: string | null;
   updated_at: string;
 };
 export type ApprovalRecord = {
@@ -91,6 +97,7 @@ export type ApprovalRecord = {
 
 const json = <T>(value: unknown): T => JSON.parse(String(value)) as T;
 const str = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
+const jsonOrNull = <T>(v: unknown): T | null => (v === null || v === undefined ? null : json<T>(v));
 
 /**
  * The event store: events are validated, written, hash-chained and projected in one transaction, and published to
@@ -366,6 +373,9 @@ const toTask = (r: Row): TaskRecord => ({
   stage: str(r.stage),
   uses: str(r.uses),
   last_activity: str(r.last_activity),
+  inputs: jsonOrNull<Record<string, string>>(r.inputs),
+  outputs: jsonOrNull<Record<string, unknown>>(r.outputs),
+  resume_token: str(r.resume_token),
   updated_at: String(r.updated_at),
 });
 

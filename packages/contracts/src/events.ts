@@ -128,6 +128,8 @@ export const EventPayloads = {
     not_before: z.string().optional(),
   }),
   "task.progress": z.object({ message: z.string(), tool: z.string().optional() }),
+  /** The agent's own handle on its session, so a later attempt can resume it (also after a daemon restart). */
+  "task.resume_token": z.object({ adapter: z.string(), token: z.string() }),
   "task.completed": z.object({
     status: z.enum(["succeeded", "failed", "needs_input"]),
     summary: z.string(),

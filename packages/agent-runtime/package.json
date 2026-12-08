@@ -1,0 +1,15 @@
+{
+  "name": "@manta/agent-runtime",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@manta/contracts": "workspace:*",
+    "@manta/flow-engine": "workspace:*",
+    "@manta/policy": "workspace:*",
+    "@manta/runner": "workspace:*"
+  }
+}

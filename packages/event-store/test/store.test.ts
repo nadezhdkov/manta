@@ -52,6 +52,20 @@ describe("append and projections", () => {
     expect(store.listApprovals("pending")).toHaveLength(1);
   });
 
+  it("keeps a task's inputs, outputs and resume token, and rebuilds them from the log", () => {
+    store.append([project(), workspace(), run()]);
+    store.append([
+      ev({ type: "task.created", run_id: "run_1", task_id: "task_1", payload: { node_id: "implement", type: "agent", profile: "implementer", adapter: "claude-code", max_attempts: 2, inputs: { previous_failures: "lint" } } }),
+      ev({ type: "task.resume_token", run_id: "run_1", task_id: "task_1", payload: { adapter: "claude-code", token: "sess-1" } }),
+      ev({ type: "task.resume_token", run_id: "run_1", task_id: "task_1", payload: { adapter: "claude-code", token: "sess-2" } }),
+      ev({ type: "task.completed", run_id: "run_1", task_id: "task_1", payload: { status: "succeeded", summary: "done", cost: 0, duration_ms: 5, outputs: { summary: "done" } } }),
+    ]);
+    const expected = { inputs: { previous_failures: "lint" }, outputs: { summary: "done" }, resume_token: "sess-2" };
+    expect(store.getTask("task_1")).toMatchObject(expected);
+    store.rebuildProjections();
+    expect(store.getTask("task_1")).toMatchObject(expected);
+  });
+
   it("assigns increasing seq and publishes to listeners only after the commit", () => {
     const seen: number[] = [];
     store.subscribe((e) => {
