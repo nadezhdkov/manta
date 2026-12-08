@@ -161,6 +161,80 @@ describe("a run of the task Flow", () => {
   });
 });
 
+describe("restarts", () => {
+  /** A hanging adapter that, once the daemon stops, gives up as an aborted agent does. */
+  const hanging = () => {
+    let release!: (r: TaskResult) => void;
+    const handler: Handler = (_ctx, io) => {
+      io.emit({ kind: "resume_token", token: "sess-1" });
+      return new Promise<TaskResult>((resolve) => (release = resolve));
+    };
+    return { handler, cancel: async () => release({ ...ok, status: "failed", error: { kind: "cancelled", message: "stopped" } }) };
+  };
+
+  it("leaves a run it was stopped in as it was, and a new orchestrator finishes it, resuming the agent's session", async () => {
+    const h = hanging();
+    const first = setup(h.handler, repo(), { cancel: h.cancel });
+    const run = await first.orch.startRun(request, user);
+    const driving = first.orch.drive(run.id);
+    await vi_waitFor(() => first.store.tasksOfRun(run.id)[0]?.status === "running");
+    await first.orch.stop();
+    await driving;
+    expect(first.store.getRun(run.id)?.status).toBe("executing");
+    expect(first.store.tasksOfRun(run.id).map((t) => [t.status, t.attempt])).toEqual([["interrupted", 1]]);
+    expect(first.store.events({ runId: run.id }).filter((e) => e.type === "task.completed")).toHaveLength(0);
+
+    // A new process: same event log, an adapter that works.
+    const contexts: TaskContext[] = [];
+    const second = new Orchestrator({
+      store: first.store,
+      runtime: new AgentRuntime({ adapters: new Map([["fake", fakeAdapter((ctx, io, call) => (contexts.push(ctx), writesOk(ctx, io, call))).adapter]]), publish: (e) => void first.store.append([e]) }),
+      policy: new PolicyEngine(),
+      flows: new Map([["task", flow]]),
+      adapters: ["fake"],
+      defaultAdapter: "fake",
+      home: mkdtempSync(join(tmpdir(), "manta-orch-home-")),
+    });
+    expect(second.recover()).toEqual([run.id]);
+    expect(first.store.tasksOfRun(run.id)[0]?.status).toBe("ready");
+    await second.drive(run.id);
+    expect(first.store.getRun(run.id)?.status).toBe("done");
+    expect(contexts[0]).toMatchObject({ attempt: 2, resumeToken: "sess-1" });
+  });
+
+  it("recovers a task a crash left running, and leaves finished and waiting runs alone", async () => {
+    const { store, orch } = setup(writesOk);
+    const done = await orch.startRun(request, user);
+    await orch.drive(done.id);
+    expect(store.getRun(done.id)?.status).toBe("done");
+
+    const crashed = await orch.startRun(request, user);
+    store.append([
+      { type: "task.created", run_id: crashed.id, task_id: "task_crash", actor: user, payload: { node_id: "implement", type: "agent", profile: "implementer", adapter: "fake", max_attempts: 2, iteration: 1, stage: "executing" } },
+      { type: "task.status_changed", run_id: crashed.id, task_id: "task_crash", actor: user, payload: { from: "pending", to: "ready", attempt: 0 } },
+      { type: "task.status_changed", run_id: crashed.id, task_id: "task_crash", actor: user, payload: { from: "ready", to: "running", attempt: 1 } },
+    ]);
+    expect(orch.recover()).toEqual([crashed.id]);
+    expect(store.getTask("task_crash")?.status).toBe("ready");
+    await orch.drive(crashed.id);
+    expect(store.getRun(crashed.id)?.status).toBe("done");
+  });
+
+  it("fails a task that has been interrupted too many times, and with it the run", async () => {
+    const { store, orch } = setup(writesOk);
+    const run = await orch.startRun(request, user);
+    store.append([
+      { type: "task.created", run_id: run.id, task_id: "task_loop", actor: user, payload: { node_id: "implement", type: "agent", profile: "implementer", adapter: "fake", max_attempts: 2, iteration: 1, stage: "executing" } },
+      { type: "task.status_changed", run_id: run.id, task_id: "task_loop", actor: user, payload: { from: "pending", to: "ready", attempt: 0 } },
+      { type: "task.status_changed", run_id: run.id, task_id: "task_loop", actor: user, payload: { from: "ready", to: "running", attempt: 5 } },
+    ]);
+    expect(orch.recover()).toEqual([run.id]);
+    expect(store.getTask("task_loop")).toMatchObject({ status: "failed", error: expect.stringContaining("interrupted too many times") });
+    await orch.drive(run.id);
+    expect(store.getRun(run.id)?.status).toBe("failed");
+  });
+});
+
 describe("policy", () => {
   it("asks before the agent edits at autonomy 1, and resumes after approval, even in a new orchestrator", async () => {
     const { store, orch, make } = setup(writesOk, repo("autonomy_level: 1\nverify:\n  - name: ok-file\n    run: " + node + " check.js\n"));

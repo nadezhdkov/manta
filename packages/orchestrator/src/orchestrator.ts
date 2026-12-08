@@ -63,6 +63,8 @@ export type StartRun = {
 
 const system: Actor = { kind: "system", component: "orchestrator" };
 const TRANSIENT = new Set(["transient"]);
+/** Attempts a task may lose to daemon restarts, beyond its own `max_attempts`. */
+const MAX_INTERRUPTIONS = 3;
 type Stop = "stop" | "continue";
 
 /**
@@ -74,6 +76,7 @@ export class Orchestrator {
   private readonly d: OrchestratorDeps;
   private readonly queue = new Map<string, Promise<void>>();
   private readonly aborts = new Map<string, AbortController>();
+  private stopping = false;
 
   constructor(deps: OrchestratorDeps) {
     this.d = deps;
@@ -146,11 +149,40 @@ export class Orchestrator {
     return current;
   }
 
-  /** Daemon shutdown: stops every running agent and check and waits for the loops to end. Runs are not marked cancelled; they resume on the next `drive`. */
+  /**
+   * Daemon shutdown: stops every running agent and check and waits for the loops to end. What was running is left
+   * `interrupted`, not cancelled, and the run stays as it was: `recover` picks it up when the daemon starts again.
+   */
   async stop(): Promise<void> {
+    this.stopping = true;
     for (const c of this.aborts.values()) c.abort();
     await Promise.all([...this.queue.values()]);
     this.aborts.clear();
+  }
+
+  /**
+   * For the daemon's start: puts right what a stop or a crash left, and returns the runs to `drive`. A task that was
+   * running (a crash) or interrupted (a clean stop) goes back to `ready`, so its agent resumes its session; one that
+   * has been interrupted too many times fails instead, so a task that crashes the daemon cannot loop forever.
+   */
+  recover(): string[] {
+    const { store } = this.d;
+    const runs: string[] = [];
+    for (const run of store.listRuns(100_000)) {
+      if (isTerminalRun(run.status) || run.status === "paused" || run.status === "budget_exceeded") continue;
+      for (const task of store.tasksOfRun(run.id)) {
+        let current = task;
+        if (current.status === "running") {
+          this.setTask(run.id, current, "interrupted", { reason: "the daemon stopped while this was running" });
+          current = store.getTask(task.id)!;
+        }
+        if (current.status !== "interrupted") continue;
+        if (current.attempt >= current.max_attempts + MAX_INTERRUPTIONS) this.setTask(run.id, current, "failed", { error: { kind: "fatal", message: "interrupted too many times by daemon restarts" } });
+        else this.setTask(run.id, current, "ready", { reason: "resumed after a restart" });
+      }
+      runs.push(run.id);
+    }
+    return runs;
   }
 
   /** Stops a running agent or check at once and ends the run as cancelled. Only the owner may. */
@@ -383,6 +415,8 @@ export class Orchestrator {
   private finish(run: RunRecord, task: TaskRecord, attempt: number, started: number, done: Done, signal: AbortSignal): void {
     const { store } = this.d;
     const status = done.status;
+    // A daemon stop is not the agent's result: nothing is recorded as completed, and the task waits for `recover`.
+    if (this.stopping && signal.aborted && status !== "succeeded") return this.setTask(run.id, store.getTask(task.id)!, "interrupted", { attempt, reason: "the daemon stopped" });
     store.append([
       this.event("task.completed", run.id, task.id, system, {
         status,

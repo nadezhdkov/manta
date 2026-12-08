@@ -102,6 +102,7 @@ export class Daemon {
     if (!address || typeof address === "string") throw new Error("the gateway has no TCP address");
     if (!this.edgeOptions) {
       this.listening = `http://${HOST}:${address.port}`;
+      this.resumeRuns();
       return;
     }
     const config: EdgeConfig = { dir: join(this.paths.home, "nginx"), port: this.port, upstreamPort: address.port, token: this.token, ...(this.edgeOptions.hosts ? { hosts: this.edgeOptions.hosts } : {}) };
@@ -114,6 +115,12 @@ export class Daemon {
       throw err;
     }
     this.listening = this.edge.url;
+    this.resumeRuns();
+  }
+
+  /** What a stop or a crash left unfinished goes on, from where the event log says it was. */
+  private resumeRuns(): void {
+    for (const runId of this.orchestrator.recover()) this.driveInBackground(runId);
   }
 
   /** Drives a run without making the caller wait. A crash of the loop is logged, redacted, never thrown at the caller. */
