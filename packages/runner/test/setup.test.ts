@@ -2,6 +2,7 @@ import { mkdtempSync, existsSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { registerSecret } from "@manta/contracts";
 import { MAX_OUTPUT_BYTES, runSetup } from "../src/index.ts";
 
 const allowAll = () => true;
@@ -125,6 +126,36 @@ describe("runSetup", () => {
     } finally {
       delete process.env.MANTA_TEST_SECRET;
     }
+  });
+
+  it("redacts secrets in the output, the command text and the skipped list", async () => {
+    const token = `ghp_${"a1B2c3D4e5".repeat(3)}`;
+    const result = await runSetup({
+      cwd: dir,
+      commands: [`node -e process.stdout.write('${token}');process.exit(1)`, `echo ${token}`],
+      authorize: allowAll,
+    });
+    const text = JSON.stringify(result);
+    expect(text).not.toContain(token);
+    expect(result.steps[0]?.output).toBe("[REDACTED]");
+    expect(result.steps[0]?.command).toContain("[REDACTED]");
+    expect(result.skipped[0]).toBe("echo [REDACTED]");
+  });
+
+  it("redacts a secret that sits at the edge of the kept tail", async () => {
+    const token = `ghp_${"a1B2c3D4e5".repeat(3)}`;
+    const result = await runSetup({
+      cwd: dir,
+      commands: [`node -e process.stdout.write('x'.repeat(${MAX_OUTPUT_BYTES - 10})+'${token}')`],
+      authorize: allowAll,
+    });
+    expect(result.steps[0]?.output).not.toContain("a1B2c3D4e5");
+  });
+
+  it("redacts a secret registered at runtime", async () => {
+    registerSecret("hunter2-hunter2");
+    const result = await runSetup({ cwd: dir, commands: ["node -e process.stdout.write('pw=hunter2-hunter2')"], authorize: allowAll });
+    expect(result.steps[0]?.output).toBe("pw=[REDACTED]");
   });
 
   it("throws if the directory does not exist", async () => {
