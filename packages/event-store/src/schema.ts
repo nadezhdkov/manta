@@ -1,7 +1,7 @@
 // Adapted from Navarch (apps/daemon/src/events/schema.ts, MIT, same owner), trimmed to the v1 core.
 
 /** Bump when a projection table changes: the store rebuilds every projection from the log on the next open. */
-export const PROJECTION_VERSION = 1;
+export const PROJECTION_VERSION = 2;
 
 /** The append-only event log, with its hash chain. Always created with the hash column: Manta has no unhashed legacy. */
 export const eventsTable = `
@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   uses TEXT,
   inputs TEXT,
   outputs TEXT,
+  resume_token TEXT,
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS tasks_run ON tasks(run_id);

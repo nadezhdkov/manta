@@ -176,6 +176,11 @@ export function applyEvent(db: DatabaseSync, event: MantaEvent): void {
       db.prepare("UPDATE tasks SET last_activity = ?, updated_at = ? WHERE id = ?").run(p.message, ts, taskId(event));
       return;
     }
+    case "task.resume_token": {
+      const p = payloadOf<"task.resume_token">(event);
+      db.prepare("UPDATE tasks SET resume_token = ?, updated_at = ? WHERE id = ?").run(p.token, ts, taskId(event));
+      return;
+    }
     case "task.completed": {
       const p = payloadOf<"task.completed">(event);
       db.prepare("UPDATE tasks SET summary = ?, outputs = ?, updated_at = ? WHERE id = ?").run(p.summary, p.outputs ? JSON.stringify(p.outputs) : null, ts, taskId(event));

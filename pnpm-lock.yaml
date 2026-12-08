@@ -203,6 +203,21 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  packages/agent-runtime:
+    dependencies:
+      '@manta/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@manta/flow-engine':
+        specifier: workspace:*
+        version: link:../flow-engine
+      '@manta/policy':
+        specifier: workspace:*
+        version: link:../policy
+      '@manta/runner':
+        specifier: workspace:*
+        version: link:../runner
+
   packages/contracts:
     dependencies:
       zod:

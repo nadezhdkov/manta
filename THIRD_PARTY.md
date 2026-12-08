@@ -40,6 +40,8 @@ Each file names its origin in a header comment. "Trimmed" means features Manta d
 | `packages/contracts/src/verification.ts` | `VerificationCheck`, `VerificationReport` in `packages/contracts/src/work.ts` | without the container sandbox fields |
 | `packages/verification/src/index.ts` | `packages/verification/src/index.ts` | no container mode; checks run without a shell; output redacted line by line; `matchesPath` rewritten without a regular expression |
 | `packages/verification/test/verification.test.ts` | same | no container tests; checks written as programs; new tests for redaction, timeout, missing programs and matcher speed |
+| `packages/agent-runtime/src/runtime.ts` | `packages/agent-runtime/src/runtime.ts` | one task: adapter call to events and the changed files; no container hardening, model router, summary artifacts or setup |
+| `packages/agent-runtime/src/profiles.ts` | `apps/daemon/src/orchestrator/profiles.ts` | the implementer profile, the instructions builder and the tool grant; `<task>` tags in the prompt are now broken too |
 | `test/no-real-agents.ts` | same | no Grok home; `manta-test-` temp root |
 | `packages/policy/src/commands.ts` | `packages/adapters/kit/src/commands.ts` | none |
 | `packages/policy/src/engine.ts` | `apps/daemon/src/policy/engine.ts` | trimmed to the v1 core; `manta/*` branches; workspace and hand-off actions |
