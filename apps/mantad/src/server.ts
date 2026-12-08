@@ -9,6 +9,7 @@ import { z } from "zod";
 import type { Daemon } from "./daemon.ts";
 import { RateLimiter } from "./rate-limit.ts";
 import { safeEqual } from "./token.ts";
+import { CSP, SECURITY_HEADERS, openStatic } from "./web.ts";
 
 /** The local token's holder: the CLI or a browser on this machine. Phone sign-in comes with M1 #9. */
 const caller: Actor = { kind: "user", via: "api" };
@@ -57,7 +58,11 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     if (!ALLOWED_HOSTS.has(host)) return reply.code(403).send({ error: "forbidden", message: "unexpected Host header" });
     const ip = req.ip;
     if (!opts.behindProxy && (failures.blocked(ip) || !traffic.hit(ip))) return reply.code(429).send({ error: "rate_limited", message: "too many requests" });
-    if (req.method === "GET" && req.routeOptions.url === "/health") return;
+    // Only the API and the health check are the daemon's business to protect: the web UI is public files (the app asks
+    // for the token itself), and anything else is a 404 that tells nothing.
+    const path = req.url.split("?")[0]!;
+    if (req.method === "GET" && path === "/health") return;
+    if (path !== "/api" && !path.startsWith("/api/")) return;
     // EventSource cannot set headers, so only the event stream accepts the token in the query string.
     const header = req.headers.authorization ?? "";
     const query = req.routeOptions.url === "/api/events" ? ((req.query as { token?: string }).token ?? "") : "";
@@ -66,6 +71,24 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
       failures.hit(ip);
       return reply.code(401).send({ error: "unauthorized", message: "missing or invalid token" });
     }
+  });
+
+  // Every response, static or not, says it is not to be sniffed, framed or cached unless a route says otherwise.
+  app.addHook("onSend", async (_req, reply) => {
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) reply.header(name, value);
+    if (!reply.hasHeader("cache-control")) reply.header("cache-control", "no-store");
+  });
+
+  // What no route names: the web UI when the daemon serves it, otherwise a plain 404 in the API's JSON.
+  app.setNotFoundHandler(async (req, reply) => {
+    const path = req.url.split("?")[0]!;
+    const isApi = path === "/api" || path.startsWith("/api/");
+    if (!isApi && daemon.webRoot) {
+      if (req.method !== "GET" && req.method !== "HEAD") return reply.code(405).header("allow", "GET, HEAD").send({ error: "method_not_allowed", message: "the web UI is read-only" });
+      const file = openStatic(daemon.webRoot, path);
+      if (file) return reply.type(file.type).header("content-length", file.size).header("cache-control", file.cache).header("content-security-policy", CSP).send(req.method === "HEAD" ? undefined : file.stream);
+    }
+    return reply.code(404).send({ error: "not_found", message: "no such route" });
   });
 
   app.setErrorHandler((err, _req, reply) => {

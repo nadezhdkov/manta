@@ -43,6 +43,8 @@ export type DaemonOptions = {
   adapters?: readonly AgentAdapter[];
   defaultAdapter?: string;
   flowsDir?: string;
+  /** The built web UI, served by the daemon itself. Used when there is no nginx; with nginx, give it to `edge` instead. */
+  webRoot?: string;
   /**
    * Put nginx in front: it listens on `port` and the daemon moves to a random loopback port behind it. Without it the
    * daemon listens on `port` itself and does its own rate limiting.
@@ -57,6 +59,8 @@ export class Daemon {
   readonly orchestrator: Orchestrator;
   readonly policy = new PolicyEngine();
   readonly token: string;
+  /** The directory the daemon serves the web UI from, if it does (no nginx). */
+  readonly webRoot: string | undefined;
   private readonly adapters: readonly AgentAdapter[];
   private readonly port: number;
   private app: FastifyInstance | undefined;
@@ -70,6 +74,7 @@ export class Daemon {
     mkdirSync(this.paths.home, { recursive: true, mode: 0o700 });
     mkdirSync(this.paths.worktrees, { recursive: true, mode: 0o700 });
     this.token = loadToken(this.paths.home);
+    this.webRoot = options.edge ? undefined : options.webRoot;
     this.store = new EventStore(this.paths.database);
     this.adapters = options.adapters ?? [new ClaudeCodeAdapter(), new CodexAdapter()];
     if (!this.adapters.length) throw new Error("the daemon needs at least one adapter");
