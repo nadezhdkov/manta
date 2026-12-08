@@ -2,6 +2,12 @@
 
 Status: accepted (owner, 2026-12-08).
 
+**Update (2026-12-08, after the M1 #7 spike, [research/vscode.md](../research/vscode.md)):** the owner chose
+**OpenVSCode Server**, pinned at 1.109.5 by version and SHA-256 (`apps/mantad/src/vscode-pin.ts`), for its memory
+(about 360 MB against about 970 MB per open workbench) and its Open VSX default. Known cost: its VS Code base is ten
+months behind; an extension that needs a newer engine will not install. If that bites, the fallback in point 3 (code-server, or
+our own `reh-web` build) stays open. It is downloaded by `make vscode-install`, never redistributed by Manta.
+
 ## Context
 
 The owner wants an IDE inside Manta to read code, adjust it and watch agents edit it. Orca has Monaco only. The VS Code

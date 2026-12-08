@@ -15,5 +15,7 @@ describe("event payloads", () => {
     const ok = { workspace_id: "ws_1", project_id: "prj_1", name: "x", kind: "folder", path: "/p" };
     expect(parsePayload("workspace.created", ok).kind).toBe("folder");
     expect(() => parsePayload("workspace.created", { ...ok, kind: "container" })).toThrow();
+    expect(parsePayload("code.closed", { workspace_id: "ws_1", reason: "idle" }).reason).toBe("idle");
+    expect(() => parsePayload("code.closed", { workspace_id: "ws_1", reason: "bored" })).toThrow();
   });
 });

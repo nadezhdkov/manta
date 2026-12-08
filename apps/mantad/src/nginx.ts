@@ -82,6 +82,28 @@ export function renderNginxConfig(c: EdgeConfig): string {
     }`
     : `
     location / { ${json(404, "not_found", "no such route")}; }`;
+  // The editor (VS Code in the browser): its own cookie authenticates it in the daemon, not the token header, so nginx
+  // passes it on with the client's Host kept (VS Code compares Origin with it), WebSocket upgrades allowed, no
+  // buffering, and a budget that fits a workbench loading hundreds of files. No frame header of ours: the workbench
+  // frames itself (webviews).
+  const code = `
+    location /code/ {
+      limit_req zone=edge burst=600 nodelay;
+      limit_conn conns 100;
+      proxy_pass http://${up};
+      proxy_http_version 1.1;
+      proxy_set_header Host $http_host;
+      proxy_set_header Upgrade $http_upgrade;
+      proxy_set_header Connection $connection_upgrade;
+      proxy_next_upstream off;
+      proxy_buffering off;
+      proxy_read_timeout 1h;
+      proxy_send_timeout 1h;
+      add_header X-Content-Type-Options nosniff always;
+      add_header Referrer-Policy no-referrer always;
+      add_header Cache-Control no-store always;
+    }
+`;
   const authenticated = `
       if ($authorized = 0) { ${json(401, "unauthorized", "missing or invalid token")}; }`;
 
@@ -123,6 +145,8 @@ ${typesBlock}  }
   # above bounds what anyone can make nginx do.
   map $http_authorization $auth_header_ok { default 0; "Bearer ${c.token}" 1; }
   map $arg_token $auth_query_ok { default 0; "${c.token}" 1; }
+
+  map $http_upgrade $connection_upgrade { default upgrade; "" ""; }
 
   # Any Host that is not named below gets its connection closed.
   server {
@@ -169,7 +193,7 @@ ${typesBlock}  }
       proxy_read_timeout 60s;
     }
 
-${ui}
+${code}${ui}
   }
 }
 `;

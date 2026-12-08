@@ -85,6 +85,12 @@ export const EventPayloads = {
     to: z.enum(["human", "agent"]),
     note: z.string().optional(),
   }),
+  /**
+   * A code editor (the VS Code server, ADR 0003) was started for a workspace. A terminal in it runs commands as the
+   * owner, so the start is a policy decision and an event; the stop is one too.
+   */
+  "code.opened": z.object({ workspace_id: z.string(), server: z.string() }),
+  "code.closed": z.object({ workspace_id: z.string(), reason: z.enum(["user", "idle", "shutdown", "exited"]) }),
   "run.created": z.object({
     /** The run's codename, e.g. "calm-manta"; derived from the id when absent. */
     name: z.string().optional(),

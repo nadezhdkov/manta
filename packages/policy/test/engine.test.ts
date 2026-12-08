@@ -64,6 +64,16 @@ describe("what only the owner may do", () => {
     expect(decide(agent, "project.remove")).toBe("deny");
   });
 
+  it("lets the owner open a code editor from a keyboard, not an agent or a phone", () => {
+    expect(decide(user, "code.open")).toBe("allow");
+    expect(decide(phone, "code.open")).toBe("deny");
+    expect(decide(agent, "code.open")).toBe("deny");
+    expect(decide(system, "code.open")).toBe("deny");
+    expect(decide(user, "code.close")).toBe("allow");
+    expect(decide(system, "code.close")).toBe("allow");
+    expect(decide(agent, "code.close")).toBe("deny");
+  });
+
   it("lets the user take over a workspace, and nobody else", () => {
     expect(decide(user, "workspace.handoff")).toBe("allow");
     expect(decide(agent, "workspace.handoff")).toBe("deny");

@@ -12,6 +12,7 @@ import { parseFlow } from "@manta/flow-engine";
 import { Orchestrator, type OrchestratorDeps } from "@manta/orchestrator";
 import { PolicyEngine } from "@manta/policy";
 import type { FastifyInstance } from "fastify";
+import { CodeHost } from "./code-host.ts";
 import { Edge, type EdgeConfig } from "./nginx.ts";
 import { buildServer } from "./server.ts";
 import { loadToken } from "./token.ts";
@@ -49,6 +50,8 @@ export type DaemonOptions = {
    * Put nginx in front: it listens on `port` and the daemon moves to a random loopback port behind it. Without it the
    * daemon listens on `port` itself and does its own rate limiting.
    */
+  /** The code editor (VS Code server). Default: installed in `<home>/vscode`, stopped after 30 idle minutes. */
+  code?: { serverDir?: string; idleMs?: number; binary?: string; startTimeoutMs?: number };
   edge?: { nginx: string; hosts?: readonly string[]; webRoot?: string };
   orchestrator?: Partial<Pick<OrchestratorDeps, "defaultAutonomy" | "defaultBudget" | "taskTimeoutMs" | "verifyTimeoutMs">>;
 };
@@ -61,6 +64,10 @@ export class Daemon {
   readonly token: string;
   /** The directory the daemon serves the web UI from, if it does (no nginx). */
   readonly webRoot: string | undefined;
+  /** The VS Code servers, one per open workspace. */
+  readonly code: CodeHost;
+  /** Host names the owner added (MANTA_HOSTS, e.g. a tailnet name) on top of loopback. */
+  readonly extraHosts: ReadonlySet<string>;
   private readonly adapters: readonly AgentAdapter[];
   private readonly port: number;
   private app: FastifyInstance | undefined;
@@ -76,6 +83,16 @@ export class Daemon {
     this.token = loadToken(this.paths.home);
     this.webRoot = options.edge ? undefined : options.webRoot;
     this.store = new EventStore(this.paths.database);
+    this.extraHosts = new Set((options.edge?.hosts ?? []).map((h) => h.toLowerCase()));
+    this.code = new CodeHost({
+      serverDir: options.code?.serverDir ?? join(this.paths.home, "vscode"),
+      home: this.paths.home,
+      token: this.token,
+      ...(options.code?.idleMs !== undefined ? { idleMs: options.code.idleMs } : {}),
+      ...(options.code?.binary ? { binary: options.code.binary } : {}),
+      ...(options.code?.startTimeoutMs !== undefined ? { startTimeoutMs: options.code.startTimeoutMs } : {}),
+      publish: (type, payload) => void this.store.append([{ type, run_id: null, task_id: null, actor: { kind: "system", component: "code-host" }, payload } as never]),
+    });
     this.adapters = options.adapters ?? [new ClaudeCodeAdapter(), new CodexAdapter()];
     if (!this.adapters.length) throw new Error("the daemon needs at least one adapter");
     this.port = options.port ?? DEFAULT_PORT;
@@ -141,6 +158,7 @@ export class Daemon {
 
   async stop(): Promise<void> {
     await this.edge?.stop();
+    await this.code.stopAll(); // before the gateway: its sockets end with the editors
     await this.app?.close(); // also ends event streams
     await this.orchestrator.stop();
     await Promise.all([...this.drives]);

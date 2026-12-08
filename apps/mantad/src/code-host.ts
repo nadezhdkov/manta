@@ -1,0 +1,295 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { createHmac } from "node:crypto";
+import { existsSync, mkdirSync, statSync } from "node:fs";
+import http, { type IncomingMessage, type ServerResponse } from "node:http";
+import net, { type Socket } from "node:net";
+import { join } from "node:path";
+import { safeEqual } from "./token.ts";
+import { vscodeBinary } from "./install-vscode.ts";
+
+/**
+ * The code host (ADR 0003, M1 #8): one OpenVSCode Server per open workspace, on loopback with a random port and no
+ * authentication of its own, reached only through the gateway at `/code/<workspace>/`. The gateway authenticates with a
+ * cookie that only this workspace's path receives; the VS Code server never sees it.
+ */
+
+export const COOKIE_NAME = "manta_code";
+export const WORKSPACE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+export class CodeHostError extends Error {
+  readonly code: "not_installed" | "bad_workspace" | "start_failed";
+  constructor(code: CodeHostError["code"], message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+export type CodeHostOptions = {
+  /** Where OpenVSCode Server is installed (`make vscode-install`). */
+  serverDir: string;
+  /** Manta's home: per-workspace editor state goes under `<home>/code/`. */
+  home: string;
+  token: string;
+  /** An editor with no open page and no request for this long is stopped. Default 30 minutes. */
+  idleMs?: number;
+  startTimeoutMs?: number;
+  /** Replaces the OpenVSCode executable (tests). */
+  binary?: string;
+  /** Called for every start and stop, to be written as events. */
+  publish: (type: "code.opened" | "code.closed", payload: Record<string, unknown>) => void;
+  now?: () => number;
+};
+
+type Running = {
+  child: ChildProcess;
+  port: number;
+  /** Open WebSockets: a workbench in a browser tab keeps at least one, so an editor with sockets is not idle. */
+  sockets: Set<Socket>;
+  lastActivity: number;
+  stopping: boolean;
+};
+
+/** What the VS Code server's terminals and extensions inherit: what a shell needs, none of the daemon's own. */
+const PASS_ENV = ["PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "SHELL", "TERM", "TZ", "TMPDIR", "XDG_RUNTIME_DIR"];
+
+export class CodeHost {
+  private readonly opts: CodeHostOptions;
+  private readonly running = new Map<string, Running>();
+  private readonly starting = new Map<string, Promise<void>>();
+  private timer: NodeJS.Timeout | undefined;
+  private readonly now: () => number;
+
+  constructor(opts: CodeHostOptions) {
+    this.opts = opts;
+    this.now = opts.now ?? Date.now;
+  }
+
+  get installed(): boolean {
+    return existsSync(this.opts.binary ?? vscodeBinary(this.opts.serverDir));
+  }
+
+  isOpen(workspaceId: string): boolean {
+    return this.running.has(workspaceId);
+  }
+
+  list(): string[] {
+    return [...this.running.keys()];
+  }
+
+  /** The cookie value for a workspace: derived from the daemon's token, so it dies with it and needs no store. */
+  cookieValue(workspaceId: string): string {
+    return createHmac("sha256", this.opts.token).update(`code:${workspaceId}`).digest("hex");
+  }
+
+  /** `Set-Cookie` for the page of one workspace's editor: not readable by scripts, not sent cross-site, only under its path. */
+  setCookie(workspaceId: string): string {
+    return `${COOKIE_NAME}=${this.cookieValue(workspaceId)}; Path=/code/${workspaceId}/; HttpOnly; SameSite=Strict`;
+  }
+
+  authorized(workspaceId: string, cookieHeader: string | undefined): boolean {
+    for (const part of (cookieHeader ?? "").split(";")) {
+      const [name, ...rest] = part.trim().split("=");
+      if (name === COOKIE_NAME) return safeEqual(rest.join("="), this.cookieValue(workspaceId));
+    }
+    return false;
+  }
+
+  /** Starts the editor of a workspace if it is not running; concurrent calls share one start. */
+  open(workspaceId: string, path: string): Promise<void> {
+    if (!WORKSPACE_ID.test(workspaceId)) return Promise.reject(new CodeHostError("bad_workspace", "invalid workspace id"));
+    if (this.running.has(workspaceId)) {
+      this.running.get(workspaceId)!.lastActivity = this.now();
+      return Promise.resolve();
+    }
+    let p = this.starting.get(workspaceId);
+    if (!p) {
+      p = this.start(workspaceId, path).finally(() => this.starting.delete(workspaceId));
+      this.starting.set(workspaceId, p);
+    }
+    return p;
+  }
+
+  private async start(workspaceId: string, path: string): Promise<void> {
+    const binary = this.opts.binary ?? vscodeBinary(this.opts.serverDir);
+    if (!existsSync(binary)) throw new CodeHostError("not_installed", "the VS Code server is not installed; run `make vscode-install`");
+    if (!existsSync(path) || !statSync(path).isDirectory()) throw new CodeHostError("start_failed", "the workspace folder does not exist");
+    const data = join(this.opts.home, "code");
+    for (const sub of ["", "extensions", `${workspaceId}`]) mkdirSync(join(data, sub), { recursive: true, mode: 0o700 });
+    const port = await freePort();
+    const env: Record<string, string> = {};
+    for (const key of PASS_ENV) if (process.env[key] !== undefined) env[key] = process.env[key]!;
+    const args = [
+      "--host", "127.0.0.1",
+      "--port", String(port),
+      "--without-connection-token",
+      "--server-base-path", `/code/${workspaceId}`,
+      "--default-folder", path,
+      "--server-data-dir", join(data, workspaceId),
+      "--user-data-dir", join(data, workspaceId, "user"),
+      "--extensions-dir", join(data, "extensions"),
+      "--telemetry-level", "off",
+      "--accept-server-license-terms",
+    ];
+    // Its own process group, so stopping it also stops the terminals and extension hosts it started.
+    const child = spawn(binary, args, { env, stdio: ["ignore", "ignore", "pipe"], detached: true });
+    let stderr = "";
+    child.stderr!.on("data", (d: Buffer) => (stderr = (stderr + d.toString()).slice(-2000)));
+    const entry: Running = { child, port, sockets: new Set(), lastActivity: this.now(), stopping: false };
+    let early: string | undefined;
+    child.once("exit", (code, signal) => {
+      early ??= `the VS Code server exited (${signal ?? code}) before it answered`;
+      if (this.running.get(workspaceId) === entry) {
+        this.running.delete(workspaceId);
+        for (const s of entry.sockets) s.destroy();
+        if (!entry.stopping) this.opts.publish("code.closed", { workspace_id: workspaceId, reason: "exited" });
+      }
+    });
+    child.once("error", (err) => (early = `the VS Code server could not start: ${err.message}`));
+
+    const deadline = Date.now() + (this.opts.startTimeoutMs ?? 30_000);
+    while (Date.now() < deadline) {
+      if (early) throw new CodeHostError("start_failed", `${early}${stderr ? `: ${stderr.trim().slice(-300)}` : ""}`);
+      if (await answers(port, `/code/${workspaceId}/`)) {
+        this.running.set(workspaceId, entry);
+        this.opts.publish("code.opened", { workspace_id: workspaceId, server: "openvscode-server" });
+        this.ensureTimer();
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    entry.stopping = true;
+    killGroup(child, "SIGKILL");
+    throw new CodeHostError("start_failed", `the VS Code server did not answer within ${this.opts.startTimeoutMs ?? 30_000} ms`);
+  }
+
+  /** Stops one editor and what it started. Returns false if it was not running. */
+  async close(workspaceId: string, reason: "user" | "idle" | "shutdown"): Promise<boolean> {
+    const entry = this.running.get(workspaceId);
+    if (!entry) return false;
+    entry.stopping = true;
+    this.running.delete(workspaceId);
+    for (const s of entry.sockets) s.destroy();
+    const gone = new Promise<void>((resolve) => (entry.child.exitCode !== null || entry.child.signalCode !== null ? resolve() : entry.child.once("exit", () => resolve())));
+    killGroup(entry.child, "SIGTERM");
+    const killer = setTimeout(() => killGroup(entry.child, "SIGKILL"), 3000);
+    await gone;
+    clearTimeout(killer);
+    this.opts.publish("code.closed", { workspace_id: workspaceId, reason });
+    return true;
+  }
+
+  async stopAll(): Promise<void> {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = undefined;
+    await Promise.allSettled([...this.starting.values()]);
+    await Promise.all([...this.running.keys()].map((id) => this.close(id, "shutdown")));
+  }
+
+  /** Stops the editors that have been idle for too long. Public so a test can drive it with a clock. */
+  async sweep(): Promise<string[]> {
+    const idleMs = this.opts.idleMs ?? 30 * 60_000;
+    const stale = [...this.running].filter(([, r]) => r.sockets.size === 0 && this.now() - r.lastActivity > idleMs).map(([id]) => id);
+    await Promise.all(stale.map((id) => this.close(id, "idle")));
+    return stale;
+  }
+
+  private ensureTimer(): void {
+    if (this.timer) return;
+    const every = Math.max(1000, Math.min(60_000, (this.opts.idleMs ?? 30 * 60_000) / 4));
+    this.timer = setInterval(() => void this.sweep(), every);
+    this.timer.unref();
+  }
+
+  /** Forwards an HTTP request to the workspace's editor. The caller has already checked the cookie. */
+  proxyHttp(workspaceId: string, req: IncomingMessage, res: ServerResponse): void {
+    const entry = this.running.get(workspaceId);
+    if (!entry) return void jsonError(res, 404, "not_open", "the editor of this workspace is not open");
+    entry.lastActivity = this.now();
+    const up = http.request({ host: "127.0.0.1", port: entry.port, method: req.method, path: req.url, headers: forwardHeaders(req.headers) }, (r) => {
+      res.writeHead(r.statusCode ?? 502, r.headers);
+      r.pipe(res);
+    });
+    up.on("error", () => jsonError(res, 502, "unavailable", "the editor is not answering"));
+    res.on("close", () => up.destroy());
+    req.pipe(up);
+  }
+
+  /** Forwards a WebSocket upgrade, then the bytes both ways. */
+  proxyUpgrade(workspaceId: string, req: IncomingMessage, client: Socket, head: Buffer): void {
+    const entry = this.running.get(workspaceId);
+    if (!entry) return void client.end("HTTP/1.1 404 Not Found\r\nconnection: close\r\n\r\n");
+    entry.lastActivity = this.now();
+    const up = net.connect(entry.port, "127.0.0.1", () => {
+      const lines = [`${req.method} ${req.url} HTTP/1.1`];
+      const headers = forwardHeaders(req.headers);
+      for (const [k, v] of Object.entries(headers)) for (const value of Array.isArray(v) ? v : [v]) lines.push(`${k}: ${value}`);
+      up.write(`${lines.join("\r\n")}\r\n\r\n`);
+      if (head.length) up.write(head);
+      client.pipe(up);
+      up.pipe(client);
+    });
+    entry.sockets.add(client);
+    const done = () => {
+      entry.sockets.delete(client);
+      entry.lastActivity = this.now();
+      up.destroy();
+      client.destroy();
+    };
+    up.on("error", done).on("close", done);
+    client.on("error", done).on("close", done);
+  }
+}
+
+/** The request's headers without our cookie: the VS Code server and its extensions never see it. */
+export function forwardHeaders(headers: IncomingMessage["headers"]): Record<string, string | string[]> {
+  const out: Record<string, string | string[]> = {};
+  for (const [k, v] of Object.entries(headers)) {
+    if (v === undefined) continue;
+    if (k === "cookie") {
+      const kept = (Array.isArray(v) ? v.join(";") : v).split(";").map((c) => c.trim()).filter((c) => c && !c.startsWith(`${COOKIE_NAME}=`));
+      if (kept.length) out[k] = kept.join("; ");
+      continue;
+    }
+    out[k] = v;
+  }
+  return out;
+}
+
+const jsonError = (res: ServerResponse, status: number, error: string, message: string): void => {
+  if (res.headersSent) return void res.destroy();
+  res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
+  res.end(JSON.stringify({ error, message }));
+};
+
+function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+  try {
+    if (child.pid) process.kill(-child.pid, signal);
+  } catch {
+    child.kill(signal);
+  }
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.once("error", reject);
+    s.listen(0, "127.0.0.1", () => {
+      const port = (s.address() as net.AddressInfo).port;
+      s.close(() => resolve(port));
+    });
+  });
+}
+
+function answers(port: number, path: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const req = http.get({ host: "127.0.0.1", port, path, timeout: 1000 }, (res) => {
+      res.resume();
+      resolve((res.statusCode ?? 500) < 500);
+    });
+    req.on("error", () => resolve(false));
+    req.on("timeout", () => {
+      req.destroy();
+      resolve(false);
+    });
+  });
+}

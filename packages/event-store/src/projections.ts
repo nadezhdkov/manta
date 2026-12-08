@@ -218,6 +218,8 @@ export function applyEvent(db: DatabaseSync, event: MantaEvent): void {
       db.prepare("UPDATE approvals SET status = ?, decision_reason = ?, choice = ?, decided_at = ? WHERE id = ?").run(p.decision, p.reason ?? null, p.choice ?? null, ts, p.approval_id);
       return;
     }
+    case "code.opened":
+    case "code.closed":
     case "policy.denied":
       // Recorded for the audit trail only; no projection.
       return;
