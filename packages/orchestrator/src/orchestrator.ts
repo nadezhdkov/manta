@@ -146,6 +146,13 @@ export class Orchestrator {
     return current;
   }
 
+  /** Daemon shutdown: stops every running agent and check and waits for the loops to end. Runs are not marked cancelled; they resume on the next `drive`. */
+  async stop(): Promise<void> {
+    for (const c of this.aborts.values()) c.abort();
+    await Promise.all([...this.queue.values()]);
+    this.aborts.clear();
+  }
+
   /** Stops a running agent or check at once and ends the run as cancelled. Only the owner may. */
   async cancel(runId: string, actor: Actor): Promise<void> {
     const { store, policy } = this.d;

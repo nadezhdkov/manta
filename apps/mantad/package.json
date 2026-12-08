@@ -1,0 +1,25 @@
+{
+  "name": "@manta/mantad",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "mantad": "./src/main.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@manta/adapter-claude-code": "workspace:*",
+    "@manta/adapter-codex": "workspace:*",
+    "@manta/agent-runtime": "workspace:*",
+    "@manta/contracts": "workspace:*",
+    "@manta/event-store": "workspace:*",
+    "@manta/flow-engine": "workspace:*",
+    "@manta/orchestrator": "workspace:*",
+    "@manta/policy": "workspace:*",
+    "@manta/runner": "workspace:*",
+    "fastify": "5.12.8",
+    "zod": "~4.6.7"
+  }
+}

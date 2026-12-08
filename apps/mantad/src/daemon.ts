@@ -1,0 +1,114 @@
+// Adapted from Navarch (apps/daemon/src/daemon.ts, MIT, same owner): the process that owns the event store, the
+// orchestrator and the gateway. Navarch's schedulers, inbox, GitHub, relay, budgets and devices are not ported yet.
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { ClaudeCodeAdapter } from "@manta/adapter-claude-code";
+import { CodexAdapter } from "@manta/adapter-codex";
+import { AgentRuntime } from "@manta/agent-runtime";
+import { redact, runtimePaths, type AgentAdapter, type FlowDefinition, type RuntimePaths } from "@manta/contracts";
+import { EventStore } from "@manta/event-store";
+import { parseFlow } from "@manta/flow-engine";
+import { Orchestrator, type OrchestratorDeps } from "@manta/orchestrator";
+import { PolicyEngine } from "@manta/policy";
+import type { FastifyInstance } from "fastify";
+import { buildServer } from "./server.ts";
+import { loadToken } from "./token.ts";
+
+/** The repository's built-in Flows. */
+export const FLOWS_DIR = fileURLToPath(new URL("../../../flows/", import.meta.url));
+/** The gateway listens here and nowhere else (architecture rule 6). */
+export const HOST = "127.0.0.1";
+export const DEFAULT_PORT = 7777;
+
+/** Loads every `*.yaml` Flow of a directory; an invalid one stops the daemon from starting. */
+export function loadFlows(dir: string = FLOWS_DIR): Map<string, FlowDefinition> {
+  const flows = new Map<string, FlowDefinition>();
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".yaml")).sort()) {
+    const flow = parseFlow(readFileSync(join(dir, file), "utf8"), `flows/${file}`);
+    if (flows.has(flow.metadata.name)) throw new Error(`flows/${file}: a flow named ${flow.metadata.name} already exists`);
+    flows.set(flow.metadata.name, flow);
+  }
+  return flows;
+}
+
+export type DaemonOptions = {
+  home: string;
+  /** 0 picks a free port. */
+  port?: number;
+  /** Default: claude-code and codex. */
+  adapters?: readonly AgentAdapter[];
+  defaultAdapter?: string;
+  flowsDir?: string;
+  orchestrator?: Partial<Pick<OrchestratorDeps, "defaultAutonomy" | "defaultBudget" | "taskTimeoutMs" | "verifyTimeoutMs">>;
+};
+
+export class Daemon {
+  readonly paths: RuntimePaths;
+  readonly store: EventStore;
+  readonly orchestrator: Orchestrator;
+  readonly policy = new PolicyEngine();
+  readonly token: string;
+  private readonly adapters: readonly AgentAdapter[];
+  private readonly port: number;
+  private app: FastifyInstance | undefined;
+  private listening: string | undefined;
+  private readonly drives = new Set<Promise<void>>();
+
+  constructor(options: DaemonOptions) {
+    this.paths = runtimePaths(options.home);
+    mkdirSync(this.paths.home, { recursive: true, mode: 0o700 });
+    mkdirSync(this.paths.worktrees, { recursive: true, mode: 0o700 });
+    this.token = loadToken(this.paths.home);
+    this.store = new EventStore(this.paths.database);
+    this.adapters = options.adapters ?? [new ClaudeCodeAdapter(), new CodexAdapter()];
+    if (!this.adapters.length) throw new Error("the daemon needs at least one adapter");
+    this.port = options.port ?? DEFAULT_PORT;
+    const runtime = new AgentRuntime({
+      adapters: new Map(this.adapters.map((a) => [a.id, a])),
+      publish: (event) => void this.store.append([event]),
+    });
+    this.orchestrator = new Orchestrator({
+      store: this.store,
+      runtime,
+      policy: this.policy,
+      flows: loadFlows(options.flowsDir),
+      adapters: this.adapters.map((a) => a.id),
+      defaultAdapter: options.defaultAdapter ?? this.adapters[0]!.id,
+      home: this.paths.home,
+      ...options.orchestrator,
+    });
+  }
+
+  /** `http://127.0.0.1:<port>`, once started. */
+  get url(): string {
+    if (!this.listening) throw new Error("the daemon is not started");
+    return this.listening;
+  }
+
+  async start(): Promise<void> {
+    this.app = await buildServer(this);
+    await this.app.listen({ host: HOST, port: this.port });
+    const address = this.app.server.address();
+    if (!address || typeof address === "string") throw new Error("the gateway has no TCP address");
+    this.listening = `http://${HOST}:${address.port}`;
+  }
+
+  /** Drives a run without making the caller wait. A crash of the loop is logged, redacted, never thrown at the caller. */
+  driveInBackground(runId: string): void {
+    const p = this.orchestrator.drive(runId).catch((err: unknown) => {
+      console.error(`mantad: run ${runId}: ${redact(err instanceof Error ? err.message : String(err))}`);
+    });
+    this.drives.add(p);
+    void p.finally(() => this.drives.delete(p));
+  }
+
+  async stop(): Promise<void> {
+    await this.app?.close(); // also ends event streams
+    await this.orchestrator.stop();
+    await Promise.all([...this.drives]);
+    await Promise.all(this.adapters.map((a) => a.stopAll()));
+    this.store.close();
+    this.listening = undefined;
+  }
+}
