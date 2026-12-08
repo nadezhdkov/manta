@@ -47,7 +47,8 @@ the load.
 - 🟢 One hardened piece faces the network; Node sees only authenticated, size-limited, rate-limited requests.
 - 🟢 Direct mode keeps working without nginx, so nothing is lost where it is not installed.
 - 🟡 **nginx is a new tool.** It is not bundled and not downloaded: the owner installs it (`nginx` 1.30 was used). The
-  edge tests skip when it is absent, so a CI image without nginx does not run them (see the roadmap).
+  edge tests skip when it is absent; the CI image has nginx today, so they run there (seen on the PR that added them),
+  but a change of image would skip them silently.
 - 🟡 The token is in `nginx.conf` (0600, in the 0700 home) and, for event streams, in nginx's error log if a request to
   the daemon fails. Do not copy `<home>/nginx/` anywhere.
 - 🟡 No TLS yet: the edge is loopback, and Tailscale encrypts the rest of the way. A LAN bind with its own certificate
