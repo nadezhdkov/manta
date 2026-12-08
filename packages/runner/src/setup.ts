@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
+import { redact } from "@manta/contracts";
 
 /**
  * Runs a project's `setup` commands (from `.manta/project.yaml`) in a worktree, once, before an agent starts.
@@ -8,7 +9,8 @@ import { existsSync, statSync } from "node:fs";
  * each command and the runner never runs one it refused. The caller wires it to the Policy Engine (`cmd.exec`), which
  * keeps this package free of policy and of the event log. Commands run without a shell: the text is split on
  * whitespace, like the allowlist does, so there is no quoting, chaining or redirection. The environment is minimal
- * (no tokens), each command has a timeout, and the first one that does not succeed stops the run.
+ * (no tokens), each command has a timeout, and the first one that does not succeed stops the run. Everything the
+ * result carries (output, command text, skipped commands) is redacted here, so a caller can log or store it as is.
  */
 
 export type SetupStatus = "ok" | "failed" | "timeout" | "denied" | "error";
@@ -18,7 +20,7 @@ export type SetupStep = {
   status: SetupStatus;
   /** Exit code when the command ran and exited. */
   code?: number;
-  /** The last bytes of stdout and stderr. May contain secrets the project prints: redact before logging it. */
+  /** The last bytes of stdout and stderr, with secrets redacted. */
   output: string;
   durationMs: number;
 };
@@ -53,9 +55,11 @@ function minimalEnv(extra: Readonly<Record<string, string>> = {}): NodeJS.Proces
   return { ...env, ...extra };
 }
 
+/** Redacts the whole text first, then keeps its tail, so a secret cut at the boundary cannot slip past a pattern. */
 function tail(text: string): string {
-  const buf = Buffer.from(text, "utf8");
-  return buf.length <= MAX_OUTPUT_BYTES ? text : `…${buf.subarray(buf.length - MAX_OUTPUT_BYTES).toString("utf8")}`;
+  const safe = redact(text);
+  const buf = Buffer.from(safe, "utf8");
+  return buf.length <= MAX_OUTPUT_BYTES ? safe : `…${buf.subarray(buf.length - MAX_OUTPUT_BYTES).toString("utf8")}`;
 }
 
 function runOne(argv: string[], cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<Omit<SetupStep, "command" | "durationMs">> {
@@ -89,12 +93,12 @@ export async function runSetup(options: SetupOptions): Promise<SetupResult> {
       allowed = false;
     }
     if (!allowed) {
-      steps.push({ command, status: "denied", output: "", durationMs: Date.now() - started });
-      return { ok: false, steps, skipped: commands.slice(index + 1) };
+      steps.push({ command: redact(command), status: "denied", output: "", durationMs: Date.now() - started });
+      return { ok: false, steps, skipped: commands.slice(index + 1).map(redact) };
     }
     const result = await runOne(command.split(" "), cwd, env, timeoutMs);
-    steps.push({ command, ...result, durationMs: Date.now() - started });
-    if (result.status !== "ok") return { ok: false, steps, skipped: commands.slice(index + 1) };
+    steps.push({ command: redact(command), ...result, durationMs: Date.now() - started });
+    if (result.status !== "ok") return { ok: false, steps, skipped: commands.slice(index + 1).map(redact) };
   }
   return { ok: true, steps, skipped: [] };
 }
