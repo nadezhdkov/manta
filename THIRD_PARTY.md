@@ -31,6 +31,11 @@ Each file names its origin in a header comment. "Trimmed" means features Manta d
 | `packages/adapter-claude-code/test/` | `packages/adapters/claude-code/test/` | fake CLI trimmed to the scenarios Manta uses (Navarch's team, compete, spec and review scenarios left out); new tests for permission rules, session fallback and the agent's environment |
 | `packages/adapter-codex/src/` | `packages/adapters/codex/src/` | a task runs in a workspace |
 | `packages/adapter-codex/test/` | `packages/adapters/codex/test/` | new tests for the agent's environment, read-only and network grants, cancel and health |
+| `packages/contracts/src/flow.ts` | `packages/contracts/src/flow.ts`, `FlowProblem` in `studio.ts` | `manta/v1`; only `trigger`, `agent`, `action`, `approval` and `loop` nodes (no `github`, `team`, `compete`, `subflow`, `parallel`) |
+| `packages/flow-engine/src/expr.ts`, `render.ts` | same | none |
+| `packages/flow-engine/src/check.ts`, `flow.ts` | same | trimmed to the five node types; only the `verification.run` action; no plan revision, subflow catalog or PR step |
+| `packages/flow-engine/test/flow.test.ts` | `test/flow.test.ts`, `test/progress.test.ts` | trimmed; new tests for refused node types, the Navarch `apiVersion`, approval with `when`, and `progress` |
+| `flows/task.yaml` | `flows/task.yaml` | `manta/v1` |
 | `test/no-real-agents.ts` | same | no Grok home; `manta-test-` temp root |
 | `packages/policy/src/commands.ts` | `packages/adapters/kit/src/commands.ts` | none |
 | `packages/policy/src/engine.ts` | `apps/daemon/src/policy/engine.ts` | trimmed to the v1 core; `manta/*` branches; workspace and hand-off actions |
