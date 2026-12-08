@@ -1,0 +1,20 @@
+# Single entry point for project commands. Node >= 24 runs the TypeScript sources directly.
+
+.DEFAULT_GOAL := help
+.PHONY: help install typecheck test verify ci
+
+help: ## List targets
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  make %-10s %s\n", $$1, $$2}'
+
+install: ## Install dependencies (pnpm workspaces)
+	pnpm install --frozen-lockfile
+
+typecheck: ## Type-check every package
+	pnpm typecheck
+
+test: ## Run the test suite (Vitest)
+	pnpm test
+
+verify: typecheck test ## Typecheck + tests, the check before committing
+
+ci: verify ## Every quality gate CI runs
