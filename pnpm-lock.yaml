@@ -176,6 +176,27 @@ importers:
         specifier: ^5.0.4
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(yaml@2.9.1))
 
+  packages/adapter-claude-code:
+    dependencies:
+      '@manta/adapter-kit':
+        specifier: workspace:*
+        version: link:../adapter-kit
+      '@manta/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@manta/policy':
+        specifier: workspace:*
+        version: link:../policy
+
+  packages/adapter-codex:
+    dependencies:
+      '@manta/adapter-kit':
+        specifier: workspace:*
+        version: link:../adapter-kit
+      '@manta/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
   packages/adapter-kit:
     dependencies:
       '@manta/contracts':
