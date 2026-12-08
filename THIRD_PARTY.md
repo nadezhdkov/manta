@@ -27,6 +27,10 @@ Each file names its origin in a header comment. "Trimmed" means features Manta d
 | `packages/adapter-kit/src/process.ts` | `packages/adapters/kit/src/process.ts` | without the container sandbox hook (Navarch ADR 0069), which Manta has not decided on |
 | `packages/adapter-kit/src/result.ts` | `packages/adapters/kit/src/result.ts` | `MANTA_*` secret variable names; no legacy prefix |
 | `packages/adapter-kit/src/retry.ts` | `packages/adapters/kit/src/retry.ts` | none |
+| `packages/adapter-claude-code/src/` | `packages/adapters/claude-code/src/` | a task runs in a workspace; `parsePattern` from `@manta/policy`; no interactive session mode (Navarch ADR 0074) |
+| `packages/adapter-claude-code/test/` | `packages/adapters/claude-code/test/` | fake CLI trimmed to the scenarios Manta uses (Navarch's team, compete, spec and review scenarios left out); new tests for permission rules, session fallback and the agent's environment |
+| `packages/adapter-codex/src/` | `packages/adapters/codex/src/` | a task runs in a workspace |
+| `packages/adapter-codex/test/` | `packages/adapters/codex/test/` | new tests for the agent's environment, read-only and network grants, cancel and health |
 | `test/no-real-agents.ts` | same | no Grok home; `manta-test-` temp root |
 | `packages/policy/src/commands.ts` | `packages/adapters/kit/src/commands.ts` | none |
 | `packages/policy/src/engine.ts` | `apps/daemon/src/policy/engine.ts` | trimmed to the v1 core; `manta/*` branches; workspace and hand-off actions |

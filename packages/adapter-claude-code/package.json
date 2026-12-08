@@ -1,0 +1,14 @@
+{
+  "name": "@manta/adapter-claude-code",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@manta/adapter-kit": "workspace:*",
+    "@manta/contracts": "workspace:*",
+    "@manta/policy": "workspace:*"
+  }
+}
