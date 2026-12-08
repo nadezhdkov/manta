@@ -52,3 +52,43 @@ code-server and OpenVSCode Server above come from their public documentation and
 The VS Code workbench in a phone browser loads, but its layout, context menus and keyboard do not suit a small touch
 screen. Tablets in landscape are usable. On phones Manta shows its own **code viewer** (Monaco, read-only by default,
 quick edits with save) and the diff; "Open in VS Code" stays available for a tablet or a desktop browser.
+
+## Spike results (2026-12-08, M1 #7)
+
+Both distributions were downloaded from their GitHub releases into a scratch directory outside the repository (the
+tarballs' SHA-256 match the digests GitHub publishes), run on loopback with their own authentication off, put behind a
+small prefix-aware proxy (HTTP and WebSocket) at `/code/<workspace>/`, and opened in headless Chromium until the file
+tree of a one-file workspace showed. Machine: Linux x64, 28 cores, 15 GB. One run each, so read the numbers as orders of
+magnitude, not benchmarks.
+
+| | OpenVSCode Server | code-server |
+|---|---|---|
+| Release | v1.109.5 (2026-02-20) | 4.149.0 (2026-12-06) |
+| VS Code base | **1.109.5** | **1.149.0** |
+| Download / unpacked | 73 MB / 241 MB (ships its own Node 22) | 252 MB / 720 MB |
+| License of the distribution | MIT | MIT (Coder) |
+| Port answers | 0.3 s | 0.9 s |
+| Workbench with the folder open, via proxy | 3.4 s | 3.8 s |
+| Memory, server only, idle | 94 MB | 201 MB |
+| Memory, one workbench open | **~360 MB**, 4 processes | **~970 MB**, 7 processes |
+| Extension gallery | Open VSX, set in `product.json` | not in `product.json` (not checked how it is set) |
+| Telemetry | no keys in `product.json` | `enableTelemetry` and `aiConfig` keys present; `--disable-telemetry` exists |
+| Auth off | `--without-connection-token` | `--auth none` |
+| Path prefix | `--server-base-path /code/<id>`; the proxy **keeps** the prefix | `--abs-proxy-base-path /code/<id>`; the proxy **strips** it |
+| Files it writes outside its data dir | `~/.openvscode-server` | `~/.config/code-server`, `~/.local/share/code-server` (both removed after the spike) |
+
+What the spike showed:
+
+- Both work behind a path and a WebSocket-capable proxy, with their own authentication off. The workbench loaded and the
+  explorer showed the folder through the proxy in both.
+- **code-server needs the original `Host` header** to reach the proxy's upstream: with `Host` rewritten to the upstream
+  address, all its WebSocket connections failed (it compares `Origin` with `Host`). OpenVSCode did not care. The gateway
+  must forward `Host` and `Origin` untouched, not rewrite them, for either.
+- code-server costs about **2.7×** the memory of OpenVSCode for one workbench. With one server per open workspace this
+  is the number that matters.
+- OpenVSCode Server is **ten months behind** (VS Code 1.109 against 1.149); code-server follows VS Code within weeks.
+  An extension that needs a newer engine than 1.109 will not install on it.
+- The workbench of OpenVSCode shows a trust prompt for the folder and a Chat panel; both can be handled through settings
+  (`security.workspace.trust.enabled`, chat disabled) and were not tried here.
+- Not tested: installing an extension from Open VSX, a language server, the integrated terminal, two workspaces at the
+  same time, idle shutdown, what happens to the browser session when the daemon restarts, and a phone.
