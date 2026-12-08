@@ -138,6 +138,12 @@ describe("a prompt run in a workspace", () => {
     expect(page.body).toHaveLength(1);
     expect(page.body[0].seq).toBeGreaterThan(events.body[1].seq);
     expect((await call("GET", "/api/runs")).body.map((r: any) => r.id)).toContain(started.body.id);
+
+    const all = await call("GET", "/api/workspaces");
+    expect(all.body).toHaveLength(1);
+    expect(all.body[0]).toMatchObject({ id: finished.body.workspace.id, project_id: added.body.id, kind: "worktree", holder: "agent" });
+    expect((await call("GET", `/api/workspaces?project=${added.body.id}`)).body).toHaveLength(1);
+    expect((await call("GET", "/api/workspaces?project=prj_other")).body).toEqual([]);
   });
 
   it("holds a run for approval at autonomy 1 and carries on after the owner approves", async () => {

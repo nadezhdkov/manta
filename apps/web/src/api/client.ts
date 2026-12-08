@@ -1,0 +1,68 @@
+import type { Approval, Project, Run, RunDetail, MantaEvent, Workspace } from "./types.ts";
+
+const KEY = "manta.token";
+
+/** The token lives in the tab's session storage: gone when the tab closes, never in the URL. */
+export const tokenStore = {
+  get: (): string | null => sessionStorage.getItem(KEY),
+  set: (token: string): void => sessionStorage.setItem(KEY, token),
+  clear: (): void => sessionStorage.removeItem(KEY),
+};
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+let onUnauthorized: () => void = () => {};
+/** The router sets this: a 401 sends the user to sign in again. */
+export function setUnauthorizedHandler(fn: () => void): void {
+  onUnauthorized = fn;
+}
+
+export async function api<T>(method: string, path: string, body?: unknown, token: string | null = tokenStore.get(), fetchImpl: typeof fetch = fetch): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetchImpl(path, {
+      method,
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body !== undefined ? { "content-type": "application/json" } : {}) },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch {
+    throw new ApiError(0, "network", "cannot reach the daemon");
+  }
+  const text = await res.text();
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // not JSON (a proxy error page): reported below by status
+  }
+  if (!res.ok) {
+    const e = (data ?? {}) as { error?: string; message?: string };
+    if (res.status === 401 && token === tokenStore.get()) onUnauthorized();
+    throw new ApiError(res.status, e.error ?? "error", e.message ?? `request failed (${res.status})`);
+  }
+  return data as T;
+}
+
+export const Api = {
+  /** Checks a token without storing it. */
+  check: (token: string) => api<Project[]>("GET", "/api/projects", undefined, token),
+  projects: () => api<Project[]>("GET", "/api/projects"),
+  addProject: (path: string, name?: string) => api<Project>("POST", "/api/projects", { path, ...(name ? { name } : {}) }),
+  workspaces: () => api<Workspace[]>("GET", "/api/workspaces"),
+  runs: () => api<Run[]>("GET", "/api/runs"),
+  run: (ref: string) => api<RunDetail>("GET", `/api/runs/${encodeURIComponent(ref)}`),
+  runEvents: (ref: string, after = 0) => api<MantaEvent[]>("GET", `/api/runs/${encodeURIComponent(ref)}/events?after=${after}&limit=500`),
+  startRun: (req: { project_id: string; prompt: string; budget?: number; adapter?: string }) => api<Run>("POST", "/api/runs", req),
+  cancel: (ref: string) => api<Run>("POST", `/api/runs/${encodeURIComponent(ref)}/cancel`),
+  approvals: (status?: Approval["status"]) => api<Approval[]>("GET", `/api/approvals${status ? `?status=${status}` : ""}`),
+  decide: (id: string, decision: "approved" | "rejected", reason?: string) => api<Approval>("POST", `/api/approvals/${encodeURIComponent(id)}/decide`, { decision, ...(reason ? { reason } : {}) }),
+};

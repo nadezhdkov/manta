@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { resolveMantaHome } from "@manta/contracts";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { DEFAULT_PORT, Daemon } from "./daemon.ts";
+import { DEFAULT_PORT, Daemon, WEB_DIR } from "./daemon.ts";
 import { findNginx } from "./nginx.ts";
 
 const home = resolveMantaHome(process.env, homedir());
@@ -16,7 +17,13 @@ if (mode === "on" && !nginx) throw new Error("MANTA_NGINX=on but nginx was not f
 if (mode === "auto" && !nginx) console.warn("mantad: nginx not found; serving directly on 127.0.0.1 (the daemon rate-limits and checks the token itself)");
 const hosts = (process.env.MANTA_HOSTS ?? "").split(",").map((h) => h.trim()).filter(Boolean);
 
-const daemon = new Daemon({ home, port, ...(nginx ? { edge: { nginx, hosts } } : {}) });
+// The web UI is served by nginx, so it needs nginx; run `make web-build` first.
+const webRoot = process.env.MANTA_WEB_DIR ?? WEB_DIR;
+const hasUi = existsSync(`${webRoot}/index.html`);
+if (nginx && !hasUi) console.warn(`mantad: no web UI at ${webRoot} (run \`make web-build\`); the API still works`);
+if (!nginx) console.warn("mantad: the web UI is served by nginx; without it only the API is available");
+
+const daemon = new Daemon({ home, port, ...(nginx ? { edge: { nginx, hosts, ...(hasUi ? { webRoot } : {}) } } : {}) });
 await daemon.start();
 // The token is never printed; it is in <home>/token (mode 0600).
 console.log(`mantad listening on ${daemon.url}${nginx ? ` behind nginx (${nginx})` : ""} (home ${home}, token in ${daemon.paths.home}/token)`);

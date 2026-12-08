@@ -6,11 +6,26 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentAdapter } from "@manta/contracts";
 import { afterEach, describe, expect, it } from "vitest";
-import { Daemon, findNginx, renderNginxConfig } from "../src/index.ts";
+import { CSP, Daemon, findNginx, renderNginxConfig } from "../src/index.ts";
 
 const nginx = findNginx();
 const TOKEN = "a".repeat(64);
 const base = { dir: "/tmp/manta-x", port: 7777, upstreamPort: 40000, token: TOKEN };
+
+describe("renderNginxConfig with a web UI", () => {
+  it("serves the root with index.html as the fallback, a strict CSP, and no dotfiles", () => {
+    const conf = renderNginxConfig({ ...base, webRoot: "/srv/manta/web" });
+    expect(conf).toContain('root "/srv/manta/web";');
+    expect(conf).toContain("try_files $uri /index.html;");
+    expect(conf).toContain(`Content-Security-Policy "${CSP}"`);
+    expect(CSP).toContain("script-src 'self'");
+    expect(CSP).toContain("frame-ancestors 'none'");
+    expect(conf).toContain("location ~ /\\. { return 404; }");
+    expect(conf).toContain('"public, max-age=31536000, immutable"');
+    expect(renderNginxConfig(base)).not.toContain("index.html");
+    expect(() => renderNginxConfig({ ...base, webRoot: '/srv/x"; autoindex on; "' })).toThrow(/directory/);
+  });
+});
 
 describe("renderNginxConfig", () => {
   it("names the token, the ports and the hosts, and nothing else of the caller's", () => {
@@ -45,6 +60,18 @@ describe("renderNginxConfig", () => {
   });
 });
 
+/** A stand-in for apps/web/dist. */
+function webRoot(): string {
+  const dir = mkdtempSync(join(tmpdir(), "mantad-web-"));
+  mkdirSync(join(dir, "assets"));
+  writeFileSync(join(dir, "index.html"), "<!doctype html><title>Manta</title><div id=app></div>");
+  writeFileSync(join(dir, "assets/app-1234.js"), "console.log('app')");
+  writeFileSync(join(dir, "assets/app.css"), "body{}");
+  writeFileSync(join(dir, "assets/blob.bin"), "x");
+  writeFileSync(join(dir, ".env"), "SECRET=1");
+  return dir;
+}
+
 const freePort = () =>
   new Promise<number>((resolve) => {
     const s = createServer().listen(0, "127.0.0.1", () => {
@@ -67,10 +94,10 @@ afterEach(async () => {
   for (const d of daemons.splice(0)) await d.stop();
 });
 
-async function start(hosts: string[] = []) {
+async function start(hosts: string[] = [], webRoot?: string) {
   const home = mkdtempSync(join(tmpdir(), "mantad-edge-"));
   const port = await freePort();
-  const daemon = new Daemon({ home, port, adapters: [adapter], edge: { nginx: nginx!, hosts } });
+  const daemon = new Daemon({ home, port, adapters: [adapter], edge: { nginx: nginx!, hosts, ...(webRoot ? { webRoot } : {}) } });
   daemons.push(daemon);
   await daemon.start();
   const auth = { authorization: `Bearer ${daemon.token}` };
@@ -160,6 +187,40 @@ describe.skipIf(!nginx)("behind nginx", () => {
     }
     expect(text).toContain("event: project.added");
     await reader.cancel();
+  });
+
+  it("serves the web UI without a token, falls back to index.html for the app's routes, and keeps the API protected", async () => {
+    const { daemon } = await start([], webRoot());
+    const home = await fetch(`${daemon.url}/`);
+    expect(home.status).toBe(200);
+    expect(await home.text()).toContain("<title>Manta</title>");
+    expect(home.headers.get("content-security-policy")).toBe(CSP);
+    expect(home.headers.get("cache-control")).toBe("no-store");
+    expect(home.headers.get("x-frame-options")).toBe("DENY");
+
+    const deep = await fetch(`${daemon.url}/runs/calm-manta`);
+    expect(deep.status).toBe(200);
+    expect(await deep.text()).toContain("<title>Manta</title>");
+
+    expect(home.headers.get("content-type")).toBe("text/html");
+    const asset = await fetch(`${daemon.url}/assets/app-1234.js`);
+    expect(asset.status).toBe(200);
+    expect(asset.headers.get("content-type")).toBe("text/javascript"); // a browser refuses a module served as anything else
+    expect((await fetch(`${daemon.url}/assets/app.css`)).headers.get("content-type")).toBe("text/css");
+    expect((await fetch(`${daemon.url}/assets/blob.bin`)).headers.get("content-type")).toBe("application/octet-stream");
+    expect(asset.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(asset.headers.get("content-security-policy")).toBe(CSP);
+    expect((await fetch(`${daemon.url}/assets/missing.js`)).status).toBe(404);
+
+    expect((await fetch(`${daemon.url}/.env`)).status).toBe(404);
+    // Dot-dot segments are normalised away: what comes back is the app's own index, never a file outside the root.
+    const escape = await fetch(`${daemon.url}/%2e%2e/%2e%2e/%2e%2e/etc/passwd`);
+    const escaped = await escape.text();
+    expect(escaped).not.toContain("root:");
+    expect(escaped).toContain("<title>Manta</title>");
+    expect((await fetch(`${daemon.url}/`, { method: "POST", body: "x" })).status).toBe(403);
+    expect((await fetch(`${daemon.url}/api/projects`)).status).toBe(401); // the API is not part of the UI
+    expect((await fetch(`${daemon.url}/api/nothing`, { headers: { authorization: `Bearer ${daemon.token}` } })).status).toBe(404);
   });
 
   it("reports nginx's own message when it cannot start (port taken)", async () => {

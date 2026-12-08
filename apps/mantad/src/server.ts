@@ -109,6 +109,12 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     return reply.code(201).send(store.getProject(project_id));
   });
 
+  // --- workspaces ---
+  app.get("/api/workspaces", async (req) => {
+    const { project } = z.object({ project: z.string().optional() }).parse(req.query);
+    return store.listWorkspaces(project);
+  });
+
   // --- runs ---
   app.get("/api/runs", async () => store.listRuns());
   app.post("/api/runs", async (req, reply) => {

@@ -1,0 +1,31 @@
+<script setup lang="ts">
+import { RouterLink, RouterView, useRouter } from "vue-router";
+import { live, pending, session, signOut } from "./state.ts";
+
+const router = useRouter();
+function leave(): void {
+  signOut();
+  void router.replace({ name: "sign-in" });
+}
+</script>
+
+<template>
+  <header class="bar">
+    <RouterLink to="/" class="brand" aria-label="Manta home">
+      <img src="/manta-logo.svg" alt="" width="36" height="24" />
+      <span>manta</span>
+    </RouterLink>
+    <nav v-if="session.signedIn" class="nav" aria-label="Main">
+      <RouterLink to="/">Runs</RouterLink>
+      <RouterLink to="/workspaces">Workspaces</RouterLink>
+    </nav>
+    <div v-if="session.signedIn" class="bar-end">
+      <RouterLink v-if="pending.length" :to="{ name: 'run', params: { runRef: pending[0]!.run_id } }" class="badge tone-attention" :title="pending[0]!.summary">
+        <span class="badge-icon" aria-hidden="true">◆</span>{{ pending.length }} waiting for you
+      </RouterLink>
+      <button class="link" type="button" @click="leave">Sign out</button>
+    </div>
+  </header>
+  <p v-if="session.signedIn && live.state === 'reconnecting'" class="banner" role="status">Lost the live connection to the daemon; reconnecting…</p>
+  <main class="page"><RouterView /></main>
+</template>

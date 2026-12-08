@@ -1,7 +1,7 @@
 # Single entry point for project commands. Node >= 24 runs the TypeScript sources directly.
 
 .DEFAULT_GOAL := help
-.PHONY: help install typecheck test verify ci
+.PHONY: help install typecheck test verify ci web-build web-dev
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  make %-10s %s\n", $$1, $$2}'
@@ -17,4 +17,10 @@ test: ## Run the test suite (Vitest)
 
 verify: typecheck test ## Typecheck + tests, the check before committing
 
-ci: verify ## Every quality gate CI runs
+ci: verify web-build ## Every quality gate CI runs (the web UI must also build)
+
+web-build: ## Build the web UI into apps/web/dist (served by mantad through nginx)
+	pnpm web:build
+
+web-dev: ## Vite dev server for the UI, proxying /api to a running mantad (MANTA_URL, default 127.0.0.1:7777)
+	pnpm --filter @manta/web dev

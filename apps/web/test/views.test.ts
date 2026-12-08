@@ -1,0 +1,203 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from "@vue/test-utils";
+import { createMemoryHistory, createRouter } from "vue-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Approval, Project, Run, RunDetail, Task } from "../src/api/types.ts";
+
+const Api = vi.hoisted(() => ({
+  check: vi.fn(),
+  projects: vi.fn(),
+  addProject: vi.fn(),
+  workspaces: vi.fn(),
+  runs: vi.fn(),
+  run: vi.fn(),
+  runEvents: vi.fn(),
+  startRun: vi.fn(),
+  cancel: vi.fn(),
+  approvals: vi.fn(),
+  decide: vi.fn(),
+}));
+vi.mock("../src/api/client.ts", async (original) => ({ ...(await original<typeof import("../src/api/client.ts")>()), Api }));
+
+import { ApiError, tokenStore } from "../src/api/client.ts";
+import { session, stopLive } from "../src/state.ts";
+import HomeView from "../src/views/HomeView.vue";
+import RunView from "../src/views/RunView.vue";
+import SignInView from "../src/views/SignInView.vue";
+
+const run = (over: Partial<Run> = {}): Run => ({ id: "run_1", name: "calm-manta", status: "executing", workspace_id: "ws_1", prompt: "add a flag", budget: 5, cost_total: 0.5, plan_cost: 0, adapter: "claude-code", profile: "implementer", flow_name: "task", autonomy_level: 2, created_at: "2026-12-08T12:00:00Z", updated_at: "2026-12-08T12:00:00Z", ended_at: null, ...over });
+const task = (over: Partial<Task> = {}): Task => ({ id: "t1", run_id: "run_1", node_id: "implement", type: "agent", status: "succeeded", attempt: 1, max_attempts: 2, profile: "implementer", adapter: "claude-code", cost: 0, summary: "Added the flag", error: null, iteration: 1, stage: "executing", uses: null, last_activity: null, inputs: null, outputs: { changed_files: ["src/cli.ts"] }, updated_at: "", ...over });
+const approval = (over: Partial<Approval> = {}): Approval => ({ id: "apr_1", run_id: "run_1", task_id: "t2", action: "verification.run", resource: "verification.run", reason: "autonomy below 2", summary: "Run verification.run in the workspace", status: "pending", choices: null, created_at: "", ...over });
+const project: Project = { id: "prj_1", name: "demo", repo: null, path: "/work/demo", added_at: "", removed_at: null };
+
+const routerFor = (component: object) => createRouter({ history: createMemoryHistory(), routes: [{ path: "/", name: "home", component }, { path: "/runs/:runRef", name: "run", component: { template: "<div/>" } }, { path: "/sign-in", component }] });
+
+beforeEach(() => {
+  for (const fn of Object.values(Api)) fn.mockReset();
+  sessionStorage.clear();
+  stopLive();
+  session.signedIn = false;
+});
+
+describe("SignInView", () => {
+  it("keeps the token and signs in when the daemon accepts it", async () => {
+    Api.check.mockResolvedValue([]);
+    Api.approvals.mockResolvedValue([]);
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {}))); // the event stream, never answering
+    const router = routerFor(SignInView);
+    await router.push("/sign-in");
+    const wrapper = mount(SignInView, { global: { plugins: [router] } });
+    await wrapper.find("input").setValue("  good-token  ");
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    expect(Api.check).toHaveBeenCalledWith("good-token");
+    expect(tokenStore.get()).toBe("good-token");
+    expect(session.signedIn).toBe(true);
+    expect(router.currentRoute.value.path).toBe("/");
+    stopLive();
+    vi.unstubAllGlobals();
+  });
+
+  it("says the token is wrong, and stores nothing", async () => {
+    Api.check.mockRejectedValue(new ApiError(401, "unauthorized", "missing or invalid token"));
+    const router = routerFor(SignInView);
+    await router.push("/sign-in");
+    const wrapper = mount(SignInView, { global: { plugins: [router] } });
+    await wrapper.find("input").setValue("typo");
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').text()).toContain("not the daemon's");
+    expect(tokenStore.get()).toBeNull();
+    expect(session.signedIn).toBe(false);
+  });
+
+  it("never follows a next= that leaves the app", async () => {
+    Api.check.mockResolvedValue([]);
+    Api.approvals.mockResolvedValue([]);
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    const router = routerFor(SignInView);
+    await router.push("/sign-in?next=//evil.example.com");
+    const wrapper = mount(SignInView, { global: { plugins: [router] } });
+    await wrapper.find("input").setValue("tok");
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe("/");
+    stopLive();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("RunView", () => {
+  const detail = (over: Partial<RunDetail> = {}): RunDetail => ({ run: run(), workspace: null, tasks: [task()], approvals: [], ...over });
+
+  it("shows the steps, the failures of a verification, and the changed files", async () => {
+    Api.run.mockResolvedValue(
+      detail({
+        run: run({ status: "verifying" }),
+        tasks: [
+          task(),
+          task({ id: "t2", node_id: "verify", type: "action", profile: "action", uses: "verification.run", status: "succeeded", summary: "1 blocking failure(s)", outputs: { passed: false, blocking_failures: ["test: `npm test` exited with 1: 2 failed"] } }),
+          task({ id: "t3", iteration: 2, status: "running", summary: null, last_activity: "Edit src/cli.ts" }),
+        ],
+      }),
+    );
+    Api.runEvents.mockResolvedValue([]);
+    const wrapper = mount(RunView, { props: { runRef: "calm-manta" } });
+    await flushPromises();
+    const text = wrapper.text();
+    expect(text).toContain("calm-manta");
+    expect(text).toContain("Verifying");
+    expect(text).toContain("Round 1");
+    expect(text).toContain("Round 2");
+    expect(text).toContain("Checks failed");
+    expect(text).toContain("npm test");
+    expect(text).toContain("1 changed file");
+    expect(text).toContain("Edit src/cli.ts");
+    expect(wrapper.find('[aria-label="Blocking failures"]').exists()).toBe(true);
+  });
+
+  it("asks for approval, and sends the decision", async () => {
+    Api.run.mockResolvedValue(detail({ run: run({ status: "awaiting_approval" }), approvals: [approval()] }));
+    Api.runEvents.mockResolvedValue([]);
+    Api.decide.mockResolvedValue({ ...approval(), status: "approved" });
+    const wrapper = mount(RunView, { props: { runRef: "calm-manta" } });
+    await flushPromises();
+    expect(wrapper.text()).toContain("Needs your approval");
+    expect(wrapper.text()).toContain("Run verification.run in the workspace");
+    await wrapper.findAll("button").find((b) => b.text() === "Approve")!.trigger("click");
+    await flushPromises();
+    expect(Api.decide).toHaveBeenCalledWith("apr_1", "approved");
+  });
+
+  it("hides the stop button on a finished run, and confirms before stopping a live one", async () => {
+    Api.runEvents.mockResolvedValue([]);
+    Api.run.mockResolvedValue(detail({ run: run({ status: "done" }) }));
+    const done = mount(RunView, { props: { runRef: "calm-manta" } });
+    await flushPromises();
+    expect(done.text()).not.toContain("Stop run");
+
+    Api.run.mockResolvedValue(detail());
+    Api.cancel.mockResolvedValue(run({ status: "cancelled" }));
+    const live = mount(RunView, { props: { runRef: "calm-manta" } });
+    await flushPromises();
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    vi.stubGlobal("confirm", confirm);
+    (window as unknown as { confirm: unknown }).confirm = confirm;
+    const stop = live.findAll("button").find((b) => b.text() === "Stop run")!;
+    await stop.trigger("click");
+    expect(Api.cancel).not.toHaveBeenCalled();
+    await stop.trigger("click");
+    await flushPromises();
+    expect(Api.cancel).toHaveBeenCalledWith("calm-manta");
+    expect(confirm).toHaveBeenCalledTimes(2);
+    vi.unstubAllGlobals();
+  });
+
+  it("says when the run cannot be loaded", async () => {
+    Api.run.mockRejectedValue(new ApiError(404, "unknown_run", "no run nope"));
+    const wrapper = mount(RunView, { props: { runRef: "nope" } });
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').text()).toBe("no run nope");
+  });
+});
+
+describe("HomeView", () => {
+  it("starts a run for the chosen project and goes to it", async () => {
+    Api.projects.mockResolvedValue([project]);
+    Api.runs.mockResolvedValue([run()]);
+    Api.startRun.mockResolvedValue(run({ name: "quiet-ray" }));
+    const router = routerFor(HomeView);
+    await router.push("/");
+    const wrapper = mount(HomeView, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(wrapper.text()).toContain("calm-manta");
+    const start = wrapper.findAll("button").find((b) => b.text() === "Start run")!;
+    expect(start.attributes("disabled")).toBeDefined(); // no prompt yet
+    await wrapper.find("textarea").setValue("fix the bug");
+    await wrapper.find("#budget").setValue("2.5");
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    expect(Api.startRun).toHaveBeenCalledWith({ project_id: "prj_1", prompt: "fix the bug", budget: 2.5 });
+    expect(router.currentRoute.value.path).toBe("/runs/quiet-ray");
+  });
+
+  it("asks for a project first when there is none, and rejects a bad budget", async () => {
+    Api.projects.mockResolvedValue([]);
+    Api.runs.mockResolvedValue([]);
+    const router = routerFor(HomeView);
+    await router.push("/");
+    const empty = mount(HomeView, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(empty.text()).toContain("Add a project first");
+
+    Api.projects.mockResolvedValue([project]);
+    const wrapper = mount(HomeView, { global: { plugins: [router] } });
+    await flushPromises();
+    await wrapper.find("textarea").setValue("x");
+    await wrapper.find("#budget").setValue("lots");
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    expect(Api.startRun).not.toHaveBeenCalled();
+    expect(wrapper.find('[role="alert"]').text()).toContain("budget must be a number");
+  });
+});
