@@ -29,7 +29,7 @@ Goal: prove the thesis end to end on the smallest surface.
 |---|---|---|
 | 1 | Monorepo, toolchain, `make verify` | PR #1: pnpm, Node ≥ 24, TypeScript 7, Vitest 5, CI on Node 24 and 26, `@manta/contracts` (runtime paths, `MANTA_HOME`), `.agents/rules` |
 | 2 | Port `contracts`, event store, Policy Engine | in review: `@manta/contracts` (ids, state machines, redaction, core events incl. workspaces), `@manta/event-store` (SQLite log, hash chain, projections with invariants, replay), `@manta/policy` (rules, command allowlist, task grants); 60 tests |
-| 3 | Port `runner` + workspaces | in review: `@manta/runner` creates and removes worktrees on `manta/*` branches, refuses dirty or main-checkout removal, copies `.worktreeinclude` (literal, gitignored, read at the base commit). **Not yet:** `.manta/project.yaml` and the setup script, which need a YAML parser (a new dependency, to approve first) |
+| 3 | Port `runner` + workspaces | done: `@manta/runner` creates and removes worktrees on `manta/*` branches, refuses dirty or main-checkout removal, copies `.worktreeinclude` (literal, gitignored, read at the base commit). reads `.manta/project.yaml` at the base commit (PR #4, `yaml` approved) and runs its `setup` commands (`runSetup`: each command authorised by the caller, no shell, minimal environment, timeout, stops at the first failure). **Not yet:** the daemon wiring `authorize` to the Policy Engine (`cmd.exec`), which comes with `mantad` (#5) |
 | 4 | Port `adapters` (claude-code, codex) + `flow-engine` with the `task` Flow | a prompt run in a workspace |
 | 5 | `mantad` gateway: token sign-in, static UI, WS events | |
 | 6 | Web UI skeleton: Home, Run (graph), Workspace list | Vue 3, from Navarch's components |
