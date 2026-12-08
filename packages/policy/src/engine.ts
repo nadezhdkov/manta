@@ -79,6 +79,10 @@ export const defaultRules: PolicyRule[] = [
   { match: (r) => r.action === "workspace.create", effect: "deny", reason: "agents do not create workspaces" },
   ...ownerOnly(["workspace.delete"], "the user removes workspaces"),
   ...ownerOnly(["workspace.handoff"], "the user takes over a workspace from an agent, or hands it back"),
+  // An editor with a terminal runs commands as the owner: the owner opens it, at a keyboard (phones get a viewer instead).
+  ...ownerOnly(["code.open"], "the user opens the code editor of a workspace", isUserNotMobile),
+  { match: (r) => r.action === "code.close" && (isUser(r) || isSystem(r)), effect: "allow", reason: "the editor is closed by the user, or by the daemon when it is idle or stopping" },
+  { match: (r) => r.action === "code.close", effect: "deny", reason: "agents do not close editors" },
   ...ownerOnly(["session.open"], "the user opens an agent session in a workspace"),
 
   { match: (r) => r.action === "notification.send" && isSystem(r), effect: "allow", reason: "the daemon notifies the owner's paired devices" },

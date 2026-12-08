@@ -108,3 +108,7 @@ details > summary { cursor: pointer; color: var(--muted); }
 .log time { margin-right: 0.5rem; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* The full VS Code is for a keyboard and a wide screen; phones get a code viewer later (ADR 0003). */
+.editor { display: inline-flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-right: 0.5rem; }
+@media (max-width: 767px) { .desktop-only { display: none; } }

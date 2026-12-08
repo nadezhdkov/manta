@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { Api } from "../api/client.ts";
 import type { MantaEvent, RunDetail } from "../api/types.ts";
+import OpenEditorButton from "../components/OpenEditorButton.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import { ago, blockingFailures, changedFiles, describeEvent, isTerminalRun, money, rounds, runStatusInfo, taskBadge } from "../lib/format.ts";
 import { onLiveEvent } from "../state.ts";
@@ -74,6 +75,7 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
         {{ run.flow_name ?? "task" }} flow · {{ run.adapter }} · autonomy {{ run.autonomy_level ?? "?" }} · {{ money(run.cost_total) }} of {{ money(run.budget) }} · updated {{ ago(run.updated_at) }}
       </p>
       <p v-if="detail.workspace" class="muted small">Workspace <code>{{ detail.workspace.branch ?? detail.workspace.name }}</code> at <code>{{ detail.workspace.path }}</code></p>
+      <OpenEditorButton v-if="detail.workspace" :workspace-id="detail.workspace.id" />
       <button v-if="active" class="danger" type="button" :disabled="busy" @click="cancel">Stop run</button>
       <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
     </section>

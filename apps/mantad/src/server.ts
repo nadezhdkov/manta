@@ -8,11 +8,14 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { z } from "zod";
 import type { Daemon } from "./daemon.ts";
 import { RateLimiter } from "./rate-limit.ts";
+import { CodeHostError, WORKSPACE_ID } from "./code-host.ts";
 import { safeEqual } from "./token.ts";
 import { CSP, SECURITY_HEADERS, openStatic } from "./web.ts";
 
 /** The local token's holder: the CLI or a browser on this machine. Phone sign-in comes with M1 #9. */
 const caller: Actor = { kind: "user", via: "api" };
+/** `/code/<workspace>` and what is under it: the editor, authenticated by its cookie, not by the token header. */
+const CODE_PATH = /^\/code\/([A-Za-z0-9_-]{1,64})(\/.*)?$/;
 const ALLOWED_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const BODY_LIMIT = 64 * 1024;
 const STREAM_BACKLOG_LIMIT = 1024 * 1024;
@@ -55,9 +58,12 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   app.addHook("onRequest", async (req, reply) => {
     // A browser pointed at another name that resolves to this address (DNS rebinding) must not reach the daemon.
     const host = (req.headers.host ?? "").replace(/:\d+$/, "").toLowerCase();
-    if (!ALLOWED_HOSTS.has(host)) return reply.code(403).send({ error: "forbidden", message: "unexpected Host header" });
+    if (!ALLOWED_HOSTS.has(host) && !daemon.extraHosts.has(host)) return reply.code(403).send({ error: "forbidden", message: "unexpected Host header" });
     const ip = req.ip;
-    if (!opts.behindProxy && (failures.blocked(ip) || !traffic.hit(ip))) return reply.code(429).send({ error: "rate_limited", message: "too many requests" });
+    // A workbench loads hundreds of files at once: the editor's paths are not counted against the request budget (failed
+    // cookies still are, below).
+    const isCode = CODE_PATH.test(req.url.split("?")[0]!);
+    if (!opts.behindProxy && (failures.blocked(ip) || (!isCode && !traffic.hit(ip)))) return reply.code(429).send({ error: "rate_limited", message: "too many requests" });
     // Only the API and the health check are the daemon's business to protect: the web UI is public files (the app asks
     // for the token itself), and anything else is a 404 that tells nothing.
     const path = req.url.split("?")[0]!;
@@ -71,6 +77,46 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
       failures.hit(ip);
       return reply.code(401).send({ error: "unauthorized", message: "missing or invalid token" });
     }
+  });
+
+  // The editor: after the checks above (Host, rate), before any body parsing, so the request goes through untouched.
+  app.addHook("onRequest", async (req, reply) => {
+    const url = req.url.split("?")[0]!;
+    const m = CODE_PATH.exec(url);
+    if (!m) return;
+    const id = m[1]!;
+    if (!daemon.code.authorized(id, req.headers.cookie)) {
+      failures.hit(req.ip);
+      return reply.code(401).send({ error: "unauthorized", message: "open the editor from the Manta app first" });
+    }
+    if (!m[2]) return reply.redirect(`/code/${id}/${req.url.slice(url.length)}`, 308);
+    reply.hijack();
+    daemon.code.proxyHttp(id, req.raw, reply.raw);
+  });
+
+  // WebSocket upgrades are not requests Fastify routes: the same checks, by hand.
+  app.server.on("upgrade", (req, socket, head) => {
+    const refuse = (status: string) => socket.end(`HTTP/1.1 ${status}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`);
+    const host = (req.headers.host ?? "").replace(/:\d+$/, "").toLowerCase();
+    const m = CODE_PATH.exec((req.url ?? "").split("?")[0]!);
+    if (!ALLOWED_HOSTS.has(host) && !daemon.extraHosts.has(host)) return refuse("403 Forbidden");
+    if (!m || !m[2]) return refuse("404 Not Found");
+    // A page of another site must not open a socket to the editor with the browser's cookie: its Origin names its own host.
+    const origin = req.headers.origin;
+    if (origin !== undefined) {
+      let originHost: string | undefined;
+      try {
+        originHost = new URL(origin).host.toLowerCase();
+      } catch {
+        // malformed: refused below
+      }
+      if (originHost !== (req.headers.host ?? "").toLowerCase()) return refuse("403 Forbidden");
+    }
+    if (!daemon.code.authorized(m[1]!, req.headers.cookie)) {
+      failures.hit(req.socket.remoteAddress ?? "");
+      return refuse("401 Unauthorized");
+    }
+    daemon.code.proxyUpgrade(m[1]!, req, socket as import("node:net").Socket, head);
   });
 
   // Every response, static or not, says it is not to be sniffed, framed or cached unless a route says otherwise.
@@ -138,6 +184,28 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     return store.listWorkspaces(project);
   });
 
+  // --- the code editor of a workspace (ADR 0003) ---
+  app.get("/api/code", async () => daemon.code.list());
+  app.post("/api/workspaces/:id/code", async (req, reply) => {
+    const ws = workspaceOf(req);
+    const decision = daemon.policy.decide(caller, "code.open", ws.id, { autonomyLevel: 0 });
+    if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
+    try {
+      await daemon.code.open(ws.id, ws.path);
+    } catch (err) {
+      if (err instanceof CodeHostError) throw new HttpError(err.code === "not_installed" ? 503 : err.code === "bad_workspace" ? 400 : 502, err.code === "not_installed" ? "editor_not_installed" : "editor_failed", err.message);
+      throw err;
+    }
+    reply.header("set-cookie", daemon.code.setCookie(ws.id));
+    return { url: `/code/${ws.id}/` };
+  });
+  app.delete("/api/workspaces/:id/code", async (req) => {
+    const ws = workspaceOf(req);
+    const decision = daemon.policy.decide(caller, "code.close", ws.id, { autonomyLevel: 0 });
+    if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
+    return { closed: await daemon.code.close(ws.id, "user") };
+  });
+
   // --- runs ---
   app.get("/api/runs", async () => store.listRuns());
   app.post("/api/runs", async (req, reply) => {
@@ -181,6 +249,13 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     const runId = q.run ? runOf({ params: { ref: q.run } } as unknown as FastifyRequest).id : undefined;
     stream(req, reply, q.after ?? (Number.isInteger(lastId) && lastId > 0 ? lastId : 0), runId);
   });
+
+  function workspaceOf(req: FastifyRequest) {
+    const { id } = req.params as { id: string };
+    const ws = WORKSPACE_ID.test(id) ? store.getWorkspace(id) : undefined;
+    if (!ws || ws.deleted_at) throw new HttpError(404, "unknown_workspace", `no workspace ${id}`);
+    return ws;
+  }
 
   function runOf(req: FastifyRequest) {
     const { ref } = req.params as { ref: string };

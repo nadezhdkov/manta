@@ -16,6 +16,7 @@ const Api = vi.hoisted(() => ({
   cancel: vi.fn(),
   approvals: vi.fn(),
   decide: vi.fn(),
+  openCode: vi.fn(),
 }));
 vi.mock("../src/api/client.ts", async (original) => ({ ...(await original<typeof import("../src/api/client.ts")>()), Api }));
 
@@ -158,6 +159,43 @@ describe("RunView", () => {
     const wrapper = mount(RunView, { props: { runRef: "nope" } });
     await flushPromises();
     expect(wrapper.find('[role="alert"]').text()).toBe("no run nope");
+  });
+});
+
+describe("the editor button", () => {
+  const ws = { id: "ws_1", project_id: "prj_1", name: "main", kind: "worktree", path: "/wt", branch: "manta/x", base_commit: null, holder: "agent", created_at: "2026-12-08T10:00:00Z", deleted_at: null } as const;
+  const withWorkspace = (): RunDetail => ({ run: run(), workspace: ws, tasks: [], approvals: [] });
+
+  it("opens the editor in a tab made inside the click, then points it at the editor", async () => {
+    Api.run.mockResolvedValue(withWorkspace());
+    Api.runEvents.mockResolvedValue([]);
+    Api.openCode.mockResolvedValue({ url: "/code/ws_1/" });
+    const tab = { opener: "x" as unknown, location: { href: "" }, close: vi.fn() };
+    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    const wrapper = mount(RunView, { props: { runRef: "calm-manta" } });
+    await flushPromises();
+    await wrapper.findAll("button").find((b) => b.text() === "Open in VS Code")!.trigger("click");
+    await flushPromises();
+    expect(open).toHaveBeenCalledWith("about:blank", "_blank"); // before the request: browsers block a tab opened after an await
+    expect(Api.openCode).toHaveBeenCalledWith("ws_1");
+    expect(tab.opener).toBeNull(); // the editor's tab cannot reach back into the app
+    expect(tab.location.href).toBe("/code/ws_1/");
+    open.mockRestore();
+  });
+
+  it("closes the blank tab and says why when the editor cannot start", async () => {
+    Api.run.mockResolvedValue(withWorkspace());
+    Api.runEvents.mockResolvedValue([]);
+    Api.openCode.mockRejectedValue(new ApiError(503, "editor_not_installed", "the VS Code server is not installed; run `make vscode-install`"));
+    const tab = { opener: null as unknown, location: { href: "" }, close: vi.fn() };
+    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    const wrapper = mount(RunView, { props: { runRef: "calm-manta" } });
+    await flushPromises();
+    await wrapper.findAll("button").find((b) => b.text() === "Open in VS Code")!.trigger("click");
+    await flushPromises();
+    expect(tab.close).toHaveBeenCalled();
+    expect(wrapper.text()).toContain("make vscode-install");
+    open.mockRestore();
   });
 });
 

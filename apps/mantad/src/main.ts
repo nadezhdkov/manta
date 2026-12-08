@@ -23,8 +23,15 @@ const hasUi = existsSync(`${webRoot}/index.html`);
 if (nginx && !hasUi) console.warn(`mantad: no web UI at ${webRoot} (run \`make web-build\`); the API still works`);
 if (!nginx && !hasUi) console.warn(`mantad: no web UI at ${webRoot} (run \`make web-build\`); the API still works`);
 
-const daemon = new Daemon({ home, port, ...(nginx ? { edge: { nginx, hosts, ...(hasUi ? { webRoot } : {}) } } : hasUi ? { webRoot } : {}) });
+// The code editor: OpenVSCode Server installed by `make vscode-install` (default <home>/vscode), stopped after
+// MANTA_VSCODE_IDLE_MINUTES (default 30) with nothing open.
+const idleMinutes = process.env.MANTA_VSCODE_IDLE_MINUTES ? Number(process.env.MANTA_VSCODE_IDLE_MINUTES) : 30;
+if (!Number.isFinite(idleMinutes) || idleMinutes < 1) throw new Error(`MANTA_VSCODE_IDLE_MINUTES must be a number of minutes, at least 1, got "${process.env.MANTA_VSCODE_IDLE_MINUTES}"`);
+const code = { idleMs: idleMinutes * 60_000, ...(process.env.MANTA_VSCODE_DIR ? { serverDir: process.env.MANTA_VSCODE_DIR } : {}) };
+
+const daemon = new Daemon({ home, port, code, ...(nginx ? { edge: { nginx, hosts, ...(hasUi ? { webRoot } : {}) } } : hasUi ? { webRoot } : {}) });
 await daemon.start();
+if (!daemon.code.installed) console.warn("mantad: the code editor is not installed (run `make vscode-install`); everything else works");
 // The token is never printed; it is in <home>/token (mode 0600).
 console.log(`mantad listening on ${daemon.url}${nginx ? ` behind nginx (${nginx})` : ""} (home ${home}, token in ${daemon.paths.home}/token)`);
 

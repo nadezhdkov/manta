@@ -24,7 +24,10 @@ well-known piece faces the network (the phone reaches it through `tailscale serv
 4. **What stays in the daemon:** the token check (constant time), strict validation, the Policy Engine, and every
    decision about what a request may do. The daemon behind nginx has no per-address rate limiting, because every request
    comes from nginx's address; in direct mode (below) it does it itself.
-5. **`MANTA_NGINX`**: `auto` (default) uses nginx when it is on `PATH` (or at `MANTA_NGINX_BIN`) and otherwise serves
+5. **The editor** (`/code/<workspace>/`, ADR 0003) is passed through without the token check: the daemon checks its own
+   cookie there. nginx keeps the client's `Host`, allows WebSocket upgrades, does not buffer, and gives the path a larger
+   request budget (a workbench loads hundreds of files).
+6. **`MANTA_NGINX`**: `auto` (default) uses nginx when it is on `PATH` (or at `MANTA_NGINX_BIN`) and otherwise serves
    directly on `127.0.0.1` with a warning; `on` refuses to start without nginx; `off` serves directly.
 
 ## Why the token is checked twice
