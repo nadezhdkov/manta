@@ -1,0 +1,432 @@
+// Adapted from Navarch (apps/daemon/src/orchestrator/orchestrator.ts, MIT, same owner), trimmed to what the `task`
+// Flow needs: no GitHub work items, issues or pull requests, subflows, Studio Flows, teams, messages, routing or
+// containers. Approval nodes, pause/resume and budget top-ups are not implemented yet (see docs/roadmap.md).
+import { join } from "node:path";
+import { AgentRuntime, buildInstructions, PROFILES } from "@manta/agent-runtime";
+import {
+  canTransitionRun,
+  isTerminalRun,
+  newId,
+  redact,
+  type Actor,
+  type FlowDefinition,
+  type FlowNode,
+  type BodyNode,
+  type NewEvent,
+  type RunStatus,
+  type TaskError,
+  type TaskStatus,
+} from "@manta/contracts";
+import type { EventStore, RunRecord, TaskRecord } from "@manta/event-store";
+import { chain, next, renderInputs, resolveParams, type RunContext } from "@manta/flow-engine";
+import { ALWAYS_DENIED_COMMANDS, type PolicyEngine } from "@manta/policy";
+import { branchFor, changedFiles, createWorktree, git, minimalEnv, ProjectConfigError, readProjectConfig, runSetup } from "@manta/runner";
+import { verify } from "@manta/verification";
+
+export class OrchestratorError extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+export type OrchestratorDeps = {
+  store: EventStore;
+  runtime: AgentRuntime;
+  policy: PolicyEngine;
+  flows: ReadonlyMap<string, FlowDefinition>;
+  /** Adapter ids this daemon has. */
+  adapters: readonly string[];
+  defaultAdapter: string;
+  /** The Manta home: workspaces live in `<home>/worktrees/<run id>`. */
+  home: string;
+  /** Autonomy level of a project whose `.manta/project.yaml` does not say. */
+  defaultAutonomy?: number;
+  /** Budget of a run that does not say, in the billing currency. */
+  defaultBudget?: number;
+  /** Per agent attempt. */
+  taskTimeoutMs?: number;
+  /** Per verification check. */
+  verifyTimeoutMs?: number;
+};
+
+export type StartRun = {
+  project_id: string;
+  prompt: string;
+  /** Default `task`. */
+  flow?: string;
+  adapter?: string;
+  model?: string;
+  budget?: number;
+};
+
+const system: Actor = { kind: "system", component: "orchestrator" };
+const TRANSIENT = new Set(["transient"]);
+type Stop = "stop" | "continue";
+
+/**
+ * Turns a request into a run of a Flow and advances it: the Flow engine says what is next, the orchestrator records it
+ * as events, asks the Policy Engine before every side effect, and calls the agent runtime or the verifier. All state
+ * lives in the event store, so `drive` on a run after a restart picks up from what was recorded.
+ */
+export class Orchestrator {
+  private readonly d: OrchestratorDeps;
+  private readonly queue = new Map<string, Promise<void>>();
+  private readonly aborts = new Map<string, AbortController>();
+
+  constructor(deps: OrchestratorDeps) {
+    this.d = deps;
+  }
+
+  /** Creates the workspace and the run. Nothing runs until `drive`. */
+  async startRun(req: StartRun, actor: Actor): Promise<RunRecord> {
+    const { store, policy } = this.d;
+    const project = store.getProject(req.project_id);
+    if (!project || project.removed_at) throw new OrchestratorError("unknown_project", `no project ${req.project_id}`);
+    const flowName = req.flow ?? "task";
+    if (!this.d.flows.has(flowName)) throw new OrchestratorError("unknown_flow", `no flow named ${flowName}`);
+    const adapter = req.adapter ?? this.d.defaultAdapter;
+    if (!this.d.adapters.includes(adapter)) {
+      throw new OrchestratorError("unknown_adapter", `adapter "${adapter}" is not enabled; available: ${this.d.adapters.join(", ") || "none"}`);
+    }
+    if (!req.prompt.trim()) throw new OrchestratorError("invalid_request", "the prompt is empty");
+    if (req.budget !== undefined && !(req.budget >= 0)) throw new OrchestratorError("invalid_request", "the budget must be zero or more");
+
+    let baseCommit: string;
+    try {
+      baseCommit = (await git(project.path, ["rev-parse", "--verify", "HEAD^{commit}"])).trim();
+    } catch {
+      throw new OrchestratorError("invalid_repo", `${project.path} is not a git repository with at least one commit`);
+    }
+    let config;
+    try {
+      config = await readProjectConfig(project.path, baseCommit);
+    } catch (err) {
+      if (err instanceof ProjectConfigError) throw new OrchestratorError("invalid_config", err.message);
+      throw err;
+    }
+    const autonomy = config.autonomy_level ?? this.d.defaultAutonomy ?? 2;
+    const decision = policy.decide(system, "workspace.create", project.id, { autonomyLevel: autonomy });
+    if (decision.effect !== "allow") throw new OrchestratorError("policy_denied", decision.reason);
+
+    const runId = newId("run");
+    const wsId = newId("ws");
+    const created = await createWorktree({ repo: project.path, path: join(this.d.home, "worktrees", runId), branch: branchFor(runId, "task"), startPoint: baseCommit });
+    store.append([
+      this.event("workspace.created", null, null, system, { workspace_id: wsId, project_id: project.id, name: runId, kind: "worktree", path: created.path, branch: created.branch, base_commit: created.base_commit }),
+      this.event("run.created", runId, null, actor, {
+        workspace_id: wsId,
+        prompt: req.prompt,
+        budget: req.budget ?? this.d.defaultBudget ?? 5,
+        adapter,
+        profile: "implementer",
+        allow_commands: config.allowlist,
+        setup_commands: config.setup,
+        ...(req.model ? { model: req.model } : {}),
+        flow_name: flowName,
+        autonomy_level: autonomy,
+        protected_paths: config.protected_paths,
+      }),
+    ]);
+    return store.getRun(runId)!;
+  }
+
+  /** Advances a run until it finishes, fails, waits for an approval or is cancelled. Calls on one run run one after another. */
+  drive(runId: string): Promise<void> {
+    const run = this.d.store.getRun(runId);
+    if (!run) return Promise.reject(new OrchestratorError("unknown_run", `no run ${runId}`));
+    const id = run.id;
+    const previous = this.queue.get(id) ?? Promise.resolve();
+    const current = previous.then(() => this.loop(id));
+    const tail = current.catch(() => {}).finally(() => {
+      if (this.queue.get(id) === tail) this.queue.delete(id);
+    });
+    this.queue.set(id, tail);
+    return current;
+  }
+
+  /** Stops a running agent or check at once and ends the run as cancelled. Only the owner may. */
+  async cancel(runId: string, actor: Actor): Promise<void> {
+    const { store, policy } = this.d;
+    const run = store.getRun(runId);
+    if (!run) throw new OrchestratorError("unknown_run", `no run ${runId}`);
+    const decision = policy.decide(actor, "fleet.stop", run.id, { autonomyLevel: run.autonomy_level ?? 0 });
+    if (decision.effect !== "allow") throw new OrchestratorError("policy_denied", decision.reason);
+    this.signal(run.id).abort();
+    await (this.queue.get(run.id) ?? Promise.resolve());
+    for (const task of store.tasksOfRun(run.id)) {
+      if (["pending", "ready", "waiting_approval", "blocked", "paused", "interrupted"].includes(task.status)) this.setTask(run.id, task, "cancelled", { reason: "run cancelled" }, actor);
+    }
+    this.setRun(store.getRun(run.id)!, "cancelled", "cancelled by the user", actor);
+  }
+
+  /** Records a human's answer to an approval. A rejected approval ends the run; call `drive` after an approved one. */
+  decide(approvalId: string, decision: "approved" | "rejected", actor: Actor, reason?: string, choice?: string): void {
+    const { store } = this.d;
+    if (actor.kind !== "user") throw new OrchestratorError("policy_denied", "only a user decides an approval");
+    const approval = store.getApproval(approvalId);
+    if (!approval) throw new OrchestratorError("unknown_approval", `no approval ${approvalId}`);
+    if (approval.status !== "pending") throw new OrchestratorError("already_decided", `approval ${approvalId} is already ${approval.status}`);
+    store.append([this.event("approval.decided", approval.run_id, approval.task_id, actor, { approval_id: approvalId, decision, ...(reason ? { reason: redact(reason) } : {}), ...(choice ? { choice } : {}) })]);
+    const task = store.getTask(approval.task_id);
+    if (task?.status !== "waiting_approval") return;
+    if (decision === "approved") this.setTask(approval.run_id, task, "ready", { reason: "approved" });
+    else {
+      this.setTask(approval.run_id, task, "cancelled", { reason: "approval rejected" });
+      this.setRun(store.getRun(approval.run_id)!, "failed", `approval rejected: ${approval.action}`);
+    }
+  }
+
+  // --- the loop ---
+
+  private async loop(runId: string): Promise<void> {
+    const { store } = this.d;
+    const signal = this.signal(runId).signal;
+    const skipped: string[] = [];
+    for (;;) {
+      const run = store.getRun(runId)!;
+      if (isTerminalRun(run.status) || run.status === "paused" || run.status === "budget_exceeded" || signal.aborted) return;
+      const flow = this.d.flows.get(run.flow_name ?? "task");
+      if (!flow) return void this.setRun(run, "failed", `no flow named ${run.flow_name}`);
+
+      if (run.status === "created" && run.setup_commands.length && (await this.setup(run)) === "stop") return;
+
+      const tasks = store.tasksOfRun(runId);
+      if (tasks.some((t) => t.status === "running")) return; // left by a crash or another driver: not ours to start again
+      if (tasks.some((t) => t.status === "waiting_approval")) return void this.setRun(run, "awaiting_approval", "waiting for an approval");
+      const ready = tasks.find((t) => t.status === "ready");
+      if (ready) {
+        if ((await this.runTask(run, ready, flow, signal)) === "stop") return;
+        continue;
+      }
+      const ctx: RunContext = {
+        params: resolveParams(flow),
+        project: {},
+        tasks: tasks.map((t) => ({ node_id: t.node_id, iteration: t.iteration, status: t.status, outputs: t.outputs })),
+        skipped,
+      };
+      const step = next(flow, ctx);
+      switch (step.kind) {
+        case "start":
+          this.createTask(run, step.start);
+          break;
+        case "skip":
+          skipped.push(step.nodeId);
+          break;
+        case "wait":
+          return;
+        case "done":
+          return void this.setRun(run, "done", "the flow finished");
+        case "fail":
+          return void this.setRun(run, "failed", step.reason);
+      }
+    }
+  }
+
+  /** Setup commands, once, in the workspace: only those the project's allowlist names. A failure ends the run. */
+  private async setup(run: RunRecord): Promise<Stop> {
+    const ws = this.d.store.getWorkspace(run.workspace_id)!;
+    const result = await runSetup({
+      cwd: ws.path,
+      commands: run.setup_commands,
+      authorize: (command) =>
+        this.d.policy.decide(system, "cmd.exec", command, { autonomyLevel: run.autonomy_level ?? 0, command, allowCommands: run.allow_commands }).effect === "allow" &&
+        !ALWAYS_DENIED_COMMANDS.some((d) => command === d || command.startsWith(`${d} `)),
+    });
+    if (result.ok) return "continue";
+    const failed = result.steps.find((s) => s.status !== "ok");
+    this.setRun(run, "failed", redact(`setup failed: ${failed?.command ?? "?"} (${failed?.status ?? "?"}) ${failed?.output ?? ""}`.slice(0, 1000)));
+    return "stop";
+  }
+
+  private createTask(run: RunRecord, start: RunContextStart): void {
+    const node = start.node;
+    const agent = node.type === "agent";
+    const taskId = newId("task");
+    this.d.store.append([
+      this.event("task.created", run.id, taskId, system, {
+        node_id: node.id,
+        type: node.type,
+        profile: agent ? node.profile : "action",
+        adapter: agent ? (node.adapter ?? run.adapter) : "none",
+        max_attempts: agent ? 2 : 1,
+        iteration: start.iteration,
+        stage: start.stage,
+        ...(node.type === "action" ? { uses: node.uses } : {}),
+        inputs: renderInputs(start.inputs),
+      }),
+      this.event("task.status_changed", run.id, taskId, system, { from: "pending", to: "ready", attempt: 0 }),
+    ]);
+  }
+
+  private async runTask(run: RunRecord, task: TaskRecord, flow: FlowDefinition, signal: AbortSignal): Promise<Stop> {
+    const { store, policy } = this.d;
+    const node = findNode(flow, task.node_id);
+    if (!node || (node.type !== "agent" && node.type !== "action")) {
+      this.setTask(run.id, task, "cancelled", { reason: "unsupported node" });
+      this.setRun(run, "failed", `node ${task.node_id} is not supported yet`);
+      return "stop";
+    }
+    const profile = node.type === "agent" ? PROFILES.get(node.profile) : undefined;
+    if (node.type === "agent" && !profile) {
+      this.setTask(run.id, task, "cancelled", { reason: "unknown profile" });
+      this.setRun(run, "failed", `no agent profile named ${node.profile}`);
+      return "stop";
+    }
+
+    // Architecture rule 3: the side effect is decided, with its actor, before anything starts.
+    const action = node.type === "agent" ? "task.start" : node.uses;
+    const resource = node.type === "agent" ? node.profile : node.uses;
+    const autonomyLevel = run.autonomy_level ?? 0;
+    const decision = policy.decide(system, action, resource, { autonomyLevel, edits: profile?.edits });
+    if (decision.effect === "deny") {
+      store.append([this.event("policy.denied", run.id, task.id, system, { action, resource, reason: decision.reason })]);
+      this.setTask(run.id, task, "cancelled", { reason: decision.reason });
+      this.setRun(run, "failed", `policy denied ${action}: ${decision.reason}`);
+      return "stop";
+    }
+    if (decision.effect === "require_approval" && !store.taskApproved(task.id, action)) {
+      store.append([
+        this.event("approval.requested", run.id, task.id, system, {
+          approval_id: newId("apr"),
+          action,
+          resource,
+          reason: decision.reason,
+          summary: node.type === "agent" ? `Start the ${node.profile} agent on: ${run.prompt.slice(0, 200)}` : `Run ${node.uses} in the workspace`,
+        }),
+      ]);
+      this.setTask(run.id, task, "waiting_approval", { reason: decision.reason });
+      this.setRun(run, "awaiting_approval", decision.reason);
+      return "stop";
+    }
+    if (node.type === "agent" && run.cost_total >= run.budget) {
+      this.setRun(run, "budget_exceeded", `the run's budget of ${run.budget} is used up`);
+      return "stop";
+    }
+
+    const stage = task.stage as RunStatus | null;
+    if (stage) this.setRun(run, stage, `${node.id} started`);
+    const attempt = task.attempt + 1;
+    this.setTask(run.id, task, "running", { attempt });
+    const started = Date.now();
+    try {
+      const done = node.type === "agent" ? await this.runAgent(run, task, node, profile!, attempt, signal) : await this.runAction(run, node.uses, signal);
+      this.finish(run, task, attempt, started, done, signal);
+    } catch (err) {
+      this.finish(run, task, attempt, started, { status: "failed", summary: "", error: { kind: "fatal", message: redact(err instanceof Error ? err.message : String(err)) } }, signal);
+    }
+    return signal.aborted ? "stop" : "continue";
+  }
+
+  private async runAgent(run: RunRecord, task: TaskRecord, node: Extract<BodyNode | FlowNode, { type: "agent" }>, profile: NonNullable<ReturnType<typeof PROFILES.get>>, attempt: number, signal: AbortSignal): Promise<Done> {
+    const { store, policy, runtime } = this.d;
+    const ws = store.getWorkspace(run.workspace_id)!;
+    const grant = policy.taskGrant(run.allow_commands, profile.edits);
+    const resumeToken = attempt > 1 ? (store.getTask(task.id)?.resume_token ?? undefined) : undefined;
+    const outcome = await runtime.execute({
+      runId: run.id,
+      taskId: task.id,
+      attempt,
+      workspace: { id: ws.id, kind: "worktree", path: ws.path, branch: ws.branch ?? "", baseCommit: ws.base_commit ?? "" },
+      adapter: node.adapter ?? run.adapter,
+      profile,
+      instructions: buildInstructions(profile, run.prompt, grant, task.inputs ?? {}),
+      ...(run.model ? { model: run.model } : {}),
+      tools: grant,
+      budget: { maxCost: Math.max(run.budget - run.cost_total, 0), maxTurns: 0, timeoutMs: this.d.taskTimeoutMs ?? 30 * 60_000 },
+      ...(resumeToken ? { resumeToken } : {}),
+      signal,
+    });
+    return {
+      status: outcome.status,
+      summary: outcome.summary,
+      cost: outcome.cost,
+      ...(outcome.error ? { error: outcome.error } : {}),
+      outputs: { ...outcome.outputs, changed_files: outcome.changedFiles },
+    };
+  }
+
+  private async runAction(run: RunRecord, uses: string, signal: AbortSignal): Promise<Done> {
+    if (uses !== "verification.run") return { status: "failed", summary: "", error: { kind: "fatal", message: `unknown action ${uses}` } };
+    const { store } = this.d;
+    const ws = store.getWorkspace(run.workspace_id)!;
+    const project = store.getProject(ws.project_id)!;
+    // The checks come from the base commit, never from the workspace the agent changed.
+    const config = await readProjectConfig(project.path, ws.base_commit!);
+    const report = await verify({
+      cwd: ws.path,
+      checks: config.verify,
+      changedFiles: await changedFiles(ws.path, ws.base_commit!),
+      protectedPaths: run.protected_paths,
+      env: minimalEnv(),
+      timeoutMs: this.d.verifyTimeoutMs ?? 10 * 60_000,
+      onOutput: () => {},
+      signal,
+    });
+    return {
+      status: signal.aborted ? "failed" : "succeeded",
+      summary: report.passed ? "all required checks passed" : `${report.blocking_failures.length} blocking failure(s)`,
+      ...(signal.aborted ? { error: { kind: "cancelled" as const, message: "cancelled" } } : {}),
+      outputs: { passed: report.passed, blocking_failures: report.blocking_failures, warnings: report.warnings, checks: report.checks },
+    };
+  }
+
+  /** Records the end of an attempt: the completion, then the status, retrying a transient failure while attempts remain. */
+  private finish(run: RunRecord, task: TaskRecord, attempt: number, started: number, done: Done, signal: AbortSignal): void {
+    const { store } = this.d;
+    const status = done.status;
+    store.append([
+      this.event("task.completed", run.id, task.id, system, {
+        status,
+        summary: redact(done.summary),
+        cost: done.cost ?? 0,
+        duration_ms: Math.round(Date.now() - started),
+        ...(done.error ? { error: done.error } : {}),
+        ...(done.outputs ? { outputs: done.outputs } : {}),
+      }),
+    ]);
+    const current = store.getTask(task.id)!;
+    if (status === "succeeded") return this.setTask(run.id, current, "succeeded", { attempt });
+    if (signal.aborted || done.error?.kind === "cancelled") return this.setTask(run.id, current, "cancelled", { attempt, reason: "cancelled" });
+    const error: TaskError = done.error ?? { kind: "fatal", message: status === "needs_input" ? "the agent needs input, which is not supported yet" : "failed" };
+    this.setTask(run.id, current, "failed", { attempt, error });
+    if (TRANSIENT.has(error.kind) && attempt < task.max_attempts) this.setTask(run.id, store.getTask(task.id)!, "ready", { attempt, reason: "retry after a transient failure" });
+  }
+
+  // --- helpers ---
+
+  private signal(runId: string): AbortController {
+    let c = this.aborts.get(runId);
+    if (!c) this.aborts.set(runId, (c = new AbortController()));
+    return c;
+  }
+
+  private setRun(run: RunRecord, to: RunStatus, reason: string, actor: Actor = system): void {
+    const current = this.d.store.getRun(run.id)!;
+    if (current.status === to || !canTransitionRun(current.status, to)) return;
+    this.d.store.append([this.event("run.status_changed", run.id, null, actor, { from: current.status, to, reason })]);
+  }
+
+  private setTask(runId: string, task: TaskRecord, to: TaskStatus, extra: { attempt?: number; reason?: string; error?: TaskError }, actor: Actor = system): void {
+    this.d.store.append([this.event("task.status_changed", runId, task.id, actor, { from: task.status, to, attempt: extra.attempt ?? task.attempt, ...(extra.reason ? { reason: extra.reason } : {}), ...(extra.error ? { error: extra.error } : {}) })]);
+  }
+
+  private event(type: NewEvent["type"], runId: string | null, taskId: string | null, actor: Actor, payload: unknown): NewEvent {
+    return { type, run_id: runId, task_id: taskId, actor, payload } as NewEvent;
+  }
+}
+
+type Done = { status: "succeeded" | "failed" | "needs_input"; summary: string; cost?: number; error?: TaskError; outputs?: Record<string, unknown> };
+type RunContextStart = Extract<ReturnType<typeof next>, { kind: "start" }>["start"];
+
+function findNode(flow: FlowDefinition, id: string): FlowNode | BodyNode | undefined {
+  for (const node of chain(flow)) {
+    if (node.id === id) return node;
+    if (node.type === "loop") {
+      const inner = node.body.find((b) => b.id === id);
+      if (inner) return inner;
+    }
+  }
+  return undefined;
+}

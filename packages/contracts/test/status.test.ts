@@ -28,6 +28,14 @@ describe("run machine", () => {
     expect(canTransitionRun("verifying", "executing")).toBe(true);
   });
 
+  it("asks for an approval at any active stage, and returns to the stage after it", () => {
+    for (const stage of ["planning", "executing", "verifying", "reviewing"] as const) expect(canTransitionRun(stage, "awaiting_approval")).toBe(true);
+    expect(canTransitionRun("created", "awaiting_approval")).toBe(true);
+    expect(canTransitionRun("done", "awaiting_approval")).toBe(false);
+    expect(canTransitionRun("ready_for_pr", "awaiting_approval")).toBe(false);
+    expect(canTransitionRun("awaiting_approval", "verifying")).toBe(true);
+  });
+
   it("leaves through side exits and returns from pause, never from done or cancelled", () => {
     expect(canTransitionRun("executing", "paused")).toBe(true);
     expect(canTransitionRun("paused", "executing")).toBe(true);

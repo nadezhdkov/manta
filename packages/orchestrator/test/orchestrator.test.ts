@@ -1,0 +1,246 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AgentRuntime } from "@manta/agent-runtime";
+import type { Actor, AdapterIO, AgentAdapter, TaskContext, TaskResult } from "@manta/contracts";
+import { EventStore } from "@manta/event-store";
+import { parseFlow } from "@manta/flow-engine";
+import { PolicyEngine } from "@manta/policy";
+import { describe, expect, it } from "vitest";
+import { Orchestrator, OrchestratorError } from "../src/index.ts";
+
+const user: Actor = { kind: "user", via: "cli" };
+const node = process.execPath;
+const flow = parseFlow(readFileSync(new URL("../../../flows/task.yaml", import.meta.url), "utf8"), "flows/task.yaml");
+
+const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" } }).trim();
+
+/** A repository whose one check passes once `ok.txt` exists. `config` is the text of `.manta/project.yaml`. */
+function repo(config: string | null = `verify:\n  - name: ok-file\n    run: ${node} check.js\n    required: true\n`): string {
+  const dir = mkdtempSync(join(tmpdir(), "manta-orch-repo-"));
+  git(dir, "init", "-q", "-b", "main");
+  git(dir, "config", "user.email", "t@example.com");
+  git(dir, "config", "user.name", "t");
+  writeFileSync(join(dir, "check.js"), `process.exit(require("fs").existsSync("ok.txt") ? 0 : 1)\n`);
+  writeFileSync(join(dir, "setup.js"), `require("fs").writeFileSync("setup-ran.txt", "x")\n`);
+  if (config !== null) {
+    mkdirSync(join(dir, ".manta"));
+    writeFileSync(join(dir, ".manta/project.yaml"), config);
+  }
+  git(dir, "add", "-A");
+  git(dir, "commit", "-q", "-m", "init");
+  return dir;
+}
+
+type Handler = (ctx: TaskContext, io: AdapterIO, call: number) => Promise<TaskResult> | TaskResult;
+const ok: TaskResult = { status: "succeeded", summary: "done", artifacts: [], claims: [], usage: [] };
+const writesOk: Handler = (ctx) => (writeFileSync(join(ctx.workspace.path, "ok.txt"), "ok"), ok);
+
+function fakeAdapter(handler: Handler, cancel: (id: string) => Promise<void> = async () => {}): { adapter: AgentAdapter; contexts: TaskContext[] } {
+  const contexts: TaskContext[] = [];
+  return {
+    contexts,
+    adapter: {
+      id: "fake",
+      capabilities: () => ({ streaming: true, ownTools: true, resumable: true, enforcement: "exact", billing: "metered" }),
+      healthcheck: async () => ({ ok: true, detail: "" }),
+      run: async (ctx, io) => handler(ctx, io, contexts.push(ctx)),
+      cancel,
+      stopAll: async () => {},
+    },
+  };
+}
+
+function setup(handler: Handler, repoPath = repo(), opts: { cancel?: (id: string) => Promise<void>; autonomy?: number } = {}) {
+  const store = new EventStore(":memory:");
+  const { adapter, contexts } = fakeAdapter(handler, opts.cancel);
+  const policy = new PolicyEngine();
+  const make = () =>
+    new Orchestrator({
+      store,
+      runtime: new AgentRuntime({ adapters: new Map([[adapter.id, adapter]]), publish: (e) => void store.append([e]) }),
+      policy,
+      flows: new Map([["task", flow]]),
+      adapters: ["fake"],
+      defaultAdapter: "fake",
+      home: mkdtempSync(join(tmpdir(), "manta-orch-home-")),
+      verifyTimeoutMs: 10_000,
+      ...(opts.autonomy !== undefined ? { defaultAutonomy: opts.autonomy } : {}),
+    });
+  store.append([{ type: "project.added", run_id: null, task_id: null, actor: user, payload: { project_id: "prj_1", name: "demo", repo: null, path: repoPath } }]);
+  return { store, orch: make(), make, contexts, repoPath };
+}
+
+const request = { project_id: "prj_1", prompt: "create ok.txt" };
+const types = (store: EventStore, runId: string) => store.events({ runId }).map((e) => e.type);
+
+describe("a run of the task Flow", () => {
+  it("creates a workspace, runs the agent, verifies and finishes", async () => {
+    const { store, orch, contexts } = setup(writesOk);
+    const run = await orch.startRun(request, user);
+    expect(run).toMatchObject({ status: "created", flow_name: "task", autonomy_level: 2, adapter: "fake" });
+    const ws = store.getWorkspace(run.workspace_id)!;
+    expect(ws).toMatchObject({ kind: "worktree", branch: expect.stringMatching(/^manta\/run_.*\/task$/) });
+    expect(existsSync(join(ws.path, "check.js"))).toBe(true);
+
+    await orch.drive(run.id);
+    expect(store.getRun(run.id)).toMatchObject({ status: "done", ended_at: expect.any(String) });
+    const tasks = store.tasksOfRun(run.id);
+    expect(tasks.map((t) => [t.node_id, t.status, t.iteration])).toEqual([["implement", "succeeded", 1], ["verify", "succeeded", 1]]);
+    expect(tasks[0]?.outputs).toMatchObject({ summary: "done", changed_files: ["ok.txt"] });
+    expect(tasks[1]?.outputs).toMatchObject({ passed: true, blocking_failures: [] });
+    // The agent got the prompt as data, the project's commands, and a workspace on a manta/* branch.
+    expect(contexts[0]?.instructions).toContain("<task>\ncreate ok.txt\n</task>");
+    expect(contexts[0]?.workspace.branch.startsWith("manta/")).toBe(true);
+    expect(contexts[0]?.tools).toMatchObject({ editFiles: true, network: false });
+    expect(types(store, run.id)).toEqual(expect.arrayContaining(["run.created", "task.created", "task.completed", "run.status_changed"]));
+    expect(store.verifyChain().ok).toBe(true);
+  });
+
+  it("feeds a failed verification back to the agent and tries again", async () => {
+    const { store, orch, contexts } = setup((ctx, _io, call) => (call === 2 ? writesOk(ctx, _io, call) : ok));
+    const run = await orch.startRun(request, user);
+    await orch.drive(run.id);
+    expect(store.getRun(run.id)?.status).toBe("done");
+    expect(store.tasksOfRun(run.id).map((t) => [t.node_id, t.iteration, t.outputs?.passed ?? null])).toEqual([["implement", 1, null], ["verify", 1, false], ["implement", 2, null], ["verify", 2, true]]);
+    expect(contexts[1]?.instructions).toContain("ok-file");
+    expect(contexts[1]?.instructions).toContain('<input name="previous_failures">');
+  });
+
+  it("fails the run when the fix loop is exhausted", async () => {
+    const { store, orch } = setup(() => ok);
+    const run = await orch.startRun(request, user);
+    await orch.drive(run.id);
+    expect(store.getRun(run.id)?.status).toBe("failed");
+    expect(store.tasksOfRun(run.id).filter((t) => t.node_id === "implement")).toHaveLength(3);
+    expect(store.events({ runId: run.id }).at(-1)).toMatchObject({ type: "run.status_changed", payload: { to: "failed", reason: expect.stringContaining("stopped after 3 iteration") } });
+  });
+
+  it("retries a transient failure once, resuming the agent's session", async () => {
+    const { store, orch, contexts } = setup((ctx, io, call) => {
+      if (call > 1) return writesOk(ctx, io, call);
+      io.emit({ kind: "resume_token", token: "sess-1" });
+      return { ...ok, status: "failed", error: { kind: "transient", message: "network blip" } };
+    });
+    const run = await orch.startRun(request, user);
+    await orch.drive(run.id);
+    expect(store.getRun(run.id)?.status).toBe("done");
+    expect(contexts.map((c) => [c.attempt, c.resumeToken])).toEqual([[1, undefined], [2, "sess-1"]]);
+    expect(store.tasksOfRun(run.id)[0]).toMatchObject({ status: "succeeded", attempt: 2 });
+  });
+
+  it("does not retry a fatal failure, and fails the run", async () => {
+    const { store, orch, contexts } = setup(() => ({ ...ok, status: "failed", error: { kind: "fatal", message: "bad" } }));
+    const run = await orch.startRun(request, user);
+    await orch.drive(run.id);
+    expect(contexts).toHaveLength(1);
+    expect(store.getRun(run.id)?.status).toBe("failed");
+    expect(store.tasksOfRun(run.id)[0]).toMatchObject({ status: "failed", error: "fatal: bad" });
+  });
+
+  it("stops with budget_exceeded when the run has spent its budget", async () => {
+    const { store, orch, contexts } = setup(() => ({ ...ok, usage: [{ model: "m", tokens_in: 1, tokens_out: 1, cached_tokens: 0, cost: 3 }] }));
+    const run = await orch.startRun({ ...request, budget: 2 }, user);
+    await orch.drive(run.id);
+    expect(contexts).toHaveLength(1);
+    expect(store.getRun(run.id)).toMatchObject({ status: "budget_exceeded", cost_total: 3 });
+  });
+
+  it("cancels a running agent at once", async () => {
+    let release!: (r: TaskResult) => void;
+    const { store, orch } = setup(() => new Promise<TaskResult>((resolve) => (release = resolve)), repo(), { cancel: async () => release({ ...ok, status: "failed", error: { kind: "cancelled", message: "stopped" } }) });
+    const run = await orch.startRun(request, user);
+    const driving = orch.drive(run.id);
+    await vi_waitFor(() => store.tasksOfRun(run.id)[0]?.status === "running");
+    await expect(orch.cancel(run.id, { kind: "agent", profile: "implementer", adapter: "fake" })).rejects.toThrow(/only the owner/);
+    await orch.cancel(run.id, user);
+    await driving;
+    expect(store.getRun(run.id)?.status).toBe("cancelled");
+    expect(store.tasksOfRun(run.id).map((t) => t.status)).toEqual(["cancelled"]);
+  });
+});
+
+describe("policy", () => {
+  it("asks before the agent edits at autonomy 1, and resumes after approval, even in a new orchestrator", async () => {
+    const { store, orch, make } = setup(writesOk, repo("autonomy_level: 1\nverify:\n  - name: ok-file\n    run: " + node + " check.js\n"));
+    const run = await orch.startRun(request, user);
+    await orch.drive(run.id);
+    expect(store.getRun(run.id)?.status).toBe("awaiting_approval");
+    const [approval] = store.listApprovals("pending");
+    expect(approval).toMatchObject({ action: "task.start", resource: "implementer" });
+    expect(store.tasksOfRun(run.id)[0]?.status).toBe("waiting_approval");
+
+    const second = make();
+    expect(() => second.decide(approval!.id, "approved", { kind: "agent", profile: "implementer", adapter: "fake" })).toThrow(/only a user/);
+    second.decide(approval!.id, "approved", user);
+    await second.drive(run.id);
+    // verification.run needs its own approval below level 2.
+    expect(store.getRun(run.id)?.status).toBe("awaiting_approval");
+    const verifyApproval = store.listApprovals("pending")[0]!;
+    expect(verifyApproval.action).toBe("verification.run");
+    second.decide(verifyApproval.id, "approved", user);
+    await second.drive(run.id);
+    expect(store.getRun(run.id)?.status).toBe("done");
+  });
+
+  it("ends the run when an approval is rejected, and refuses to decide twice", async () => {
+    const { store, orch, contexts } = setup(writesOk, repo("autonomy_level: 0\n"));
+    const run = await orch.startRun(request, user);
+    await orch.drive(run.id);
+    const [approval] = store.listApprovals("pending");
+    orch.decide(approval!.id, "rejected", user, "no");
+    expect(() => orch.decide(approval!.id, "approved", user)).toThrow(/already rejected/);
+    await orch.drive(run.id);
+    expect(store.getRun(run.id)?.status).toBe("failed");
+    expect(contexts).toHaveLength(0);
+  });
+
+  it("runs setup commands the project's allowlist names, and stops at the first one it does not", async () => {
+    const config = `allowlist:\n  - ${node} setup.js\nsetup:\n  - ${node} setup.js\n  - touch not-allowed.txt\nverify:\n  - name: ok-file\n    run: ${node} check.js\n`;
+    const { store, orch, contexts } = setup(writesOk, repo(config));
+    const run = await orch.startRun(request, user);
+    await orch.drive(run.id);
+    const ws = store.getWorkspace(run.workspace_id)!;
+    expect(existsSync(join(ws.path, "setup-ran.txt"))).toBe(true);
+    expect(existsSync(join(ws.path, "not-allowed.txt"))).toBe(false);
+    expect(contexts).toHaveLength(0);
+    expect(store.getRun(run.id)?.status).toBe("failed");
+    expect(store.events({ runId: run.id }).at(-1)).toMatchObject({ payload: { reason: expect.stringContaining("setup failed: touch not-allowed.txt (denied)") } });
+  });
+
+  it("fails the run, without starting an agent, when setup fails", async () => {
+    const config = `allowlist:\n  - ${node} nope.js\nsetup:\n  - ${node} nope.js\n`;
+    const { store, orch, contexts } = setup(writesOk, repo(config));
+    const run = await orch.startRun(request, user);
+    await orch.drive(run.id);
+    expect(contexts).toHaveLength(0);
+    expect(store.getRun(run.id)?.status).toBe("failed");
+    expect(store.events({ runId: run.id }).at(-1)).toMatchObject({ payload: { reason: expect.stringContaining("setup failed") } });
+  });
+});
+
+describe("startRun", () => {
+  it("refuses an unknown project, flow or adapter, an empty prompt, an invalid project config", async () => {
+    const { orch } = setup(writesOk, repo("autonomy_level: 9\n"));
+    const code = async (req: Parameters<Orchestrator["startRun"]>[0]) => orch.startRun(req, user).catch((e: OrchestratorError) => e.code);
+    expect(await code({ ...request, project_id: "prj_x" })).toBe("unknown_project");
+    expect(await code({ ...request, flow: "nope" })).toBe("unknown_flow");
+    expect(await code({ ...request, adapter: "nope" })).toBe("unknown_adapter");
+    expect(await code({ ...request, prompt: "  " })).toBe("invalid_request");
+    expect(await code(request)).toBe("invalid_config");
+  });
+
+  it("refuses a folder that is not a repository", async () => {
+    const { orch } = setup(writesOk, mkdtempSync(join(tmpdir(), "manta-orch-plain-")));
+    await expect(orch.startRun(request, user)).rejects.toMatchObject({ code: "invalid_repo" });
+  });
+});
+
+async function vi_waitFor(condition: () => boolean, ms = 5_000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!condition()) {
+    if (Date.now() > end) throw new Error("timed out waiting");
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}

@@ -83,6 +83,9 @@ export function canTransitionRun(from: RunStatus, to: RunStatus): boolean {
     return runSequence.includes(to) || to === "failed" || to === "cancelled";
   }
   if (runSideExits.includes(to)) return true;
+  // A Flow can ask for an approval at any active stage (a verification that needs one, a later agent); the run then
+  // returns to the stage it was in.
+  if (to === "awaiting_approval" && ["planning", "executing", "verifying", "reviewing"].includes(from)) return true;
   // A fix loop goes back from verification to implementation (spec §8.4).
   if (from === "verifying" && to === "executing") return true;
   const i = runSequence.indexOf(from);
