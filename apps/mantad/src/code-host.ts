@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHmac } from "node:crypto";
-import { existsSync, mkdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import net, { type Socket } from "node:net";
 import { join } from "node:path";
@@ -117,6 +117,7 @@ export class CodeHost {
     if (!existsSync(path) || !statSync(path).isDirectory()) throw new CodeHostError("start_failed", "the workspace folder does not exist");
     const data = join(this.opts.home, "code");
     for (const sub of ["", "extensions", `${workspaceId}`]) mkdirSync(join(data, sub), { recursive: true, mode: 0o700 });
+    writeFileSync(join(data, workspaceId, OWNER_FILE), `${process.pid} ${startTime(process.pid) ?? ""}\n`, { mode: 0o600 });
     const port = await freePort();
     const env: Record<string, string> = {};
     for (const key of PASS_ENV) if (process.env[key] !== undefined) env[key] = process.env[key]!;
@@ -178,6 +179,56 @@ export class CodeHost {
     clearTimeout(killer);
     this.opts.publish("code.closed", { workspace_id: workspaceId, reason });
     return true;
+  }
+
+  /**
+   * Stops editors a daemon that was killed (SIGKILL, power loss) left running. They are found by what only ours carry: a
+   * `--server-data-dir` under `<home>/code/`. Each editor's directory also holds an `owner` file (the daemon's pid and
+   * the start time of that process): an editor is an orphan only when that daemon is gone, so a live daemon's editors,
+   * ours or another's on the same home, are never touched. Linux only: it reads /proc. Returns the workspaces whose
+   * editor it stopped; each gets a `code.closed` event, which the killed daemon could not write.
+   */
+  async reapOrphans(): Promise<string[]> {
+    if (process.platform !== "linux") return [];
+    const root = `${join(this.opts.home, "code")}/`;
+    const found = new Map<number, string>(); // pid -> workspace id
+    for (const name of readdirSync("/proc")) {
+      if (!/^\d+$/.test(name)) continue;
+      const pid = Number(name);
+      if (pid === process.pid) continue;
+      try {
+        if (statSync(`/proc/${pid}`).uid !== process.getuid?.()) continue;
+        const args = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0");
+        const at = args.indexOf("--server-data-dir");
+        const dir = at >= 0 ? args[at + 1] : undefined;
+        if (!dir?.startsWith(root)) continue;
+        const workspaceId = dir.slice(root.length).split("/")[0]!;
+        if (!WORKSPACE_ID.test(workspaceId)) continue;
+        if (ownerAlive(join(root, workspaceId, OWNER_FILE))) continue;
+        found.set(pid, workspaceId);
+      } catch {
+        // the process ended while we looked, or is not ours to read
+      }
+    }
+    const stopped = new Set<string>();
+    for (const [pid, workspaceId] of found) {
+      for (const signal of ["SIGTERM", "SIGKILL"] as const) {
+        try {
+          process.kill(-pid, signal); // its process group: the terminals and extension hosts it started
+        } catch {
+          try {
+            process.kill(pid, signal);
+          } catch {
+            break; // already gone
+          }
+        }
+        for (let i = 0; i < 30 && existsSync(`/proc/${pid}`); i++) await new Promise((r) => setTimeout(r, 100));
+        if (!existsSync(`/proc/${pid}`)) break;
+      }
+      stopped.add(workspaceId);
+    }
+    for (const id of stopped) this.opts.publish("code.closed", { workspace_id: id, reason: "exited" });
+    return [...stopped];
   }
 
   async stopAll(): Promise<void> {
@@ -262,6 +313,28 @@ const jsonError = (res: ServerResponse, status: number, error: string, message: 
   res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
   res.end(JSON.stringify({ error, message }));
 };
+
+const OWNER_FILE = "owner";
+
+/** When a process started, in clock ticks since boot (field 22 of /proc/<pid>/stat): tells a pid from its reuse. */
+function startTime(pid: number): string | undefined {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19];
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether the daemon named in an `owner` file is still the same running process. A missing or odd file says no. */
+function ownerAlive(file: string): boolean {
+  try {
+    const [pid, started] = readFileSync(file, "utf8").trim().split(" ");
+    return !!pid && !!started && /^\d+$/.test(pid) && startTime(Number(pid)) === started;
+  } catch {
+    return false;
+  }
+}
 
 function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   try {

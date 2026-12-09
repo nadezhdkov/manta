@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import http from "node:http";
@@ -99,6 +99,7 @@ describe("the code host: one VS Code server per open workspace, behind the gatew
     for (const flag of ["--host 127.0.0.1", "--without-connection-token", `--server-base-path /code/${wsId}`, "--telemetry-level off"]) expect(args).toContain(flag);
     expect(page.headers.get("x-fake-cookie")).toBe(""); // our cookie never reaches the VS Code server
 
+    expect(readFileSync(join(daemon.paths.home, "code", wsId, "owner"), "utf8")).toMatch(new RegExp(`^${process.pid} \\d+\n$`)); // who to ask before calling it an orphan
     const events = daemon.store.events({ afterSeq: 0, limit: 100 }).filter((e) => e.type.startsWith("code."));
     expect(events.map((e) => e.type)).toEqual(["code.opened"]);
     expect(events[0]!.actor).toEqual({ kind: "system", component: "code-host" });
