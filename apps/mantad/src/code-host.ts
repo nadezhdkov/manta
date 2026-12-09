@@ -66,6 +66,11 @@ export class CodeHost {
     this.now = opts.now ?? Date.now;
   }
 
+  /** Where this daemon looks for the editor. */
+  get serverDir(): string {
+    return this.opts.serverDir;
+  }
+
   get installed(): boolean {
     return existsSync(this.opts.binary ?? vscodeBinary(this.opts.serverDir));
   }
@@ -113,7 +118,7 @@ export class CodeHost {
 
   private async start(workspaceId: string, path: string): Promise<void> {
     const binary = this.opts.binary ?? vscodeBinary(this.opts.serverDir);
-    if (!existsSync(binary)) throw new CodeHostError("not_installed", "the VS Code server is not installed; run `make vscode-install`");
+    if (!existsSync(binary)) throw new CodeHostError("not_installed", `the VS Code server is not installed at ${this.opts.serverDir}; run \`MANTA_VSCODE_DIR=${this.opts.serverDir} make vscode-install\` (it installs into ~/.manta/vscode when that variable is unset, which is not where this daemon looks)`);
     if (!existsSync(path) || !statSync(path).isDirectory()) throw new CodeHostError("start_failed", "the workspace folder does not exist");
     const data = join(this.opts.home, "code");
     for (const sub of ["", "extensions", `${workspaceId}`]) mkdirSync(join(data, sub), { recursive: true, mode: 0o700 });

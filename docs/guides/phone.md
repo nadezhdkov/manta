@@ -21,6 +21,10 @@ Nothing is published to the internet, and Manta never uses `tailscale funnel`.
 
    `MANTA_HTTPS=1` marks the editor's cookie `Secure`; leave it out if you are not using HTTPS.
 
+   The editor ("Open in VS Code") needs `make vscode-install`. The daemon looks for it in `<MANTA_HOME>/vscode`, or in
+   `MANTA_VSCODE_DIR` when set, but `make vscode-install` alone installs into `~/.manta/vscode`. With a different
+   `MANTA_HOME`, install with the same path the daemon uses: `MANTA_VSCODE_DIR=<MANTA_HOME>/vscode make vscode-install`.
+
 4. **Serve it over HTTPS on the tailnet** (in another terminal). Check the exact syntax of your Tailscale version with
    `tailscale serve --help` first; the command proxies `https://<name>` to Manta on this computer:
 
