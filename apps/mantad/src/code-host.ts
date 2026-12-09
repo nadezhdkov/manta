@@ -30,6 +30,8 @@ export type CodeHostOptions = {
   /** Manta's home: per-workspace editor state goes under `<home>/code/`. */
   home: string;
   token: string;
+  /** Mark the editor's cookie Secure: set when Manta is reached over HTTPS (`tailscale serve`). */
+  secure?: boolean;
   /** An editor with no open page and no request for this long is stopped. Default 30 minutes. */
   idleMs?: number;
   startTimeoutMs?: number;
@@ -83,7 +85,7 @@ export class CodeHost {
 
   /** `Set-Cookie` for the page of one workspace's editor: not readable by scripts, not sent cross-site, only under its path. */
   setCookie(workspaceId: string): string {
-    return `${COOKIE_NAME}=${this.cookieValue(workspaceId)}; Path=/code/${workspaceId}/; HttpOnly; SameSite=Strict`;
+    return `${COOKIE_NAME}=${this.cookieValue(workspaceId)}; Path=/code/${workspaceId}/; HttpOnly; SameSite=Strict${this.opts.secure ? "; Secure" : ""}`;
   }
 
   authorized(workspaceId: string, cookieHeader: string | undefined): boolean {

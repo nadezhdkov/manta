@@ -26,4 +26,6 @@ hosted relay and push gateway (APNs/FCM keys).
 
 - 🟢 One UI codebase; no app store; nothing hosted by a third party.
 - 🟡 iOS Web Push needs the PWA installed to the home screen (iOS 16.4+).
+- 🟡 A paired phone's token is kept in the phone's browser storage, so the installed app keeps its sign-in; revocation
+  from the computer still ends it on the next launch. The owner's token never leaves the tab.
 - 🟡 Terminal typing on a phone browser is harder than in a native app; the accessory row must make up for it.

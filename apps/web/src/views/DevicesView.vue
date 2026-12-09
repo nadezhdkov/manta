@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import { Api } from "../api/client.ts";
 import type { Device } from "../api/types.ts";
 import { ago } from "../lib/format.ts";
+import { install, promptInstall } from "../install.ts";
 import { onLiveEvent, session } from "../state.ts";
 
 const devices = ref<Device[]>([]);
@@ -74,6 +75,13 @@ onUnmounted(stop);
       <p v-if="link" class="small">Or open <a :href="link">{{ link }}</a> on the phone.</p>
       <button type="button" @click="startPairing">Make another</button>
     </div>
+  </section>
+
+  <section v-if="!install.standalone && (install.available || install.iosManual)" class="card">
+    <h2>Install Manta on this phone</h2>
+    <p v-if="install.available" class="muted">Installed, it opens like an app and keeps you signed in between launches.</p>
+    <p v-else class="muted">On iPhone: tap Share, then “Add to Home Screen”. It then opens like an app and keeps you signed in between launches.</p>
+    <button v-if="install.available" class="primary" type="button" @click="promptInstall">Install app</button>
   </section>
 
   <section class="card">

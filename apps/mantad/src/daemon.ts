@@ -47,6 +47,10 @@ export type DaemonOptions = {
   flowsDir?: string;
   /** The built web UI, served by the daemon itself. Used when there is no nginx; with nginx, give it to `edge` instead. */
   webRoot?: string;
+  /** Host names beyond loopback that clients may use (MANTA_HOSTS, e.g. the tailnet name). With or without nginx. */
+  hosts?: readonly string[];
+  /** The owner reaches the daemon over HTTPS (`tailscale serve`): cookies are marked Secure. */
+  https?: boolean;
   /**
    * Put nginx in front: it listens on `port` and the daemon moves to a random loopback port behind it. Without it the
    * daemon listens on `port` itself and does its own rate limiting.
@@ -86,11 +90,12 @@ export class Daemon {
     this.token = loadToken(this.paths.home);
     this.webRoot = options.edge ? undefined : options.webRoot;
     this.store = new EventStore(this.paths.database);
-    this.extraHosts = new Set((options.edge?.hosts ?? []).map((h) => h.toLowerCase()));
+    this.extraHosts = new Set((options.hosts ?? options.edge?.hosts ?? []).map((h) => h.toLowerCase()));
     this.code = new CodeHost({
       serverDir: options.code?.serverDir ?? join(this.paths.home, "vscode"),
       home: this.paths.home,
       token: this.token,
+      secure: options.https === true,
       ...(options.code?.idleMs !== undefined ? { idleMs: options.code.idleMs } : {}),
       ...(options.code?.binary ? { binary: options.code.binary } : {}),
       ...(options.code?.startTimeoutMs !== undefined ? { startTimeoutMs: options.code.startTimeoutMs } : {}),

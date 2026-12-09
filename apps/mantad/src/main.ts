@@ -29,7 +29,11 @@ const idleMinutes = process.env.MANTA_VSCODE_IDLE_MINUTES ? Number(process.env.M
 if (!Number.isFinite(idleMinutes) || idleMinutes < 1) throw new Error(`MANTA_VSCODE_IDLE_MINUTES must be a number of minutes, at least 1, got "${process.env.MANTA_VSCODE_IDLE_MINUTES}"`);
 const code = { idleMs: idleMinutes * 60_000, ...(process.env.MANTA_VSCODE_DIR ? { serverDir: process.env.MANTA_VSCODE_DIR } : {}) };
 
-const daemon = new Daemon({ home, port, code, ...(nginx ? { edge: { nginx, hosts, ...(hasUi ? { webRoot } : {}) } } : hasUi ? { webRoot } : {}) });
+// MANTA_HTTPS=1: the owner reaches Manta through `tailscale serve` (HTTPS). Cookies are then marked Secure.
+const https = process.env.MANTA_HTTPS === "1";
+if (process.env.MANTA_HTTPS !== undefined && !["0", "1"].includes(process.env.MANTA_HTTPS)) throw new Error(`MANTA_HTTPS must be 1 or 0, got "${process.env.MANTA_HTTPS}"`);
+
+const daemon = new Daemon({ home, port, code, https, hosts, ...(nginx ? { edge: { nginx, hosts, ...(hasUi ? { webRoot } : {}) } } : hasUi ? { webRoot } : {}) });
 await daemon.start();
 if (!daemon.code.installed) console.warn("mantad: the code editor is not installed (run `make vscode-install`); everything else works");
 // The token is never printed; it is in <home>/token (mode 0600).
