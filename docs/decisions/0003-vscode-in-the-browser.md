@@ -65,3 +65,13 @@ Not done: IntelliJ's rounded "island" panels and its double-Shift search (not po
 - 🟡 Memory: one VS Code server per open workspace costs hundreds of MB; idle servers are stopped after a timeout.
 - 🟡 Users of Pylance, Live Share or Remote-SSH must use open alternatives.
 - 🔴 Facts about code-server and OpenVSCode Server come from their documentation and are not yet checked here.
+
+**First-run tab and trust prompt (2026-12-09, tried, not solved).** A fresh editor opens the "Walkthrough: Setup VS Code Web"
+tab and asks "Do you trust the authors of the files in this folder?". Tried, each in a real editor in headless Chromium:
+`workbench.startupEditor: none` and `workbench.welcomePage.walkthroughs.openOnInstall: false` and
+`security.workspace.trust.startupPrompt: never`, as machine settings, as defaults in our own extension, and as
+`configurationDefaults` in the server's `product.json`. **None changed anything**: the web workbench keeps these in the
+browser's storage and opens the tab itself. Trust is kept **on** on purpose (workspaces hold text written by agents,
+architecture rule 5, and a test asserts it); the owner answers once per folder. Not tried: closing the tab from the app
+through the same-origin frame (fragile, depends on VS Code's markup) and a patched server build.
+
