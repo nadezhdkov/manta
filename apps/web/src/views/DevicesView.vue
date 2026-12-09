@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { Api } from "../api/client.ts";
+import QrCode from "../components/QrCode.vue";
 import type { Device } from "../api/types.ts";
 import { ago } from "../lib/format.ts";
 import { install, promptInstall } from "../install.ts";
@@ -9,13 +10,18 @@ import { onLiveEvent, session } from "../state.ts";
 const devices = ref<Device[]>([]);
 const loaded = ref(false);
 const problem = ref("");
-const pairing = ref<{ code: string; expires_at: string } | null>(null);
+const pairing = ref<{ code: string; expires_at: string; link?: string } | null>(null);
 const busy = ref(false);
 
 const isOwner = computed(() => session.role === "owner");
-/** A link a phone can use: only when this page is not on the computer's own loopback address, which a phone cannot reach. */
+/**
+ * A link a phone can use. The daemon's own address for itself (`MANTA_PUBLIC_URL`) wins; otherwise this page's address,
+ * but only when it is not the computer's loopback, which a phone cannot reach.
+ */
 const link = computed(() => {
-  if (!pairing.value || ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) return "";
+  if (!pairing.value) return "";
+  if (pairing.value.link) return pairing.value.link;
+  if (!/^https?:$/.test(location.protocol) || ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) return "";
   return `${location.origin}/sign-in?code=${encodeURIComponent(pairing.value.code)}`;
 });
 const expires = computed(() => (pairing.value ? new Date(pairing.value.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""));
@@ -72,7 +78,11 @@ onUnmounted(stop);
     <div v-else class="pairing" role="status">
       <p class="code" aria-label="Pairing code">{{ pairing.code }}</p>
       <p class="muted small">Valid until {{ expires }}.</p>
-      <p v-if="link" class="small">Or open <a :href="link">{{ link }}</a> on the phone.</p>
+      <template v-if="link">
+        <QrCode :text="link" label="QR code that opens Manta on the phone with this pairing code" />
+        <p class="small">Scan it with the phone's camera, or open <a :href="link">{{ link }}</a> on the phone.</p>
+      </template>
+      <p v-else class="muted small">To show a QR code here, start Manta with <code>MANTA_PUBLIC_URL</code> set to the address your phone reaches it by.</p>
       <button type="button" @click="startPairing">Make another</button>
     </div>
   </section>

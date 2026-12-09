@@ -2,7 +2,7 @@
 import { resolveMantaHome } from "@manta/contracts";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { DEFAULT_PORT, Daemon, WEB_DIR } from "./daemon.ts";
+import { DEFAULT_PORT, Daemon, WEB_DIR, parsePublicUrl } from "./daemon.ts";
 import { findNginx } from "./nginx.ts";
 
 const home = resolveMantaHome(process.env, homedir());
@@ -15,7 +15,11 @@ if (!["auto", "on", "off"].includes(mode)) throw new Error(`MANTA_NGINX must be 
 const nginx = mode === "off" ? undefined : (process.env.MANTA_NGINX_BIN || findNginx());
 if (mode === "on" && !nginx) throw new Error("MANTA_NGINX=on but nginx was not found on PATH (set MANTA_NGINX_BIN to its path)");
 if (mode === "auto" && !nginx) console.warn("mantad: nginx not found; serving directly on 127.0.0.1 (the daemon rate-limits and checks the token itself)");
+// MANTA_PUBLIC_URL: the address a phone reaches Manta by; pairing links and the QR code on the Devices screen use it.
+const publicUrl = process.env.MANTA_PUBLIC_URL ? parsePublicUrl(process.env.MANTA_PUBLIC_URL) : undefined;
 const hosts = (process.env.MANTA_HOSTS ?? "").split(",").map((h) => h.trim()).filter(Boolean);
+// Its name is allowed as a Host too: needing it in MANTA_HOSTS as well would be the same setting twice.
+if (publicUrl && !hosts.includes(new URL(publicUrl).hostname)) hosts.push(new URL(publicUrl).hostname);
 
 // The web UI is served by nginx when there is one, and by the daemon itself when there is not; run `make web-build` first.
 const webRoot = process.env.MANTA_WEB_DIR ?? WEB_DIR;
@@ -33,7 +37,7 @@ const code = { idleMs: idleMinutes * 60_000, ...(process.env.MANTA_VSCODE_DIR ? 
 const https = process.env.MANTA_HTTPS === "1";
 if (process.env.MANTA_HTTPS !== undefined && !["0", "1"].includes(process.env.MANTA_HTTPS)) throw new Error(`MANTA_HTTPS must be 1 or 0, got "${process.env.MANTA_HTTPS}"`);
 
-const daemon = new Daemon({ home, port, code, https, hosts, ...(nginx ? { edge: { nginx, hosts, ...(hasUi ? { webRoot } : {}) } } : hasUi ? { webRoot } : {}) });
+const daemon = new Daemon({ home, port, code, https, hosts, ...(publicUrl ? { publicUrl } : {}), ...(nginx ? { edge: { nginx, hosts, ...(hasUi ? { webRoot } : {}) } } : hasUi ? { webRoot } : {}) });
 await daemon.start();
 if (!daemon.code.installed) console.warn("mantad: the code editor is not installed (run `make vscode-install`); everything else works");
 // The token is never printed; it is in <home>/token (mode 0600).
