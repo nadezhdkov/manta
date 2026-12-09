@@ -28,18 +28,14 @@ concurrency:
 jobs:
   build:
     name: desktop (${{ matrix.name }})
-    # macOS runners were not available to this repository on 2026-12-09 (the job waited 15 minutes for a runner and was
-    # cancelled), so macOS builds only when started by hand. Remove this line when they are.
-    if: matrix.os != 'macos-latest' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      # macOS runners were not available to this repository on 2026-12-09 (a job waited 15 minutes for a runner and was
+      # cancelled), so macOS builds only when started by hand. Add it to the first list when they are.
       matrix:
-        include:
-          - { name: linux, os: ubuntu-latest, bundles: "deb,appimage" }
-          - { name: macos (arm64), os: macos-latest, bundles: "dmg" }
-          - { name: windows, os: windows-latest, bundles: "nsis" }
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"name":"linux","os":"ubuntu-latest","bundles":"deb,appimage"},{"name":"macos (arm64)","os":"macos-latest","bundles":"dmg"},{"name":"windows","os":"windows-latest","bundles":"nsis"}]' || '[{"name":"linux","os":"ubuntu-latest","bundles":"deb,appimage"},{"name":"windows","os":"windows-latest","bundles":"nsis"}]') }}
     defaults:
       run:
         shell: bash
