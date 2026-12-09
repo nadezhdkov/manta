@@ -176,6 +176,7 @@ describe("the code host: one VS Code server per open workspace, behind the gatew
     const res = await api(`/api/workspaces/${wsId}/code`, { method: "POST" });
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ error: "editor_not_installed", message: expect.stringContaining("make vscode-install") });
+    expect(((await (await api(`/api/workspaces/${wsId}/code`, { method: "POST" })).json()) as { message: string }).message).toContain(`MANTA_VSCODE_DIR=${daemon.code.serverDir}`); // names where it looked
     expect(daemon.code.installed).toBe(false);
     // With a valid cookie but no editor running: a plain 404, not a hang.
     const cookie = `manta_code=${daemon.code.cookieValue(wsId)}`;

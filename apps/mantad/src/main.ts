@@ -39,7 +39,7 @@ if (process.env.MANTA_HTTPS !== undefined && !["0", "1"].includes(process.env.MA
 
 const daemon = new Daemon({ home, port, code, https, hosts, ...(publicUrl ? { publicUrl } : {}), ...(nginx ? { edge: { nginx, hosts, ...(hasUi ? { webRoot } : {}) } } : hasUi ? { webRoot } : {}) });
 await daemon.start();
-if (!daemon.code.installed) console.warn("mantad: the code editor is not installed (run `make vscode-install`); everything else works");
+if (!daemon.code.installed) console.warn(`mantad: the code editor is not installed at ${daemon.code.serverDir} (run \`MANTA_VSCODE_DIR=${daemon.code.serverDir} make vscode-install\`); everything else works`);
 // The token is never printed; it is in <home>/token (mode 0600).
 console.log(`mantad listening on ${daemon.url}${nginx ? ` behind nginx (${nginx})` : ""} (home ${home}, token in ${daemon.paths.home}/token)`);
 
