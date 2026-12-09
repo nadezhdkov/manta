@@ -91,7 +91,7 @@ onUnmounted(stop);
         <QrCode :text="link" label="QR code that opens Manta on the phone with this pairing code" />
         <p class="small">Scan it with the phone's camera, or open <a :href="link">{{ link }}</a> on the phone.</p>
       </template>
-      <p v-else class="muted small">To show a QR code here, start Manta with <code>MANTA_PUBLIC_URL</code> set to the address your phone reaches it by.</p>
+      <p v-else class="muted small">A QR code needs the phone link to be set up. <RouterLink :to="{ name: 'welcome' }">Getting started</RouterLink> shows the few steps (it is optional); until then, type the code on the phone.</p>
       <button type="button" @click="startPairing">Make another</button>
     </div>
   </section>

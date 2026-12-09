@@ -101,3 +101,9 @@ export type FileEntry = { name: string; kind: "dir" | "file" | "link"; size?: nu
 export type FileListing = { path: string; entries: FileEntry[]; truncated: boolean };
 export type FileText = { path: string; size: number; text: string; truncated: boolean; version: string; holder: "agent" | "human" };
 export type FileSaved = { path: string; bytes: number; previous_bytes: number; version: string };
+
+export type DirEntry = { name: string; path: string; repo: boolean };
+export type DirListing = { path: string; parent: string | null; entries: DirEntry[]; truncated: boolean };
+export type RepoSuggestion = { name: string; path: string };
+export type AgentHealth = { id: string; ok: boolean; detail: string };
+export type ConnectInfo = { tailscale: "missing" | "stopped" | "no_serve" | "ready"; name: string | null; publicUrl: string | null; port: number | null; restart: boolean };

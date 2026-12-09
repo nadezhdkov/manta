@@ -1,4 +1,4 @@
-import type { FileListing, FileSaved, FileText, PushInfo, UsageOverview, Approval, ChatTurn, Device, FlowDef, Me, Project, Run, RunDetail, MantaEvent, Workspace, TerminalInfo, WorkspaceDiff } from "./types.ts";
+import type { AgentHealth, ConnectInfo, DirListing, RepoSuggestion, FileListing, FileSaved, FileText, PushInfo, UsageOverview, Approval, ChatTurn, Device, FlowDef, Me, Project, Run, RunDetail, MantaEvent, Workspace, TerminalInfo, WorkspaceDiff } from "./types.ts";
 
 const KEY = "manta.token";
 
@@ -74,6 +74,10 @@ export const Api = {
   grantDevice: (id: string, grants: { terminal?: boolean; edit?: boolean }) => api<Device>("POST", `/api/devices/${encodeURIComponent(id)}/grants`, grants),
   revokeDevice: (id: string) => api<{ revoked: boolean }>("DELETE", `/api/devices/${encodeURIComponent(id)}`),
   projects: () => api<Project[]>("GET", "/api/projects"),
+  dirs: (path?: string) => api<DirListing>("GET", `/api/fs/dirs${path ? `?path=${encodeURIComponent(path)}` : ""}`),
+  repoSuggestions: () => api<RepoSuggestion[]>("GET", "/api/fs/repos"),
+  agentHealth: () => api<AgentHealth[]>("GET", "/api/setup/agents"),
+  connectInfo: (refresh = false) => api<ConnectInfo>("GET", `/api/setup/connect${refresh ? "?refresh=1" : ""}`),
   addProject: (path: string, name?: string) => api<Project>("POST", "/api/projects", { path, ...(name ? { name } : {}) }),
   workspaces: () => api<Workspace[]>("GET", "/api/workspaces"),
   /**

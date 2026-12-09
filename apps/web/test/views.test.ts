@@ -42,7 +42,7 @@ const task = (over: Partial<Task> = {}): Task => ({ id: "t1", run_id: "run_1", n
 const approval = (over: Partial<Approval> = {}): Approval => ({ id: "apr_1", run_id: "run_1", task_id: "t2", action: "verification.run", resource: "verification.run", reason: "autonomy below 2", summary: "Run verification.run in the workspace", status: "pending", choices: null, created_at: "", ...over });
 const project: Project = { id: "prj_1", name: "demo", repo: null, path: "/work/demo", added_at: "", removed_at: null };
 
-const routerFor = (component: object) => createRouter({ history: createMemoryHistory(), routes: [{ path: "/", name: "home", component }, { path: "/runs/:runRef", name: "run", component: { template: "<div/>" } }, { path: "/sign-in", component }] });
+const routerFor = (component: object) => createRouter({ history: createMemoryHistory(), routes: [{ path: "/", name: "home", component }, { path: "/runs/:runRef", name: "run", component: { template: "<div/>" } }, { path: "/sign-in", component }, { path: "/welcome", name: "welcome", component: { template: "<div>welcome</div>" } }] });
 
 beforeEach(() => {
   for (const fn of Object.values(Api)) fn.mockReset();
@@ -158,7 +158,8 @@ describe("pairing a phone", () => {
     await flushPromises();
     expect(owner.find('[aria-label="Pairing code"]').text()).toBe("ABCD-EFGH");
     expect(owner.find("svg.qr").exists()).toBe(false); // no public address and this page is not reachable by a phone: no QR, and it says how to get one
-    expect(owner.text()).toContain("MANTA_PUBLIC_URL");
+    expect(owner.text()).toContain("Getting started");
+    expect(owner.text()).not.toContain("MANTA_PUBLIC_URL");
     await owner.findAll("button").find((b) => b.text() === "Sign out")!.trigger("click");
     await flushPromises();
     expect(Api.revokeDevice).toHaveBeenCalledWith("dev_1");
@@ -366,11 +367,22 @@ describe("HomeView", () => {
   it("asks for a project first when there is none, and rejects a bad budget", async () => {
     Api.projects.mockResolvedValue([]);
     Api.runs.mockResolvedValue([]);
+    session.role = "owner";
+    localStorage.clear();
     const router = routerFor(HomeView);
+    await router.push("/");
+    const first = mount(HomeView, { global: { plugins: [router] } });
+    await flushPromises();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(router.currentRoute.value.name).toBe("welcome"); // first time, nothing set up: taken to Getting started
+    first.unmount();
+    localStorage.setItem("manta.welcome.done", "1");
     await router.push("/");
     const empty = mount(HomeView, { global: { plugins: [router] } });
     await flushPromises();
-    expect(empty.text()).toContain("Add a project first");
+    expect(router.currentRoute.value.name).toBe("home"); // closed once: not sent again
+    expect(empty.text()).toContain("Getting started");
+    expect(empty.text()).not.toContain("mantad");
 
     Api.projects.mockResolvedValue([project]);
     const wrapper = mount(HomeView, { global: { plugins: [router] } });

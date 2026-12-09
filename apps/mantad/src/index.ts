@@ -7,3 +7,5 @@ export { CodeHost, CodeHostError } from "./code-host.ts";
 export { VSCODE_PIN } from "./vscode-pin.ts";
 export { installVscode, vscodeBinary } from "./install-vscode.ts";
 export { PairingCodes, hashToken, newDeviceToken } from "./pairing.ts";
+export { detectTailscale, servedUrl, tailnetName, type TailscaleInfo } from "./tailscale.ts";
+export { listDirectory, suggestRepos, BrowseError } from "./onboarding.ts";

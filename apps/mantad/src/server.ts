@@ -13,6 +13,7 @@ import { RateLimiter } from "./rate-limit.ts";
 import { CodeHostError, WORKSPACE_ID } from "./code-host.ts";
 import { DEVICE_TOKEN, hashToken, newDeviceToken } from "./pairing.ts";
 import { safeEqual } from "./token.ts";
+import { BrowseError, listDirectory, suggestRepos } from "./onboarding.ts";
 import { ThemeError, parseEditorTheme } from "./editor-theme.ts";
 import { CSP, SECURITY_HEADERS, openStatic } from "./web.ts";
 import { PushKeyError, checkSubscriptionKeys, endpointAllowed } from "./webpush.ts";
@@ -186,6 +187,35 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   });
 
   app.get("/health", async () => ({ ok: true }));
+
+  // --- getting started (the Welcome screen): read-only looks at this computer, for the owner at a computer ---
+  const allowOwner = (req: FastifyRequest, action: string): void => {
+    const decision = daemon.policy.decide(actorOf(req), action, "welcome", { autonomyLevel: 0 });
+    if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
+  };
+  app.get("/api/fs/dirs", async (req) => {
+    allowOwner(req, "project.browse");
+    const { path } = z.object({ path: z.string().max(4096).optional() }).parse(req.query);
+    try {
+      return await listDirectory(daemon.userHome, path);
+    } catch (err) {
+      if (err instanceof BrowseError) throw new HttpError(err.code === "not_found" ? 404 : 400, err.code, err.message);
+      throw err;
+    }
+  });
+  app.get("/api/fs/repos", async (req) => {
+    allowOwner(req, "project.browse");
+    return suggestRepos(daemon.userHome);
+  });
+  app.get("/api/setup/agents", async (req) => {
+    allowOwner(req, "setup.read");
+    return daemon.agentHealth();
+  });
+  app.get("/api/setup/connect", async (req) => {
+    allowOwner(req, "setup.read");
+    const { info, restart } = await daemon.connectInfo((req.query as { refresh?: string } | undefined)?.refresh === "1");
+    return { tailscale: info.state, name: info.name ?? null, publicUrl: daemon.publicUrl ?? null, port: Number(new URL(daemon.url).port) || null, restart };
+  });
 
   // --- projects ---
   app.get("/api/projects", async () => store.listProjects());
