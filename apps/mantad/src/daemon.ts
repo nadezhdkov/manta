@@ -13,6 +13,7 @@ import { Orchestrator, type OrchestratorDeps } from "@manta/orchestrator";
 import { PolicyEngine } from "@manta/policy";
 import type { FastifyInstance } from "fastify";
 import { CodeHost } from "./code-host.ts";
+import { PairingCodes } from "./pairing.ts";
 import { Edge, type EdgeConfig } from "./nginx.ts";
 import { buildServer } from "./server.ts";
 import { loadToken } from "./token.ts";
@@ -64,6 +65,8 @@ export class Daemon {
   readonly token: string;
   /** The directory the daemon serves the web UI from, if it does (no nginx). */
   readonly webRoot: string | undefined;
+  /** One-time codes that pair a phone. In memory only. */
+  readonly pairing = new PairingCodes();
   /** The VS Code servers, one per open workspace. */
   readonly code: CodeHost;
   /** Host names the owner added (MANTA_HOSTS, e.g. a tailnet name) on top of loopback. */

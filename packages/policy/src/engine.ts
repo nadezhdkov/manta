@@ -83,6 +83,10 @@ export const defaultRules: PolicyRule[] = [
   ...ownerOnly(["code.open"], "the user opens the code editor of a workspace", isUserNotMobile),
   { match: (r) => r.action === "code.close" && (isUser(r) || isSystem(r)), effect: "allow", reason: "the editor is closed by the user, or by the daemon when it is idle or stopping" },
   { match: (r) => r.action === "code.close", effect: "deny", reason: "agents do not close editors" },
+  // Pairing phones is the owner's, at a keyboard; a phone may only sign itself out.
+  ...ownerOnly(["device.pair"], "the owner pairs a phone", isUserNotMobile),
+  { match: (r) => r.action === "device.revoke" && (isUserNotMobile(r) || (r.actor.kind === "user" && r.actor.device_id === r.resource)), effect: "allow", reason: "the owner revokes any device; a phone signs itself out" },
+  { match: (r) => r.action === "device.revoke", effect: "deny", reason: "only the owner may revoke another device" },
   ...ownerOnly(["session.open"], "the user opens an agent session in a workspace"),
 
   { match: (r) => r.action === "notification.send" && isSystem(r), effect: "allow", reason: "the daemon notifies the owner's paired devices" },

@@ -139,11 +139,14 @@ ${typesBlock}  }
   # Every request, per address.
   limit_req_zone $binary_remote_addr zone=edge:1m rate=30r/s;
   limit_conn_zone $binary_remote_addr zone=conns:1m;
+  # Pairing a phone is rare: a few tries a minute is plenty (a location's own limit_req replaces the server's, so it names both).
+  limit_req_zone $binary_remote_addr zone=pair:1m rate=6r/m;
 
   # A request is authorized by the Authorization header, or, on the event stream only, by ?token= (EventSource cannot
   # set headers). The token has 256 bits: guessing it is not the risk, so failures are not counted apart; the limit
   # above bounds what anyone can make nginx do.
-  map $http_authorization $auth_header_ok { default 0; "Bearer ${c.token}" 1; }
+  # A paired phone's token is checked here only for its shape (nginx does not know them); the daemon looks it up.
+  map $http_authorization $auth_header_ok { default 0; "Bearer ${c.token}" 1; "~^Bearer mdt_[0-9a-f]{64}$" 1; }
   map $arg_token $auth_query_ok { default 0; "${c.token}" 1; }
 
   map $http_upgrade $connection_upgrade { default upgrade; "" ""; }
@@ -187,6 +190,15 @@ ${typesBlock}  }
       gzip off;
       proxy_read_timeout 1h;
       proxy_send_timeout 1h;
+    }
+
+    # Pairing: the one API call with no token, because the phone has none yet; the code is its credential.
+    location = /api/pair {
+      limit_except POST { deny all; }
+      client_max_body_size 1k;
+      limit_req zone=edge burst=60 nodelay;
+      limit_req zone=pair burst=5 nodelay;${proxy}
+      proxy_read_timeout 15s;
     }
 
     location /api/ {${authenticated}${proxy}

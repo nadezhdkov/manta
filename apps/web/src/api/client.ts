@@ -1,4 +1,4 @@
-import type { Approval, Project, Run, RunDetail, MantaEvent, Workspace } from "./types.ts";
+import type { Approval, Device, Me, Project, Run, RunDetail, MantaEvent, Workspace } from "./types.ts";
 
 const KEY = "manta.token";
 
@@ -53,8 +53,14 @@ export async function api<T>(method: string, path: string, body?: unknown, token
 }
 
 export const Api = {
-  /** Checks a token without storing it. */
-  check: (token: string) => api<Project[]>("GET", "/api/projects", undefined, token),
+  /** Checks a token without storing it, and says whose it is. */
+  check: (token: string) => api<Me>("GET", "/api/me", undefined, token),
+  me: () => api<Me>("GET", "/api/me"),
+  /** Trades a pairing code for a device token (this call needs no token). */
+  pair: (code: string, name: string) => api<{ device_id: string; token: string }>("POST", "/api/pair", { code, name }, null),
+  startPairing: () => api<{ code: string; expires_at: string }>("POST", "/api/devices/pairing"),
+  devices: () => api<Device[]>("GET", "/api/devices"),
+  revokeDevice: (id: string) => api<{ revoked: boolean }>("DELETE", `/api/devices/${encodeURIComponent(id)}`),
   projects: () => api<Project[]>("GET", "/api/projects"),
   addProject: (path: string, name?: string) => api<Project>("POST", "/api/projects", { path, ...(name ? { name } : {}) }),
   workspaces: () => api<Workspace[]>("GET", "/api/workspaces"),

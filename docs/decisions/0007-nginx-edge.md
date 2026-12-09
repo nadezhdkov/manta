@@ -30,6 +30,13 @@ well-known piece faces the network (the phone reaches it through `tailscale serv
 6. **`MANTA_NGINX`**: `auto` (default) uses nginx when it is on `PATH` (or at `MANTA_NGINX_BIN`) and otherwise serves
    directly on `127.0.0.1` with a warning; `on` refuses to start without nginx; `off` serves directly.
 
+**Device tokens (M1 #9).** A paired phone's token (`mdt_` and 64 hex) cannot be known to nginx, which only has the
+daemon's token in its configuration: nginx checks that shape and lets the daemon look the token up by its hash. So at
+the edge a phone's token is only a format check; the real decision, revocation included, is the daemon's. `/api/pair`
+is the one call without a token (the code is its credential): POST only, a 1 KB body, six tries a minute per address
+(behind `tailscale serve` every client shares one address, which is the point), and the daemon burns every code after
+five wrong ones.
+
 ## Why the token is checked twice
 
 Moving authentication *entirely* to nginx would make the daemon trust whoever reaches its port. That port is loopback,

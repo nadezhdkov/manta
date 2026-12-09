@@ -17,6 +17,8 @@ export type EventListener = (event: MantaEvent) => void;
 
 type Row = Record<string, unknown>;
 
+/** A paired phone. The token is never stored, only its hash. */
+export type DeviceRecord = { id: string; name: string; paired_at: string; revoked_at: string | null };
 export type ProjectRecord = { id: string; name: string; repo: string | null; path: string; added_at: string; removed_at: string | null };
 export type WorkspaceRecord = {
   id: string;
@@ -231,6 +233,25 @@ export class EventStore {
     return row ? toProject(row) : undefined;
   }
 
+  /** Paired devices, oldest first; revoked ones only with `withRevoked`. */
+  listDevices(withRevoked = false): DeviceRecord[] {
+    return this.db
+      .prepare(`SELECT id, name, paired_at, revoked_at FROM devices ${withRevoked ? "" : "WHERE revoked_at IS NULL"} ORDER BY paired_at, rowid`)
+      .all()
+      .map(toDevice);
+  }
+
+  getDevice(id: string): DeviceRecord | undefined {
+    const row = this.db.prepare("SELECT id, name, paired_at, revoked_at FROM devices WHERE id = ?").get(id);
+    return row ? toDevice(row) : undefined;
+  }
+
+  /** The live (not revoked) device whose token hashes to `tokenHash`. */
+  deviceByTokenHash(tokenHash: string): DeviceRecord | undefined {
+    const row = this.db.prepare("SELECT id, name, paired_at, revoked_at FROM devices WHERE token_hash = ? AND revoked_at IS NULL").get(tokenHash);
+    return row ? toDevice(row) : undefined;
+  }
+
   /** A project's workspaces, oldest first; deleted ones only with `withDeleted`. */
   listWorkspaces(projectId?: string, withDeleted = false): WorkspaceRecord[] {
     const rows = this.db
@@ -316,6 +337,8 @@ function rowToEvent(row: Row): MantaEvent {
     schema_version: EVENT_SCHEMA_VERSION,
   } as MantaEvent;
 }
+
+const toDevice = (r: Row): DeviceRecord => ({ id: String(r.id), name: String(r.name), paired_at: String(r.paired_at), revoked_at: str(r.revoked_at) });
 
 const toProject = (r: Row): ProjectRecord => ({ id: String(r.id), name: String(r.name), repo: str(r.repo), path: String(r.path), added_at: String(r.added_at), removed_at: str(r.removed_at) });
 

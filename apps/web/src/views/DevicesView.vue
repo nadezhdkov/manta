@@ -1,0 +1,94 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import { Api } from "../api/client.ts";
+import type { Device } from "../api/types.ts";
+import { ago } from "../lib/format.ts";
+import { onLiveEvent, session } from "../state.ts";
+
+const devices = ref<Device[]>([]);
+const loaded = ref(false);
+const problem = ref("");
+const pairing = ref<{ code: string; expires_at: string } | null>(null);
+const busy = ref(false);
+
+const isOwner = computed(() => session.role === "owner");
+/** A link a phone can use: only when this page is not on the computer's own loopback address, which a phone cannot reach. */
+const link = computed(() => {
+  if (!pairing.value || ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) return "";
+  return `${location.origin}/sign-in?code=${encodeURIComponent(pairing.value.code)}`;
+});
+const expires = computed(() => (pairing.value ? new Date(pairing.value.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""));
+
+async function load(): Promise<void> {
+  try {
+    devices.value = await Api.devices();
+    problem.value = "";
+  } catch (e) {
+    problem.value = e instanceof Error ? e.message : "could not load";
+  } finally {
+    loaded.value = true;
+  }
+}
+
+async function startPairing(): Promise<void> {
+  busy.value = true;
+  problem.value = "";
+  try {
+    pairing.value = await Api.startPairing();
+  } catch (e) {
+    problem.value = e instanceof Error ? e.message : "could not make a code";
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function revoke(d: Device): Promise<void> {
+  if (!window.confirm(`Sign out “${d.name}”? It will need a new code to come back.`)) return;
+  try {
+    await Api.revokeDevice(d.id);
+    await load();
+  } catch (e) {
+    problem.value = e instanceof Error ? e.message : "could not revoke";
+  }
+}
+
+const stop = onLiveEvent((e) => {
+  if (!e.type.startsWith("device.")) return;
+  if (e.type === "device.paired") pairing.value = null; // the code was used
+  void load();
+});
+onMounted(() => void load());
+onUnmounted(stop);
+</script>
+
+<template>
+  <p v-if="problem" class="error" role="alert">{{ problem }}</p>
+
+  <section v-if="isOwner" class="card">
+    <h2>Pair a phone</h2>
+    <p class="muted">Open this app on the phone at the address it reaches this computer by (your Tailscale name), choose “Pair with a code”, and type the code. It works once and for five minutes.</p>
+    <button v-if="!pairing" class="primary" type="button" :disabled="busy" @click="startPairing">{{ busy ? "Making a code…" : "Make a pairing code" }}</button>
+    <div v-else class="pairing" role="status">
+      <p class="code" aria-label="Pairing code">{{ pairing.code }}</p>
+      <p class="muted small">Valid until {{ expires }}.</p>
+      <p v-if="link" class="small">Or open <a :href="link">{{ link }}</a> on the phone.</p>
+      <button type="button" @click="startPairing">Make another</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Paired phones</h2>
+    <p v-if="loaded && !devices.length" class="muted">None yet.</p>
+    <ul class="list">
+      <li v-for="d in devices" :key="d.id" class="row plain">
+        <span class="row-main">
+          <strong>{{ d.name }}<span v-if="d.id === session.deviceId" class="muted"> (this phone)</span></strong>
+          <span class="muted small">paired {{ ago(d.paired_at) }}</span>
+        </span>
+        <span class="row-side">
+          <button v-if="isOwner" class="danger" type="button" @click="revoke(d)">Sign out</button>
+        </span>
+      </li>
+    </ul>
+  </section>
+</template>

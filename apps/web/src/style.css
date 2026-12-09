@@ -112,3 +112,10 @@ details > summary { cursor: pointer; color: var(--muted); }
 /* The full VS Code is for a keyboard and a wide screen; phones get a code viewer later (ADR 0003). */
 .editor { display: inline-flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-right: 0.5rem; }
 @media (max-width: 767px) { .desktop-only { display: none; } }
+
+.tabs { display: flex; gap: 0.5rem; margin: 0.5rem 0 1rem; }
+.tabs button { flex: 1; }
+.tabs button.active { border-color: var(--accent); font-weight: 600; }
+.code, .code-input { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; letter-spacing: 0.12em; }
+.code { font-size: 2rem; font-weight: 700; margin: 0.5rem 0; user-select: all; }
+.pairing { display: grid; gap: 0.25rem; justify-items: start; }

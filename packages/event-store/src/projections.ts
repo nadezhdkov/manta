@@ -218,6 +218,19 @@ export function applyEvent(db: DatabaseSync, event: MantaEvent): void {
       db.prepare("UPDATE approvals SET status = ?, decision_reason = ?, choice = ?, decided_at = ? WHERE id = ?").run(p.decision, p.reason ?? null, p.choice ?? null, ts, p.approval_id);
       return;
     }
+    case "device.pairing_opened":
+      return; // audit only
+    case "device.paired": {
+      const p = payloadOf<"device.paired">(event);
+      db.prepare("INSERT INTO devices (id, name, token_hash, paired_at) VALUES (?, ?, ?, ?)").run(p.device_id, p.name, p.token_hash, ts);
+      return;
+    }
+    case "device.revoked": {
+      const p = payloadOf<"device.revoked">(event);
+      const info = db.prepare("UPDATE devices SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ?").run(ts, p.device_id);
+      if (info.changes === 0) throw new ProjectionError(`unknown device ${p.device_id}`);
+      return;
+    }
     case "code.opened":
     case "code.closed":
     case "policy.denied":

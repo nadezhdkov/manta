@@ -9,11 +9,12 @@ import { z } from "zod";
 import type { Daemon } from "./daemon.ts";
 import { RateLimiter } from "./rate-limit.ts";
 import { CodeHostError, WORKSPACE_ID } from "./code-host.ts";
+import { DEVICE_TOKEN, hashToken, newDeviceToken } from "./pairing.ts";
 import { safeEqual } from "./token.ts";
 import { CSP, SECURITY_HEADERS, openStatic } from "./web.ts";
 
-/** The local token's holder: the CLI or a browser on this machine. Phone sign-in comes with M1 #9. */
-const caller: Actor = { kind: "user", via: "api" };
+/** The daemon token's holder: the CLI or a browser on this machine. A paired phone is `{ via: "mobile", device_id }`. */
+const OWNER: Actor = { kind: "user", via: "api" };
 /** `/code/<workspace>` and what is under it: the editor, authenticated by its cookie, not by the token header. */
 const CODE_PATH = /^\/code\/([A-Za-z0-9_-]{1,64})(\/.*)?$/;
 const ALLOWED_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -29,6 +30,10 @@ const StartRun = z.strictObject({
   adapter: z.string().min(1).optional(),
   model: z.string().min(1).optional(),
   budget: z.number().nonnegative().optional(),
+});
+const Pair = z.strictObject({
+  code: z.string().min(1).max(32),
+  name: z.string().trim().min(1).max(60).regex(/^[^\x00-\x1f\x7f]+$/, "no control characters"),
 });
 const Decide = z.strictObject({ decision: z.enum(["approved", "rejected"]), reason: z.string().max(2000).optional(), choice: z.string().optional() });
 const Paging = z.object({ after: z.coerce.number().int().nonnegative().optional(), limit: z.coerce.number().int().min(1).max(1000).optional() });
@@ -53,6 +58,9 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   const { store, orchestrator } = daemon;
   // Failed sign-ins are counted per address and block it for the rest of the minute; everything else is capped too.
   const failures = new RateLimiter(10, 60_000, opts.now);
+  const actors = new WeakMap<object, Actor>();
+  /** Who is calling: decided by which token the request carried. */
+  const actorOf = (req: FastifyRequest): Actor => actors.get(req.raw) ?? OWNER;
   const traffic = new RateLimiter(600, 60_000, opts.now);
 
   app.addHook("onRequest", async (req, reply) => {
@@ -69,14 +77,23 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     const path = req.url.split("?")[0]!;
     if (req.method === "GET" && path === "/health") return;
     if (path !== "/api" && !path.startsWith("/api/")) return;
+    if (req.method === "POST" && path === "/api/pair") return; // presents a pairing code instead of a token
     // EventSource cannot set headers, so only the event stream accepts the token in the query string.
     const header = req.headers.authorization ?? "";
     const query = req.routeOptions.url === "/api/events" ? ((req.query as { token?: string }).token ?? "") : "";
     const given = header.startsWith("Bearer ") ? header.slice(7) : query;
-    if (!safeEqual(given, daemon.token)) {
-      failures.hit(ip);
-      return reply.code(401).send({ error: "unauthorized", message: "missing or invalid token" });
+    if (safeEqual(given, daemon.token)) {
+      actors.set(req.raw, OWNER);
+      return;
     }
+    // A paired phone's token: found by its hash, so the lookup reveals nothing about the token. Header only.
+    const device = header.startsWith("Bearer ") && DEVICE_TOKEN.test(given) ? store.deviceByTokenHash(hashToken(given)) : undefined;
+    if (device) {
+      actors.set(req.raw, { kind: "user", via: "mobile", device_id: device.id });
+      return;
+    }
+    failures.hit(ip);
+    return reply.code(401).send({ error: "unauthorized", message: "missing or invalid token" });
   });
 
   // The editor: after the checks above (Host, rate), before any body parsing, so the request goes through untouched.
@@ -152,9 +169,9 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   });
 
   // Open event streams end with the server, at once, instead of waiting for their clients to hang up.
-  const streams = new Set<{ end(): void }>();
+  const streams = new Map<{ end(): void }, string | undefined>(); // an open stream, and the device it belongs to
   app.addHook("onClose", async () => {
-    for (const s of streams) s.end();
+    for (const [s] of streams) s.end();
   });
 
   app.get("/health", async () => ({ ok: true }));
@@ -164,7 +181,7 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   app.post("/api/projects", async (req, reply) => {
     const body = AddProject.parse(req.body);
     if (!isAbsolute(body.path)) throw new HttpError(400, "invalid_request", "path must be absolute");
-    const decision = daemon.policy.decide(caller, "project.add", body.path, { autonomyLevel: 0 });
+    const decision = daemon.policy.decide(actorOf(req), "project.add", body.path, { autonomyLevel: 0 });
     if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
     let root: string;
     try {
@@ -174,7 +191,7 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     }
     if (store.listProjects().some((p) => p.path === root)) throw new HttpError(409, "conflict", `${root} is already a project`);
     const project_id = newId("prj");
-    store.append([{ type: "project.added", run_id: null, task_id: null, actor: caller, payload: { project_id, name: body.name ?? basename(root), repo: null, path: root } }]);
+    store.append([{ type: "project.added", run_id: null, task_id: null, actor: actorOf(req), payload: { project_id, name: body.name ?? basename(root), repo: null, path: root } }]);
     return reply.code(201).send(store.getProject(project_id));
   });
 
@@ -184,11 +201,54 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     return store.listWorkspaces(project);
   });
 
+  // --- paired phones (M1 #9) ---
+  app.get("/api/me", async (req) => {
+    const a = actorOf(req);
+    const device = a.kind === "user" && a.device_id ? store.getDevice(a.device_id) : undefined;
+    return device ? { role: "device", device } : { role: "owner" };
+  });
+  app.get("/api/devices", async () => store.listDevices());
+  app.post("/api/devices/pairing", async (req, reply) => {
+    const actor = actorOf(req);
+    const decision = daemon.policy.decide(actor, "device.pair", "pairing", { autonomyLevel: 0 });
+    if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
+    const { code, expiresAt } = daemon.pairing.create();
+    const expires_at = new Date(expiresAt).toISOString();
+    store.append([{ type: "device.pairing_opened", run_id: null, task_id: null, actor, payload: { expires_at } }]);
+    return reply.code(201).send({ code, expires_at });
+  });
+  // Public: the code is the credential. Wrong ones are counted per address here and, behind nginx, for everyone by the
+  // codes themselves (too many burn them all).
+  app.post("/api/pair", async (req, reply) => {
+    const body = Pair.parse(req.body);
+    const result = daemon.pairing.redeem(body.code);
+    if (!result.ok) {
+      failures.hit(req.ip);
+      if (result.reason === "locked") throw new HttpError(429, "pairing_locked", "too many wrong codes; ask for a new code on the computer in a minute");
+      throw new HttpError(401, "invalid_code", "that code is wrong or has expired");
+    }
+    const device_id = newId("dev");
+    const token = newDeviceToken();
+    store.append([{ type: "device.paired", run_id: null, task_id: null, actor: { kind: "user", via: "mobile", device_id }, payload: { device_id, name: body.name, token_hash: hashToken(token) } }]);
+    return reply.code(201).send({ device_id, token });
+  });
+  app.delete("/api/devices/:id", async (req) => {
+    const { id } = req.params as { id: string };
+    const device = store.getDevice(id);
+    if (!device || device.revoked_at) throw new HttpError(404, "unknown_device", `no device ${id}`);
+    const actor = actorOf(req);
+    const decision = daemon.policy.decide(actor, "device.revoke", id, { autonomyLevel: 0 });
+    if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
+    store.append([{ type: "device.revoked", run_id: null, task_id: null, actor, payload: { device_id: id } }]);
+    for (const [s, owner] of streams) if (owner === id) s.end(); // its open event streams end with it
+    return { revoked: true };
+  });
+
   // --- the code editor of a workspace (ADR 0003) ---
   app.get("/api/code", async () => daemon.code.list());
   app.post("/api/workspaces/:id/code", async (req, reply) => {
     const ws = workspaceOf(req);
-    const decision = daemon.policy.decide(caller, "code.open", ws.id, { autonomyLevel: 0 });
+    const decision = daemon.policy.decide(actorOf(req), "code.open", ws.id, { autonomyLevel: 0 });
     if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
     try {
       await daemon.code.open(ws.id, ws.path);
@@ -201,7 +261,7 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   });
   app.delete("/api/workspaces/:id/code", async (req) => {
     const ws = workspaceOf(req);
-    const decision = daemon.policy.decide(caller, "code.close", ws.id, { autonomyLevel: 0 });
+    const decision = daemon.policy.decide(actorOf(req), "code.close", ws.id, { autonomyLevel: 0 });
     if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
     return { closed: await daemon.code.close(ws.id, "user") };
   });
@@ -209,7 +269,7 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   // --- runs ---
   app.get("/api/runs", async () => store.listRuns());
   app.post("/api/runs", async (req, reply) => {
-    const run = await orchestrator.startRun(StartRun.parse(req.body), caller);
+    const run = await orchestrator.startRun(StartRun.parse(req.body), actorOf(req));
     daemon.driveInBackground(run.id);
     return reply.code(202).send(run);
   });
@@ -223,7 +283,7 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     return store.events({ runId: run.id, afterSeq: q.after ?? 0, limit: q.limit ?? 500 });
   });
   app.post("/api/runs/:ref/cancel", async (req, reply) => {
-    await orchestrator.cancel(runOf(req).id, caller);
+    await orchestrator.cancel(runOf(req).id, actorOf(req));
     return reply.code(200).send(runOf(req));
   });
 
@@ -237,7 +297,7 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     const body = Decide.parse(req.body);
     const approval = store.getApproval(id);
     if (!approval) throw new HttpError(404, "unknown_approval", `no approval ${id}`);
-    orchestrator.decide(id, body.decision, caller, body.reason, body.choice);
+    orchestrator.decide(id, body.decision, actorOf(req), body.reason, body.choice);
     daemon.driveInBackground(approval.run_id);
     return store.getApproval(id);
   });
@@ -269,7 +329,8 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     reply.hijack();
     const res = reply.raw;
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive", "x-accel-buffering": "no" });
-    streams.add(res);
+    const a = actorOf(req);
+    streams.set(res, a.kind === "user" ? a.device_id : undefined);
     res.write(": connected\n\n"); // flushes the headers now, not at the first event
     let last = after;
     const send = (e: MantaEvent) => {

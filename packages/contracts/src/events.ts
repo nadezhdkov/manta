@@ -91,6 +91,14 @@ export const EventPayloads = {
    */
   "code.opened": z.object({ workspace_id: z.string(), server: z.string() }),
   "code.closed": z.object({ workspace_id: z.string(), reason: z.enum(["user", "idle", "shutdown", "exited"]) }),
+  /**
+   * A one-time pairing code was made by the owner (the code itself is never recorded). A phone that presents it becomes
+   * a device (M1 #9).
+   */
+  "device.pairing_opened": z.object({ expires_at: z.string() }),
+  /** A phone paired. Only the SHA-256 of its token is recorded: the token itself is shown once, to the phone. */
+  "device.paired": z.object({ device_id: z.string(), name: z.string(), token_hash: z.string().regex(/^[0-9a-f]{64}$/) }),
+  "device.revoked": z.object({ device_id: z.string() }),
   "run.created": z.object({
     /** The run's codename, e.g. "calm-manta"; derived from the id when absent. */
     name: z.string().optional(),

@@ -6,3 +6,4 @@ export { CSP, MIME_TYPES, contentTypeOf, openStatic } from "./web.ts";
 export { CodeHost, CodeHostError } from "./code-host.ts";
 export { VSCODE_PIN } from "./vscode-pin.ts";
 export { installVscode, vscodeBinary } from "./install-vscode.ts";
+export { PairingCodes, hashToken, newDeviceToken } from "./pairing.ts";
