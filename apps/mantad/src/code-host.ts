@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { safeEqual } from "./token.ts";
 import { vscodeBinary } from "./install-vscode.ts";
 import { syncKeymap, type Keymap } from "./editor-keymap.ts";
+import { SKIN_CSS, SKIN_FILE, injectSkin } from "./editor-skin.ts";
 import { editorThemeSettings, type EditorTheme } from "./editor-theme.ts";
 
 /**
@@ -325,9 +326,31 @@ export class CodeHost {
     const entry = this.running.get(workspaceId);
     if (!entry) return void jsonError(res, 404, "not_open", "the editor of this workspace is not open");
     entry.lastActivity = this.now();
-    const up = http.request({ host: "127.0.0.1", port: entry.port, method: req.method, path: req.url, headers: forwardHeaders(req.headers) }, (r) => {
-      res.writeHead(r.statusCode ?? 502, r.headers);
-      r.pipe(res);
+    const path = (req.url ?? "/").split("?")[0]!;
+    if (req.method === "GET" && path === `/code/${workspaceId}/${SKIN_FILE}`) {
+      res.writeHead(200, { "content-type": "text/css; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff" });
+      return void res.end(SKIN_CSS);
+    }
+    // The workbench page is the only HTML document: ask for it uncompressed so the skin link can be added.
+    const page = req.method === "GET" && (path === `/code/${workspaceId}/` || path === `/code/${workspaceId}`);
+    const headers = forwardHeaders(req.headers);
+    if (page) delete headers["accept-encoding"];
+    const up = http.request({ host: "127.0.0.1", port: entry.port, method: req.method, path: req.url, headers }, (r) => {
+      const type = String(r.headers["content-type"] ?? "");
+      if (!page || !type.startsWith("text/html") || r.headers["content-encoding"]) {
+        res.writeHead(r.statusCode ?? 502, r.headers);
+        return void r.pipe(res);
+      }
+      const chunks: Buffer[] = [];
+      r.on("data", (c: Buffer) => chunks.push(c));
+      r.on("end", () => {
+        const body = Buffer.from(injectSkin(Buffer.concat(chunks).toString("utf8"), workspaceId));
+        const out = { ...r.headers, "content-length": String(body.length) };
+        delete out.etag;
+        res.writeHead(r.statusCode ?? 502, out);
+        res.end(body);
+      });
+      r.on("error", () => res.destroy());
     });
     up.on("error", () => jsonError(res, 502, "unavailable", "the editor is not answering"));
     res.on("close", () => up.destroy());

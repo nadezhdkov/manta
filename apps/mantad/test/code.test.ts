@@ -34,6 +34,7 @@ const server = http.createServer((req, res) => {
   res.setHeader("x-fake-args", a.join(" "));
   res.setHeader("x-fake-cookie", req.headers.cookie || "");
   res.setHeader("x-fake-host", req.headers.host || "");
+  if (req.headers["x-want-html"]) { res.setHeader("content-type", "text/html"); res.setHeader("x-fake-accept-encoding", req.headers["accept-encoding"] || ""); return res.end("<html><head><title>wb</title></head><body>wb</body></html>"); }
   let n = 0; req.on("data", (d) => (n += d.length)); req.on("end", () => res.end("workbench " + req.method + " " + n));
 });
 server.on("upgrade", (req, sock) => {
@@ -78,6 +79,28 @@ async function start(opts: { installed?: boolean; idleMs?: number; dies?: boolea
 }
 
 const cookieOf = (res: Response): string => (res.headers.get("set-cookie") ?? "").split(";")[0]!;
+
+describe("the editor skin", () => {
+  it("adds one stylesheet link to the workbench page and serves that stylesheet itself, behind the same cookie", async () => {
+    const { daemon, api, wsId } = await start();
+    const opened = await api(`/api/workspaces/${wsId}/code`, { method: "POST" });
+    const cookie = cookieOf(opened);
+    const page = await fetch(`${daemon.url}/code/${wsId}/`, { headers: { cookie, "x-want-html": "1", "accept-encoding": "gzip" } });
+    const html = await page.text();
+    expect(html).toContain(`<link rel="stylesheet" href="/code/${wsId}/_manta/skin.css"></head>`);
+    expect(page.headers.get("content-length")).toBe(String(Buffer.byteLength(html)));
+    expect(page.headers.get("x-fake-accept-encoding")).toBe(""); // asked for the page uncompressed
+
+    const css = await fetch(`${daemon.url}/code/${wsId}/_manta/skin.css`, { headers: { cookie } });
+    expect(css.status).toBe(200);
+    expect(css.headers.get("content-type")).toContain("text/css");
+    expect(await css.text()).toContain("border-radius");
+    expect((await fetch(`${daemon.url}/code/${wsId}/_manta/skin.css`)).status).toBe(401); // no cookie, no stylesheet
+
+    const other = await fetch(`${daemon.url}/code/${wsId}/static/x.js`, { headers: { cookie } }); // anything else passes through untouched
+    expect(await other.text()).toBe("workbench GET 0");
+  });
+});
 
 describe("the code host: one VS Code server per open workspace, behind the gateway", () => {
   it("opens an editor with its flags, a cookie for its path only, and an event", async () => {
