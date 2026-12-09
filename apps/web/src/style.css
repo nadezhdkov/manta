@@ -586,3 +586,40 @@ button, .button { border-radius: 8px; }
   .palette-list li { min-height: 44px; align-items: center; }
 }
 @media (min-width: 768px) { .keyrow, .phone-switch { display: none; } }
+
+/* ===== R5: the agents panel (tabs per agent, plan, step detail, changes, activity) and clickable Flow steps ===== */
+.agent-tabs { display: flex; gap: 0.25rem; overflow-x: auto; padding-bottom: 0.15rem; scrollbar-width: thin; }
+.agent-tab { display: inline-flex; align-items: center; gap: 0.45rem; flex: none; min-height: 0; padding: 0.3rem 0.7rem; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: 0.82rem; white-space: nowrap; }
+.agent-tab:hover { color: var(--text); }
+.agent-tab.on { background: var(--raised); color: var(--text); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.agent-none { padding: 0.3rem 0; }
+.agent-prompt { margin: 0.3rem 0 0; color: var(--muted); overflow-wrap: anywhere; }
+.plan { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }
+.plan-step { display: flex; align-items: center; gap: 0.6rem; width: 100%; min-height: 0; padding: 0.35rem 0.5rem; border: 1px solid transparent; border-radius: var(--radius); background: transparent; text-align: left; }
+.plan-step:hover { background: var(--raised); }
+.plan-step.picked { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); background: var(--raised); }
+.plan-mark { flex: none; display: grid; place-items: center; width: 1.2rem; height: 1.2rem; border-radius: 6px; border: 1px solid var(--line); font-size: 0.75rem; color: var(--muted); }
+.plan-step.is-done .plan-mark { background: color-mix(in srgb, var(--ok) 22%, transparent); border-color: var(--ok); color: var(--ok); }
+.plan-step.is-running .plan-mark { border-color: var(--accent); color: var(--accent); }
+.plan-step.is-problem .plan-mark { border-color: var(--attention); color: var(--attention); }
+.plan-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.plan-state { flex: none; }
+.step-detail h2 { display: flex; justify-content: space-between; align-items: center; }
+.step-detail h3, .edited h3 { margin: 0.5rem 0 0.2rem; font-size: 0.75rem; color: var(--muted); }
+.checks { margin: 0; padding-left: 1.1rem; overflow-wrap: anywhere; }
+.edited h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+.delta { font-family: var(--mono); white-space: nowrap; text-transform: none; letter-spacing: 0; }
+.plus { color: var(--ok); } .minus { color: var(--danger); }
+.edited-list { list-style: none; margin: 0 0 0.4rem; padding: 0; display: grid; gap: 0.2rem; }
+.edited-list li { display: flex; justify-content: space-between; gap: 0.6rem; align-items: baseline; }
+.edited-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; }
+.feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; max-height: 14rem; overflow: auto; }
+.feed li { display: flex; justify-content: space-between; gap: 0.6rem; align-items: baseline; }
+.feed-text { overflow-wrap: anywhere; min-width: 0; }
+.feed-ts { flex: none; }
+.feed .tone-danger .feed-text { color: var(--danger); } .feed .tone-attention .feed-text { color: var(--attention); }
+.flow-node { cursor: pointer; font: inherit; color: var(--text); min-height: 0; }
+.flow-node.picked { border-color: var(--accent); background: var(--raised); }
+.flow-node.round { cursor: default; }
+.agent-tabs { min-height: 2.1rem; }
+.agent-pane > .agent-tabs { padding-bottom: 0.3rem; }
