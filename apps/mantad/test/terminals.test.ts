@@ -154,3 +154,30 @@ describe("review notes over the API", () => {
     expect(second.id).not.toBe(first.id);
   });
 });
+
+
+describe("a phone and terminals (ADR 0008)", () => {
+  it("uses terminals only after the owner grants it, and loses them when the grant is taken back", async () => {
+    const { daemon, api, wsId } = await start();
+    const pair = await (await api("/api/devices/pairing", { method: "POST" })).json() as { code: string };
+    const phone = (await (await fetch(`${daemon.url}/api/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: pair.code, name: "phone" }) })).json()) as { token: string; device_id: string };
+    const grant = (terminal: boolean, token?: string) => api(`/api/devices/${phone.device_id}/grants`, { method: "POST", body: JSON.stringify({ terminal }) }, token);
+
+    expect((await api(`/api/workspaces/${wsId}/terminals`, { method: "POST" }, phone.token)).status).toBe(403);
+    expect((await grant(true, phone.token)).status).toBe(403); // a phone cannot grant itself anything
+    expect(daemon.store.getDevice(phone.device_id)?.terminal).toBe(false);
+
+    expect((await grant(true)).status).toBe(200);
+    expect(daemon.store.getDevice(phone.device_id)?.terminal).toBe(true);
+    expect(((await (await api("/api/me", {}, phone.token)).json()) as { device: { terminal: boolean } }).device.terminal).toBe(true);
+    const opened = await api(`/api/workspaces/${wsId}/terminals`, { method: "POST" }, phone.token);
+    expect(opened.status).toBeLessThan(300);
+    const term = (await opened.json()) as { id: string };
+    expect((await api(`/api/terminals/${term.id}/input`, { method: "POST", body: JSON.stringify({ data: "echo hi\r" }) }, phone.token)).status).toBe(200);
+
+    expect((await grant(false)).status).toBe(200);
+    expect((await api(`/api/terminals/${term.id}/input`, { method: "POST", body: JSON.stringify({ data: "echo hi\r" }) }, phone.token)).status).toBe(403);
+    expect(daemon.store.events({ afterSeq: 0, limit: 500 }).filter((e) => e.type === "device.grants_changed").map((e) => (e.payload as { terminal: boolean }).terminal)).toEqual([true, false]);
+    await daemon.terminals.closeAll();
+  });
+});

@@ -9,7 +9,7 @@ import RunSteps from "../components/RunSteps.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import TerminalPanel from "../components/TerminalPanel.vue";
 import { ago, isTerminalRun, money, runStatusInfo } from "../lib/format.ts";
-import { onLiveEvent, session } from "../state.ts";
+import { onLiveEvent, refreshMe, session } from "../state.ts";
 import { editorTheme, theme } from "../themes.ts";
 
 const props = defineProps<{ workspaceId: string }>();
@@ -30,7 +30,7 @@ function onSent(): void {
 }
 /** Review shows the workspace's changes in place of the editor (the editor keeps running behind it). */
 const showReview = ref(false);
-const canTerminal = computed(() => session.role !== "device");
+const canTerminal = computed(() => session.terminal);
 
 const run = computed(() => detail.value?.run);
 const active = computed(() => !!run.value && !isTerminalRun(run.value.status));
@@ -97,6 +97,7 @@ watch(showEditor, (on) => on && !editorUrl.value && !editorProblem.value && void
 watch(() => props.workspaceId, () => ((detail.value = undefined), (editorUrl.value = ""), void load(), showEditor.value && void startEditor()));
 onMounted(() => {
   void load();
+  void refreshMe(); // a phone the owner just allowed to use terminals
   wide?.addEventListener("change", onResize);
   if (showEditor.value) void startEditor();
 });
@@ -124,7 +125,7 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
 
     <aside class="agent-pane" aria-label="Agents and run">
       <h2>Agents</h2>
-      <ChatPanel v-if="canTerminal" :workspace-id="props.workspaceId" />
+      <ChatPanel :workspace-id="props.workspaceId" />
       <p v-if="!run" class="muted">No run in this workspace yet.</p>
       <template v-else>
         <div class="head">

@@ -71,6 +71,7 @@ export const Api = {
   pair: (code: string, name: string) => api<{ device_id: string; token: string }>("POST", "/api/pair", { code, name }, null),
   startPairing: () => api<{ code: string; expires_at: string; link?: string }>("POST", "/api/devices/pairing"),
   devices: () => api<Device[]>("GET", "/api/devices"),
+  grantDevice: (id: string, grants: { terminal: boolean }) => api<Device>("POST", `/api/devices/${encodeURIComponent(id)}/grants`, grants),
   revokeDevice: (id: string) => api<{ revoked: boolean }>("DELETE", `/api/devices/${encodeURIComponent(id)}`),
   projects: () => api<Project[]>("GET", "/api/projects"),
   addProject: (path: string, name?: string) => api<Project>("POST", "/api/projects", { path, ...(name ? { name } : {}) }),

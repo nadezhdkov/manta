@@ -225,6 +225,12 @@ export function applyEvent(db: DatabaseSync, event: MantaEvent): void {
       db.prepare("INSERT INTO devices (id, name, token_hash, paired_at) VALUES (?, ?, ?, ?)").run(p.device_id, p.name, p.token_hash, ts);
       return;
     }
+    case "device.grants_changed": {
+      const p = payloadOf<"device.grants_changed">(event);
+      const info = db.prepare("UPDATE devices SET terminal = ? WHERE id = ? AND revoked_at IS NULL").run(p.terminal ? 1 : 0, p.device_id);
+      if (info.changes === 0) throw new ProjectionError(`unknown or revoked device ${p.device_id}`);
+      return;
+    }
     case "device.revoked": {
       const p = payloadOf<"device.revoked">(event);
       const info = db.prepare("UPDATE devices SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ?").run(ts, p.device_id);

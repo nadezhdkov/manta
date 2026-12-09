@@ -49,6 +49,15 @@ async function startPairing(): Promise<void> {
   }
 }
 
+async function allowTerminal(d: Device, on: boolean): Promise<void> {
+  try {
+    await Api.grantDevice(d.id, { terminal: on });
+    await load();
+  } catch (e) {
+    problem.value = e instanceof Error ? e.message : "could not change this phone's permissions";
+  }
+}
+
 async function revoke(d: Device): Promise<void> {
   if (!window.confirm(`Sign out “${d.name}”? It will need a new code to come back.`)) return;
   try {
@@ -101,9 +110,10 @@ onUnmounted(stop);
       <li v-for="d in devices" :key="d.id" class="row plain">
         <span class="row-main">
           <strong>{{ d.name }}<span v-if="d.id === session.deviceId" class="muted"> (this phone)</span></strong>
-          <span class="muted small">paired {{ ago(d.paired_at) }}</span>
+          <span class="muted small">paired {{ ago(d.paired_at) }}<template v-if="d.terminal"> · may use terminals</template></span>
         </span>
         <span class="row-side">
+          <button v-if="isOwner" type="button" :aria-pressed="d.terminal" :title="d.terminal ? 'This phone can open terminals (a shell with your rights)' : 'Terminals are off for this phone'" @click="allowTerminal(d, !d.terminal)">{{ d.terminal ? "Take back terminal" : "Allow terminal" }}</button>
           <button v-if="isOwner" class="danger" type="button" @click="revoke(d)">Sign out</button>
         </span>
       </li>

@@ -237,6 +237,21 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     store.append([{ type: "device.paired", run_id: null, task_id: null, actor: { kind: "user", via: "mobile", device_id }, payload: { device_id, name: body.name, token_hash: hashToken(token) } }]);
     return reply.code(201).send({ device_id, token });
   });
+  // What a phone may do beyond the default: the owner, at a computer, grants or takes back the terminal (ADR 0008).
+  app.post("/api/devices/:id/grants", async (req) => {
+    const { id } = req.params as { id: string };
+    const device = store.getDevice(id);
+    if (!device || device.revoked_at) throw new HttpError(404, "unknown_device", `no device ${id}`);
+    const actor = actorOf(req);
+    const decision = daemon.policy.decide(actor, "device.grant", id, { autonomyLevel: 0 });
+    if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
+    const { terminal } = z.object({ terminal: z.boolean() }).parse(req.body ?? {});
+    if (terminal !== device.terminal) {
+      store.append([{ type: "device.grants_changed", run_id: null, task_id: null, actor, payload: { device_id: id, terminal } }]);
+      if (!terminal) for (const [s, owner] of streams) if (owner === id) s.end(); // an open terminal stream or event stream ends with the grant
+    }
+    return store.getDevice(id);
+  });
   app.delete("/api/devices/:id", async (req) => {
     const { id } = req.params as { id: string };
     const device = store.getDevice(id);
@@ -357,7 +372,9 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     }
   };
   const allow = (req: FastifyRequest, action: string, resource: string): void => {
-    const decision = daemon.policy.decide(actorOf(req), action, resource, { autonomyLevel: 0 });
+    const actor = actorOf(req);
+    const device = actor.kind === "user" && actor.device_id ? store.getDevice(actor.device_id) : undefined;
+    const decision = daemon.policy.decide(actor, action, resource, { autonomyLevel: 0, deviceTerminal: device?.terminal === true });
     if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
   };
   app.get("/api/workspaces/:id/terminals", async (req) => {

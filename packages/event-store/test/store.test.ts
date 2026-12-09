@@ -168,6 +168,20 @@ describe("devices", () => {
   const hash = (c: string) => c.repeat(64);
   const paired = (id: string, c: string) => ev({ type: "device.paired", run_id: null, task_id: null, payload: { device_id: id, name: `phone ${id}`, token_hash: hash(c) } });
 
+  it("keeps a phone's terminal grant: off by default, changed by the owner, refused for a revoked phone", () => {
+    const grant = (id: string, terminal: boolean) => ev({ type: "device.grants_changed", run_id: null, task_id: null, payload: { device_id: id, terminal } });
+    store.append([paired("dev_1", "a")]);
+    expect(store.getDevice("dev_1")?.terminal).toBe(false);
+    store.append([grant("dev_1", true)]);
+    expect(store.getDevice("dev_1")?.terminal).toBe(true);
+    expect(store.deviceByTokenHash(hash("a"))?.terminal).toBe(true);
+    store.append([grant("dev_1", false)]);
+    expect(store.getDevice("dev_1")?.terminal).toBe(false);
+    store.append([ev({ type: "device.revoked", run_id: null, task_id: null, payload: { device_id: "dev_1" } })]);
+    expect(() => store.append([grant("dev_1", true)])).toThrow();
+    expect(() => store.append([grant("dev_nope", true)])).toThrow();
+  });
+
   it("finds a live device by its token's hash, and stops finding it once revoked", () => {
     store.append([paired("dev_1", "a"), paired("dev_2", "b")]);
     expect(store.deviceByTokenHash(hash("a"))).toMatchObject({ id: "dev_1", name: "phone dev_1", revoked_at: null });

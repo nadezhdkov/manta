@@ -1,0 +1,32 @@
+# 0008: What a paired phone may do
+
+Status: accepted (owner, 2026-12-09).
+
+## Context
+
+A paired phone signs in with a device token and acts as `{ kind: "user", via: "mobile", device_id }`. A phone that can only
+look is of little use (the owner, 2026-12-09), but a terminal is a shell with the owner's rights on the owner's machine, and a
+phone is easier to lose than a computer.
+
+## Decision
+
+1. A paired phone may do what the owner may do through the agent or on a run: start runs, chat, send review notes, take a run
+   over and hand it back, stop it, approve or reject. These are decisions in the Policy Engine and events, as before.
+2. A paired phone may **not** add or remove projects, open the code editor, pair other phones or change another phone's
+   permissions. Those stay with the owner at a computer.
+3. A paired phone may use **terminals only with a grant**: off by default, given and taken back by the owner from a computer
+   (`device.grant`, event `device.grants_changed`, `POST /api/devices/:id/grants`). Taking the grant back refuses the
+   phone's next terminal call and ends its open streams. Signing the phone out ends everything, as before.
+4. The grant belongs to the device, not the token's holder in general: a phone cannot grant itself or another phone anything.
+
+## Alternatives
+
+- **Terminal always off on phones.** Safest, but the phone could not fix a stuck run from the street.
+- **Terminal always on for a paired phone.** A lost, unlocked phone would then be a shell on the owner's machine.
+- **A time-limited grant.** Attractive; not needed yet, and token expiry for devices is its own item (M3 #4).
+
+## Consequences
+
+- 🟢 The phone is useful by default and the dangerous part is opt-in, visible on the Devices screen and in the event log.
+- 🟡 A phone with the grant is a shell with the owner's rights; the owner should grant it to a phone they would trust with that.
+- 🟡 The projection gained a column (`terminal`); the store rebuilds its projections from the event log on the next start.
