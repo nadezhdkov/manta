@@ -164,6 +164,35 @@ describe("invariants", () => {
   });
 });
 
+describe("devices", () => {
+  const hash = (c: string) => c.repeat(64);
+  const paired = (id: string, c: string) => ev({ type: "device.paired", run_id: null, task_id: null, payload: { device_id: id, name: `phone ${id}`, token_hash: hash(c) } });
+
+  it("finds a live device by its token's hash, and stops finding it once revoked", () => {
+    store.append([paired("dev_1", "a"), paired("dev_2", "b")]);
+    expect(store.deviceByTokenHash(hash("a"))).toMatchObject({ id: "dev_1", name: "phone dev_1", revoked_at: null });
+    expect(store.deviceByTokenHash(hash("c"))).toBeUndefined();
+    store.append([ev({ type: "device.revoked", run_id: null, task_id: null, payload: { device_id: "dev_1" } })]);
+    expect(store.deviceByTokenHash(hash("a"))).toBeUndefined();
+    expect(store.listDevices().map((d) => d.id)).toEqual(["dev_2"]);
+    expect(store.listDevices(true).map((d) => d.id)).toEqual(["dev_1", "dev_2"]);
+    expect(store.getDevice("dev_1")?.revoked_at).not.toBeNull();
+  });
+
+  it("refuses to revoke an unknown device, and two devices with one token", () => {
+    expect(() => store.append([ev({ type: "device.revoked", run_id: null, task_id: null, payload: { device_id: "dev_x" } })])).toThrow(/unknown device/);
+    store.append([paired("dev_1", "a")]);
+    expect(() => store.append([paired("dev_2", "a")])).toThrow();
+  });
+
+  it("never holds the token, and rebuilds from the log", () => {
+    store.append([paired("dev_1", "a")]);
+    store.rebuildProjections();
+    expect(store.listDevices()).toHaveLength(1);
+    expect(JSON.stringify(store.listDevices())).not.toContain(hash("a"));
+  });
+});
+
 describe("hash chain", () => {
   it("verifies a clean log and reports its head", () => {
     store.append([project(), workspace()]);

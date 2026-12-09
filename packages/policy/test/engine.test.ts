@@ -74,6 +74,18 @@ describe("what only the owner may do", () => {
     expect(decide(agent, "code.close")).toBe("deny");
   });
 
+  it("lets the owner pair phones, and a phone only sign itself out", () => {
+    expect(decide(user, "device.pair")).toBe("allow");
+    expect(decide(phone, "device.pair")).toBe("deny");
+    expect(decide(agent, "device.pair")).toBe("deny");
+    const revoke = (actor: Actor, resource: string) => decide(actor, "device.revoke", {}, resource);
+    expect(revoke(user, "dev_1")).toBe("allow");
+    expect(revoke(phone, "dev_1")).toBe("allow"); // its own id
+    expect(revoke(phone, "dev_2")).toBe("deny");
+    expect(revoke(agent, "dev_1")).toBe("deny");
+    expect(revoke(system, "dev_1")).toBe("deny");
+  });
+
   it("lets the user take over a workspace, and nobody else", () => {
     expect(decide(user, "workspace.handoff")).toBe("allow");
     expect(decide(agent, "workspace.handoff")).toBe("deny");

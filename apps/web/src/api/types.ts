@@ -8,6 +8,10 @@ export type RunStatus = (typeof RUN_STATUSES)[number];
 export const TASK_STATUSES = ["pending", "ready", "waiting_approval", "blocked", "running", "paused", "succeeded", "failed", "interrupted", "cancelled"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
+/** A paired phone. */
+export type Device = { id: string; name: string; paired_at: string; revoked_at: string | null };
+/** Who the token in use belongs to. */
+export type Me = { role: "owner" } | { role: "device"; device: Device };
 export type Project = { id: string; name: string; repo: string | null; path: string; added_at: string; removed_at: string | null };
 export type Workspace = {
   id: string;

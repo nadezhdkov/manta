@@ -1,9 +1,9 @@
 import { reactive, ref } from "vue";
 import { Api, ApiError, tokenStore } from "./api/client.ts";
 import { followEvents } from "./api/events.ts";
-import type { Approval, MantaEvent } from "./api/types.ts";
+import type { Approval, MantaEvent, Me } from "./api/types.ts";
 
-export const session = reactive({ signedIn: tokenStore.get() !== null });
+export const session = reactive({ signedIn: tokenStore.get() !== null, role: null as "owner" | "device" | null, deviceId: null as string | null });
 export const live = reactive({ state: "idle" as "idle" | "connected" | "reconnecting" | "unauthorized" });
 /** Approvals waiting for a human, for the badge in the header. */
 export const pending = ref<Approval[]>([]);
@@ -49,18 +49,60 @@ export function stopLive(): void {
   pending.value = [];
 }
 
+function remember(me: Me): void {
+  session.role = me.role;
+  session.deviceId = me.role === "device" ? me.device.id : null;
+}
+
+/** Asks the daemon whose token this tab holds (after a reload the tab only has the token). */
+export async function refreshMe(): Promise<void> {
+  try {
+    remember(await Api.me());
+  } catch {
+    // A 401 is handled where it happens; anything else leaves the role unknown, which hides owner-only controls.
+  }
+}
+
 /** Checks the token against the daemon, and keeps it for this tab if it is good. Throws an ApiError otherwise. */
 export async function signIn(token: string): Promise<void> {
   const clean = token.trim();
   if (!clean) throw new ApiError(0, "invalid", "paste the token from <home>/token");
-  await Api.check(clean);
+  const me = await Api.check(clean);
   tokenStore.set(clean);
+  remember(me);
   session.signedIn = true;
   startLive();
 }
 
-export function signOut(): void {
+/** Pairs this browser as a device with a code the owner made, then signs in with the token it gets. */
+export async function pairWithCode(code: string, name: string): Promise<void> {
+  const clean = code.trim();
+  if (!clean) throw new ApiError(0, "invalid", "type the code shown on your computer");
+  const { token } = await Api.pair(clean, name.trim() || "My phone");
+  await signIn(token);
+}
+
+/** Forgets the token. A paired phone also tells the daemon, which then refuses the token for good. */
+export async function signOut(): Promise<void> {
+  if (session.role === "device" && session.deviceId) {
+    try {
+      await Api.revokeDevice(session.deviceId);
+    } catch {
+      // Signing out must work offline too; the owner can revoke it from the computer.
+    }
+  }
   stopLive();
   tokenStore.clear();
   session.signedIn = false;
+  session.role = null;
+  session.deviceId = null;
+}
+
+/** Drops the token without asking the daemon (it has already refused it). */
+export function forgetToken(): void {
+  stopLive();
+  tokenStore.clear();
+  session.signedIn = false;
+  session.role = null;
+  session.deviceId = null;
 }

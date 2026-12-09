@@ -17,13 +17,19 @@ const Api = vi.hoisted(() => ({
   approvals: vi.fn(),
   decide: vi.fn(),
   openCode: vi.fn(),
+  me: vi.fn(),
+  pair: vi.fn(),
+  startPairing: vi.fn(),
+  devices: vi.fn(),
+  revokeDevice: vi.fn(),
 }));
 vi.mock("../src/api/client.ts", async (original) => ({ ...(await original<typeof import("../src/api/client.ts")>()), Api }));
 
 import { ApiError, tokenStore } from "../src/api/client.ts";
-import { session, stopLive } from "../src/state.ts";
+import { session, signOut, stopLive } from "../src/state.ts";
 import HomeView from "../src/views/HomeView.vue";
 import RunView from "../src/views/RunView.vue";
+import DevicesView from "../src/views/DevicesView.vue";
 import SignInView from "../src/views/SignInView.vue";
 
 const run = (over: Partial<Run> = {}): Run => ({ id: "run_1", name: "calm-manta", status: "executing", workspace_id: "ws_1", prompt: "add a flag", budget: 5, cost_total: 0.5, plan_cost: 0, adapter: "claude-code", profile: "implementer", flow_name: "task", autonomy_level: 2, created_at: "2026-12-08T12:00:00Z", updated_at: "2026-12-08T12:00:00Z", ended_at: null, ...over });
@@ -42,7 +48,7 @@ beforeEach(() => {
 
 describe("SignInView", () => {
   it("keeps the token and signs in when the daemon accepts it", async () => {
-    Api.check.mockResolvedValue([]);
+    Api.check.mockResolvedValue({ role: "owner" });
     Api.approvals.mockResolvedValue([]);
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {}))); // the event stream, never answering
     const router = routerFor(SignInView);
@@ -73,7 +79,7 @@ describe("SignInView", () => {
   });
 
   it("never follows a next= that leaves the app", async () => {
-    Api.check.mockResolvedValue([]);
+    Api.check.mockResolvedValue({ role: "owner" });
     Api.approvals.mockResolvedValue([]);
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     const router = routerFor(SignInView);
@@ -85,6 +91,76 @@ describe("SignInView", () => {
     expect(router.currentRoute.value.path).toBe("/");
     stopLive();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("pairing a phone", () => {
+  const device = { id: "dev_1", name: "Pixel 9", paired_at: "2026-12-08T10:00:00Z", revoked_at: null };
+
+  it("trades the code for a device token, signs in with it, and leaves the code out of the address", async () => {
+    Api.pair.mockResolvedValue({ device_id: "dev_1", token: `mdt_${"a".repeat(64)}` });
+    Api.check.mockResolvedValue({ role: "device", device });
+    Api.approvals.mockResolvedValue([]);
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    const router = routerFor(SignInView);
+    await router.push("/sign-in?code=ABCD-EFGH");
+    const wrapper = mount(SignInView, { global: { plugins: [router] } });
+    expect((wrapper.find("#code").element as HTMLInputElement).value).toBe("ABCD-EFGH"); // from the link the computer showed
+    await wrapper.find("#device-name").setValue("Pixel 9");
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    expect(Api.pair).toHaveBeenCalledWith("ABCD-EFGH", "Pixel 9");
+    expect(Api.check).toHaveBeenCalledWith(`mdt_${"a".repeat(64)}`);
+    expect(tokenStore.get()).toBe(`mdt_${"a".repeat(64)}`);
+    expect(session).toMatchObject({ signedIn: true, role: "device", deviceId: "dev_1" });
+    expect(router.currentRoute.value.fullPath).toBe("/"); // no ?code= left behind
+    stopLive();
+    vi.unstubAllGlobals();
+  });
+
+  it("says when the code is wrong, and stores nothing", async () => {
+    Api.pair.mockRejectedValue(new ApiError(401, "invalid_code", "that code is wrong or has expired"));
+    const router = routerFor(SignInView);
+    await router.push("/sign-in?code=NOPE-NOPE");
+    const wrapper = mount(SignInView, { global: { plugins: [router] } });
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').text()).toContain("wrong or has expired");
+    expect(tokenStore.get()).toBeNull();
+  });
+
+  it("signing out on a phone tells the daemon, so the token dies; offline it still signs out", async () => {
+    tokenStore.set("mdt_x");
+    Object.assign(session, { signedIn: true, role: "device", deviceId: "dev_1" });
+    Api.revokeDevice.mockRejectedValueOnce(new ApiError(0, "network", "cannot reach the daemon"));
+    await signOut();
+    expect(Api.revokeDevice).toHaveBeenCalledWith("dev_1");
+    expect(tokenStore.get()).toBeNull();
+    expect(session).toMatchObject({ signedIn: false, role: null });
+  });
+
+  it("lets the owner make a code and revoke a phone, but shows a phone only its own entry", async () => {
+    Api.devices.mockResolvedValue([device]);
+    Api.startPairing.mockResolvedValue({ code: "ABCD-EFGH", expires_at: "2099-01-01T10:05:00Z" });
+    Api.revokeDevice.mockResolvedValue({ revoked: true });
+    (window as unknown as { confirm: unknown }).confirm = vi.fn(() => true);
+    Object.assign(session, { signedIn: true, role: "owner", deviceId: null });
+    const owner = mount(DevicesView);
+    await flushPromises();
+    expect(owner.text()).toContain("Pixel 9");
+    await owner.findAll("button").find((b) => b.text() === "Make a pairing code")!.trigger("click");
+    await flushPromises();
+    expect(owner.find('[aria-label="Pairing code"]').text()).toBe("ABCD-EFGH");
+    await owner.findAll("button").find((b) => b.text() === "Sign out")!.trigger("click");
+    await flushPromises();
+    expect(Api.revokeDevice).toHaveBeenCalledWith("dev_1");
+
+    Object.assign(session, { role: "device", deviceId: "dev_1" });
+    const phone = mount(DevicesView);
+    await flushPromises();
+    expect(phone.text()).toContain("(this phone)");
+    expect(phone.text()).not.toContain("Make a pairing code");
+    expect(phone.findAll("button").some((b) => b.text() === "Sign out")).toBe(false);
   });
 });
 

@@ -3,8 +3,8 @@ import { RouterLink, RouterView, useRouter } from "vue-router";
 import { live, pending, session, signOut } from "./state.ts";
 
 const router = useRouter();
-function leave(): void {
-  signOut();
+async function leave(): Promise<void> {
+  await signOut();
   void router.replace({ name: "sign-in" });
 }
 </script>
@@ -18,6 +18,7 @@ function leave(): void {
     <nav v-if="session.signedIn" class="nav" aria-label="Main">
       <RouterLink to="/">Runs</RouterLink>
       <RouterLink to="/workspaces">Workspaces</RouterLink>
+      <RouterLink to="/devices">Devices</RouterLink>
     </nav>
     <div v-if="session.signedIn" class="bar-end">
       <RouterLink v-if="pending.length" :to="{ name: 'run', params: { runRef: pending[0]!.run_id } }" class="badge tone-attention" :title="pending[0]!.summary">
