@@ -100,6 +100,10 @@ describe("the code host: one VS Code server per open workspace, behind the gatew
     expect(page.headers.get("x-fake-cookie")).toBe(""); // our cookie never reaches the VS Code server
 
     expect(readFileSync(join(daemon.paths.home, "code", wsId, "owner"), "utf8")).toMatch(new RegExp(`^${process.pid} \\d+\n$`)); // who to ask before calling it an orphan
+    // Manta's machine settings reach the editor: no welcome page or AI chat, and Workspace Trust is left on.
+    const settings = JSON.parse(readFileSync(join(daemon.paths.home, "code", wsId, "user", "Machine", "settings.json"), "utf8"));
+    expect(settings).toMatchObject({ "workbench.startupEditor": "none", "chat.disableAIFeatures": true, "telemetry.telemetryLevel": "off" });
+    expect(settings).not.toHaveProperty("security.workspace.trust.enabled");
     const events = daemon.store.events({ afterSeq: 0, limit: 100 }).filter((e) => e.type.startsWith("code."));
     expect(events.map((e) => e.type)).toEqual(["code.opened"]);
     expect(events[0]!.actor).toEqual({ kind: "system", component: "code-host" });

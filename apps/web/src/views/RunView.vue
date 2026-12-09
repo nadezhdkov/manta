@@ -3,8 +3,9 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { Api } from "../api/client.ts";
 import type { MantaEvent, RunDetail } from "../api/types.ts";
 import OpenEditorButton from "../components/OpenEditorButton.vue";
+import RunSteps from "../components/RunSteps.vue";
 import StatusBadge from "../components/StatusBadge.vue";
-import { ago, blockingFailures, changedFiles, describeEvent, isTerminalRun, money, rounds, runStatusInfo, taskBadge } from "../lib/format.ts";
+import { ago, describeEvent, isTerminalRun, money, runStatusInfo } from "../lib/format.ts";
 import { onLiveEvent } from "../state.ts";
 
 const props = defineProps<{ runRef: string }>();
@@ -75,6 +76,7 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
         {{ run.flow_name ?? "task" }} flow · {{ run.adapter }} · autonomy {{ run.autonomy_level ?? "?" }} · {{ money(run.cost_total) }} of {{ money(run.budget) }} · updated {{ ago(run.updated_at) }}
       </p>
       <p v-if="detail.workspace" class="muted small">Workspace <code>{{ detail.workspace.branch ?? detail.workspace.name }}</code> at <code>{{ detail.workspace.path }}</code></p>
+      <RouterLink v-if="detail.workspace" :to="{ name: 'project', params: { workspaceId: detail.workspace.id } }" class="button desktop-only">Open project</RouterLink>
       <OpenEditorButton v-if="detail.workspace" :workspace-id="detail.workspace.id" />
       <button v-if="active" class="danger" type="button" :disabled="busy" @click="cancel">Stop run</button>
       <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
@@ -92,32 +94,7 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
 
     <section class="card">
       <h2>Steps</h2>
-      <p v-if="!detail.tasks.length" class="muted">Nothing has started yet.</p>
-      <ol class="rounds">
-        <li v-for="r in rounds(detail.tasks)" :key="r.iteration">
-          <h3 v-if="rounds(detail.tasks).length > 1">Round {{ r.iteration }}</h3>
-          <ol class="steps">
-            <li v-for="t in r.tasks" :key="t.id" class="step" :class="`tone-${taskBadge(t).tone}`">
-              <div class="step-head">
-                <strong>{{ t.node_id }}</strong>
-                <span class="muted small">{{ t.uses ?? t.profile }}</span>
-                <StatusBadge :info="taskBadge(t)" />
-                <span v-if="t.attempt > 1" class="muted small">attempt {{ t.attempt }}</span>
-              </div>
-              <p v-if="t.status === 'running' && t.last_activity" class="muted small">{{ t.last_activity }}</p>
-              <p v-if="t.summary" class="summary">{{ t.summary }}</p>
-              <p v-if="t.error" class="error small">{{ t.error }}</p>
-              <ul v-if="blockingFailures(t).length" class="failures" aria-label="Blocking failures">
-                <li v-for="f in blockingFailures(t)" :key="f">{{ f }}</li>
-              </ul>
-              <details v-if="changedFiles(t).length">
-                <summary>{{ changedFiles(t).length }} changed file{{ changedFiles(t).length === 1 ? "" : "s" }}</summary>
-                <ul class="files"><li v-for="f in changedFiles(t)" :key="f"><code>{{ f }}</code></li></ul>
-              </details>
-            </li>
-          </ol>
-        </li>
-      </ol>
+      <RunSteps :tasks="detail.tasks" />
     </section>
 
     <section class="card">

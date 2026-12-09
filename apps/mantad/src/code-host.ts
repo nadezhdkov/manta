@@ -14,6 +14,22 @@ import { vscodeBinary } from "./install-vscode.ts";
  */
 
 export const COOKIE_NAME = "manta_code";
+
+/**
+ * Machine settings Manta gives every editor (written at each start, so a change here reaches existing workspaces):
+ * the editor is a workbench inside Manta's Project tab, so no welcome page, tips, AI chat panel or update prompts.
+ * Workspace Trust stays on: the folder is an agent's work, and the owner decides whether to trust it.
+ */
+export const EDITOR_SETTINGS = {
+  "workbench.startupEditor": "none",
+  "workbench.welcomePage.walkthroughs.openOnInstall": false,
+  "workbench.tips.enabled": false,
+  "workbench.secondarySideBar.defaultVisibility": "hidden",
+  "chat.disableAIFeatures": true,
+  "extensions.ignoreRecommendations": true,
+  "telemetry.telemetryLevel": "off",
+  "update.mode": "none",
+} as const;
 export const WORKSPACE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export class CodeHostError extends Error {
@@ -122,6 +138,9 @@ export class CodeHost {
     if (!existsSync(path) || !statSync(path).isDirectory()) throw new CodeHostError("start_failed", "the workspace folder does not exist");
     const data = join(this.opts.home, "code");
     for (const sub of ["", "extensions", `${workspaceId}`]) mkdirSync(join(data, sub), { recursive: true, mode: 0o700 });
+    const machine = join(data, workspaceId, "user", "Machine");
+    mkdirSync(machine, { recursive: true, mode: 0o700 });
+    writeFileSync(join(machine, "settings.json"), `${JSON.stringify(EDITOR_SETTINGS, null, 2)}\n`, { mode: 0o600 });
     writeFileSync(join(data, workspaceId, OWNER_FILE), `${process.pid} ${startTime(process.pid) ?? ""}\n`, { mode: 0o600 });
     const port = await freePort();
     const env: Record<string, string> = {};
