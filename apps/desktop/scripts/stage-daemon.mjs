@@ -58,7 +58,10 @@ function main() {
   if (!existsSync(join(root, "apps/web/dist/index.html"))) throw new Error("build the web UI first (make web-build)");
   rmSync(out, { recursive: true, force: true });
   mkdirSync(join(out, "apps"), { recursive: true });
-  execFileSync("pnpm", ["--config.node-linker=hoisted", "deploy", "--prod", "--filter", "@manta/mantad", join(out, "apps/mantad")], { cwd: root, stdio: "inherit" });
+  // On Windows pnpm is `pnpm.cmd`, which Node only runs through a shell: quote what has spaces.
+  const win = process.platform === "win32";
+  const arg = (a) => (win && /[\s&|<>^"]/.test(a) ? `"${a.replaceAll('"', '\\"')}"` : a);
+  execFileSync("pnpm", ["--config.node-linker=hoisted", "deploy", "--prod", "--filter", "@manta/mantad", join(out, "apps/mantad")].map(arg), { cwd: root, stdio: "inherit", shell: win });
   const mantad = join(out, "apps/mantad");
   for (const junk of ["test", "vitest.config.ts", "pnpm-lock.yaml", "pnpm-workspace.yaml"]) rmSync(join(mantad, junk), { recursive: true, force: true });
   const scoped = join(mantad, "node_modules/@manta");
