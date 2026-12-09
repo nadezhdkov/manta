@@ -1,6 +1,7 @@
 // Adapted from Navarch (apps/daemon/src/daemon.ts, MIT, same owner): the process that owns the event store, the
 // orchestrator and the gateway. Navarch's schedulers, inbox, GitHub, relay, budgets and devices are not ported yet.
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ClaudeCodeAdapter } from "@manta/adapter-claude-code";
@@ -14,6 +15,7 @@ import { PolicyEngine } from "@manta/policy";
 import type { FastifyInstance } from "fastify";
 import { TerminalHost } from "@manta/terminal";
 import { CodeHost } from "./code-host.ts";
+import { detectTailscale, type TailscaleInfo } from "./tailscale.ts";
 import { PairingCodes } from "./pairing.ts";
 import { PushNotifier } from "./push-notifier.ts";
 import { loadVapid, type Vapid } from "./webpush.ts";
@@ -79,6 +81,10 @@ export type DaemonOptions = {
    */
   /** The code editor (VS Code server). Default: installed in `<home>/vscode`, stopped after 30 idle minutes. */
   code?: { serverDir?: string; keymap?: "intellij" | "vscode"; idleMs?: number; binary?: string; startTimeoutMs?: number };
+  /** The owner's home folder, where the Welcome screen's folder picker starts and stays inside. Default: the user's home. */
+  userHome?: string;
+  /** Looking for Tailscale to build the phone link (`bin`: the program, default `tailscale` on PATH; `off`: do not look). */
+  tailscale?: { bin?: string; off?: boolean };
   /** Web Push: extra exact `host[:port]` endpoints the daemon may post to, beyond the known push services (tests). */
   push?: { allowHosts?: readonly string[] };
   edge?: { nginx: string; hosts?: readonly string[]; webRoot?: string };
@@ -95,8 +101,18 @@ export class Daemon {
   readonly token: string;
   /** The directory the daemon serves the web UI from, if it does (no nginx). */
   readonly webRoot: string | undefined;
-  /** `MANTA_PUBLIC_URL`, normalised to an origin, if set. */
-  readonly publicUrl: string | undefined;
+  /** The owner's home folder (the folder picker never leaves it). */
+  readonly userHome: string;
+  /** `MANTA_PUBLIC_URL` (an origin), else the HTTPS address found by looking at `tailscale serve`; undefined when neither. */
+  get publicUrl(): string | undefined {
+    return this.explicitPublicUrl ?? this.detectedPublicUrl;
+  }
+  private readonly explicitPublicUrl: string | undefined;
+  private detectedPublicUrl: string | undefined;
+  private readonly detectedHosts = new Set<string>();
+  private readonly tailscaleOptions: DaemonOptions["tailscale"];
+  private edgeHosts: string[] = [];
+  private lastConnect: { at: number; info: TailscaleInfo } | undefined;
   /** Whether the owner reaches the daemon over HTTPS (`MANTA_HTTPS`): Web Push needs it. */
   readonly https: boolean;
   /** Push endpoints allowed besides the known services. */
@@ -110,8 +126,11 @@ export class Daemon {
   readonly code: CodeHost;
   /** Shells of workspaces (M2): they outlive the page that opened them, not the daemon. */
   readonly terminals: TerminalHost;
-  /** Host names the owner added (MANTA_HOSTS, e.g. a tailnet name) on top of loopback. */
-  readonly extraHosts: ReadonlySet<string>;
+  /** Host names the owner added (MANTA_HOSTS, e.g. a tailnet name), and the tailnet name found by looking, on top of loopback. */
+  get extraHosts(): ReadonlySet<string> {
+    return new Set([...this.configuredHosts, ...this.detectedHosts]);
+  }
+  private readonly configuredHosts: Set<string>;
   private readonly adapters: readonly AgentAdapter[];
   private readonly port: number;
   private app: FastifyInstance | undefined;
@@ -129,8 +148,10 @@ export class Daemon {
     this.store = new EventStore(this.paths.database);
     this.https = options.https === true;
     this.pushAllowHosts = options.push?.allowHosts ?? [];
-    this.publicUrl = options.publicUrl === undefined ? undefined : parsePublicUrl(options.publicUrl);
-    this.extraHosts = new Set((options.hosts ?? options.edge?.hosts ?? []).map((h) => h.toLowerCase()));
+    this.explicitPublicUrl = options.publicUrl === undefined ? undefined : parsePublicUrl(options.publicUrl);
+    this.userHome = options.userHome ?? homedir();
+    this.tailscaleOptions = options.tailscale;
+    this.configuredHosts = new Set((options.hosts ?? options.edge?.hosts ?? []).map((h) => h.toLowerCase()));
     this.terminals = new TerminalHost({
       onClosed: (info, reason) => void this.store.append([{ type: "terminal.closed", run_id: null, task_id: null, actor: { kind: "system", component: "terminal-host" }, payload: { workspace_id: info.workspace_id, terminal_id: info.id, reason } }]),
     });
@@ -179,6 +200,38 @@ export class Daemon {
     return this.listening;
   }
 
+  /**
+   * Looks at Tailscale (read-only, best effort) and, when `tailscale serve` already shares this port over HTTPS and no
+   * public address was set, uses that address for phone links and lets its tailnet name be a Host. Cached for 5 seconds.
+   * Behind nginx the Host list was written at start, so a name found later needs a restart (`restart` is true then).
+   */
+  async connectInfo(force = false): Promise<{ info: TailscaleInfo; restart: boolean }> {
+    const port = Number(new URL(this.listening ?? `http://${HOST}:${this.port}`).port) || this.port;
+    if (this.tailscaleOptions?.off || !port) return { info: { state: "missing" }, restart: false };
+    if (force || !this.lastConnect || Date.now() - this.lastConnect.at > 5000) {
+      this.lastConnect = { at: Date.now(), info: await detectTailscale({ ...(this.tailscaleOptions?.bin ? { bin: this.tailscaleOptions.bin } : {}), port }) };
+    }
+    const info = this.lastConnect.info;
+    let restart = false;
+    if (info.state === "ready" && info.name && info.url && !this.explicitPublicUrl) {
+      this.detectedPublicUrl = info.url;
+      this.detectedHosts.add(info.name);
+      restart = !!this.edge && !this.edgeHosts.map((h) => h.toLowerCase()).includes(info.name);
+    }
+    return { info, restart };
+  }
+
+  /** Whether each agent program is installed and answers, for the Welcome screen (never installs anything). */
+  async agentHealth(): Promise<{ id: string; ok: boolean; detail: string }[]> {
+    return Promise.all(
+      this.adapters.map(async (a) => {
+        const timeout = new Promise<{ ok: false; detail: string }>((r) => setTimeout(() => r({ ok: false, detail: "no answer" }), 5000).unref());
+        const h = await Promise.race([a.healthcheck().catch((e: unknown) => ({ ok: false, detail: e instanceof Error ? e.message : "failed" })), timeout]);
+        return { id: a.id, ok: h.ok, detail: redact(h.detail).slice(0, 200) };
+      }),
+    );
+  }
+
   async start(): Promise<void> {
     this.notifier.start();
     this.app = await buildServer(this, { behindProxy: !!this.edgeOptions });
@@ -187,11 +240,14 @@ export class Daemon {
     if (!address || typeof address === "string") throw new Error("the gateway has no TCP address");
     if (!this.edgeOptions) {
       this.listening = `http://${HOST}:${address.port}`;
+      await this.connectInfo(true);
       await this.reapEditors();
       this.resumeRuns();
       return;
     }
-    const config: EdgeConfig = { dir: join(this.paths.home, "nginx"), port: this.port, upstreamPort: address.port, token: this.token, ...(this.edgeOptions.hosts ? { hosts: this.edgeOptions.hosts } : {}), ...(this.edgeOptions.webRoot ? { webRoot: this.edgeOptions.webRoot } : {}) };
+    await this.connectInfo(true); // a tailnet name that `tailscale serve` already shares goes into nginx's Host list
+    this.edgeHosts = [...new Set([...(this.edgeOptions.hosts ?? []), ...this.detectedHosts])];
+    const config: EdgeConfig = { dir: join(this.paths.home, "nginx"), port: this.port, upstreamPort: address.port, token: this.token, ...(this.edgeHosts.length ? { hosts: this.edgeHosts } : {}), ...(this.edgeOptions.webRoot ? { webRoot: this.edgeOptions.webRoot } : {}) };
     this.edge = new Edge(this.edgeOptions.nginx, config);
     try {
       await this.edge.start();

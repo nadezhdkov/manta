@@ -10,6 +10,7 @@ import ProjectView from "./views/ProjectView.vue";
 import RunView from "./views/RunView.vue";
 import SettingsView from "./views/SettingsView.vue";
 import SignInView from "./views/SignInView.vue";
+import WelcomeView from "./views/WelcomeView.vue";
 import WorkspacesView from "./views/WorkspacesView.vue";
 
 export const router = createRouter({
@@ -21,6 +22,7 @@ export const router = createRouter({
     { path: "/workspaces/:workspaceId", name: "project", component: ProjectView, props: true, meta: { wide: true } },
     { path: "/more", name: "more", component: MoreView },
     { path: "/overview", name: "overview", component: OverviewView },
+    { path: "/welcome", name: "welcome", component: WelcomeView },
     { path: "/agents", name: "agents", component: AgentsView },
     { path: "/devices", name: "devices", component: DevicesView },
     { path: "/settings", name: "settings", component: SettingsView },

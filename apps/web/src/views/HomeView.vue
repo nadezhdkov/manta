@@ -5,7 +5,8 @@ import { Api, ApiError } from "../api/client.ts";
 import type { Project, Run } from "../api/types.ts";
 import StatusBadge from "../components/StatusBadge.vue";
 import { ago, clip, money, runStatusInfo } from "../lib/format.ts";
-import { onLiveEvent } from "../state.ts";
+import { welcomeDismissed } from "../lib/welcome.ts";
+import { onLiveEvent, session } from "../state.ts";
 
 const router = useRouter();
 const route = useRoute();
@@ -32,6 +33,8 @@ async function load(): Promise<void> {
     if (!projectId.value && projects.value[0]) projectId.value = projects.value[0].id;
     problem.value = "";
     loaded.value = true; // only after a real answer: offline, "no runs yet" would be a lie
+    // First time here with nothing set up: the owner is taken to Getting started (once; they can close it).
+    if (!projects.value.length && session.role !== "device" && !welcomeDismissed() && !route.query.new) void router.replace({ name: "welcome" });
   } catch (e) {
     problem.value = e instanceof Error ? e.message : "could not load";
   }
@@ -82,7 +85,7 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
   <p v-if="problem" class="error" role="alert">{{ problem }}</p>
 
   <section class="card new-run-card" aria-label="New run">
-    <p v-if="loaded && !projects.length" class="muted">Add a project first: a git repository on the machine running <code>mantad</code>.</p>
+    <p v-if="loaded && !projects.length" class="muted">Pick the folder with your code to get started. <RouterLink :to="{ name: 'welcome' }">Getting started</RouterLink> walks you through it.</p>
     <form v-else class="new-run-form" @submit.prevent="start">
       <div class="nr-head">
         <label for="project" class="sr">Project</label>

@@ -111,6 +111,14 @@ describe("what only the owner may do", () => {
     expect(decide(agent, "code.close")).toBe("deny");
   });
 
+  it("lets the owner look at folders and the setup to get started, and nobody else", () => {
+    for (const action of ["project.browse", "setup.read"]) {
+      expect(decide(user, action)).toBe("allow");
+      expect(decide(phone, action)).toBe("deny");
+      expect(decide(agent, action)).toBe("deny");
+    }
+  });
+
   it("lets the owner pair phones, and a phone only sign itself out", () => {
     expect(decide(user, "device.pair")).toBe("allow");
     expect(decide(phone, "device.pair")).toBe("deny");

@@ -98,6 +98,7 @@ export const defaultRules: PolicyRule[] = [
   { match: (r) => r.action === "terminal.close", effect: "deny", reason: "agents do not close terminals" },
   // Pairing phones is the owner's, at a keyboard; a phone may only sign itself out.
   ...ownerOnly(["device.pair"], "the owner pairs a phone", isUserNotMobile),
+  ...ownerOnly(["project.browse", "setup.read"], "the owner looks at folders and at the setup of this computer to get started; a phone does not", isUserNotMobile),
   { match: (r) => r.action === "device.revoke" && (isUserNotMobile(r) || (r.actor.kind === "user" && r.actor.device_id === r.resource)), effect: "allow", reason: "the owner revokes any device; a phone signs itself out" },
   { match: (r) => r.action === "device.revoke", effect: "deny", reason: "only the owner may revoke another device" },
   ...ownerOnly(["session.open"], "the user opens an agent session in a workspace"),

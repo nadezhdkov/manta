@@ -41,7 +41,10 @@ const code = { idleMs: idleMinutes * 60_000, keymap, ...(process.env.MANTA_VSCOD
 const https = process.env.MANTA_HTTPS === "1";
 if (process.env.MANTA_HTTPS !== undefined && !["0", "1"].includes(process.env.MANTA_HTTPS)) throw new Error(`MANTA_HTTPS must be 1 or 0, got "${process.env.MANTA_HTTPS}"`);
 
-const daemon = new Daemon({ home, port, code, https, hosts, ...(publicUrl ? { publicUrl } : {}), ...(nginx ? { edge: { nginx, hosts, ...(hasUi ? { webRoot } : {}) } } : hasUi ? { webRoot } : {}) });
+// MANTA_TAILSCALE_BIN: the tailscale program to look at (default: `tailscale` on PATH); MANTA_TAILSCALE=off: do not look.
+const tailscale = process.env.MANTA_TAILSCALE === "off" ? { off: true } : process.env.MANTA_TAILSCALE_BIN ? { bin: process.env.MANTA_TAILSCALE_BIN } : {};
+
+const daemon = new Daemon({ home, port, code, https, hosts, tailscale, ...(publicUrl ? { publicUrl } : {}), ...(nginx ? { edge: { nginx, hosts, ...(hasUi ? { webRoot } : {}) } } : hasUi ? { webRoot } : {}) });
 await daemon.start();
 if (!daemon.code.installed) console.warn(`mantad: the code editor is not installed at ${daemon.code.serverDir} (run \`MANTA_VSCODE_DIR=${daemon.code.serverDir} make vscode-install\`); everything else works`);
 // The token is never printed; it is in <home>/token (mode 0600).

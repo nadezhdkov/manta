@@ -20,6 +20,7 @@ const commands = computed<Command[]>(() => [
   { id: "agents-panel", label: "Toggle the agents panel", hint: "Layout", run: toggleAgents },
   { id: "focus", label: "Focus mode: hide or show the side panels", hint: "Layout", run: focusMode },
   { id: "reset-layout", label: "Reset panel sizes and visibility", hint: "Layout", run: resetLayout },
+  { id: "welcome", label: "Getting started", hint: "Add a project, check your agents, pair a phone", run: () => router.push({ name: "welcome" }) },
   { id: "overview", label: "Go to Overview", hint: "Usage, cost, activity", run: () => router.push({ name: "overview" }) },
   { id: "runs", label: "Go to Runs", hint: "Go", run: () => router.push({ name: "home" }) },
   { id: "workspaces", label: "Go to Workspaces", hint: "Go", run: () => router.push({ name: "workspaces" }) },

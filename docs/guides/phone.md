@@ -48,6 +48,14 @@ Nothing is published to the internet, and Manta never uses `tailscale funnel`.
    adds that name to the allowed hosts, so `MANTA_HOSTS` is not needed for it. Without it the screen shows only the
    code.
 
+   **Getting started screen.** The Getting started screen (`/welcome`, also in the command palette) shows these steps
+   with commands to copy. At start the daemon also looks, read-only, at `tailscale status --json` and
+   `tailscale serve status --json` (the program from `PATH`, or `MANTA_TAILSCALE_BIN`; `MANTA_TAILSCALE=off` turns it
+   off). When `tailscale serve` already shares Manta's port over HTTPS and `MANTA_PUBLIC_URL` is not set, that address
+   is used for the QR code and its tailnet name is accepted as a Host. Manta never runs `tailscale serve` itself.
+   Behind nginx the Host list is written at start, so a name found later needs a restart (the screen says so).
+   Not tested against a real tailnet: the tests use a fake `tailscale` program.
+
 The phone is now signed in. A phone can read and act on runs, but it cannot add projects, open the code editor, or pair
 other devices. Sign it out from **Devices** on the computer, or from the phone's own **Sign out**.
 
