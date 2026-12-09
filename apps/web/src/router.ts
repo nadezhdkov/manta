@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from "vue-router";
 import { setUnauthorizedHandler } from "./api/client.ts";
 import { forgetToken, session } from "./state.ts";
+import AgentsView from "./views/AgentsView.vue";
 import DevicesView from "./views/DevicesView.vue";
 import HomeView from "./views/HomeView.vue";
 import ProjectView from "./views/ProjectView.vue";
@@ -16,6 +17,7 @@ export const router = createRouter({
     { path: "/runs/:runRef", name: "run", component: RunView, props: true },
     { path: "/workspaces", name: "workspaces", component: WorkspacesView },
     { path: "/workspaces/:workspaceId", name: "project", component: ProjectView, props: true, meta: { wide: true } },
+    { path: "/agents", name: "agents", component: AgentsView },
     { path: "/devices", name: "devices", component: DevicesView },
     { path: "/settings", name: "settings", component: SettingsView },
     { path: "/sign-in", name: "sign-in", component: SignInView, meta: { public: true } },

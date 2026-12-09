@@ -45,20 +45,19 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
 <template>
   <p v-if="problem" class="error" role="alert">{{ problem }}</p>
   <p v-if="loaded && !workspaces.length" class="muted">No workspaces yet. Each run creates one: a git worktree on its own <code>manta/…</code> branch.</p>
-  <section v-for="g in groups" v-show="g.items.length" :key="g.project.id" class="card">
+  <section v-for="g in groups" v-show="g.items.length" :key="g.project.id" class="list-section" :aria-label="g.project.name">
     <h2>{{ g.project.name }}</h2>
-    <ul class="list">
-      <li v-for="i in g.items" :key="i.workspace.id" class="row plain stack">
-        <span class="row-main">
+    <ul class="rows">
+      <li v-for="i in g.items" :key="i.workspace.id" class="ws-row">
+        <RouterLink :to="{ name: 'project', params: { workspaceId: i.workspace.id } }" class="ws-main">
           <strong>{{ i.workspace.branch ?? i.workspace.name }}</strong>
-          <code class="muted">{{ i.workspace.path }}</code>
           <span class="muted small">{{ i.workspace.kind }} · held by {{ i.workspace.holder }} · created {{ ago(i.workspace.created_at) }}</span>
-        </span>
-        <span class="row-side">
-          <RouterLink :to="{ name: 'project', params: { workspaceId: i.workspace.id } }" class="button primary">Open</RouterLink>
+        </RouterLink>
+        <span class="ws-runs">
           <RouterLink v-for="r in i.runs" :key="r.id" :to="{ name: 'run', params: { runRef: r.name } }" class="chip">
             {{ r.name }} <StatusBadge :info="runStatusInfo(r.status)" />
           </RouterLink>
+          <RouterLink :to="{ name: 'project', params: { workspaceId: i.workspace.id } }" class="button primary">Open</RouterLink>
         </span>
       </li>
     </ul>
