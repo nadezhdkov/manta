@@ -1,7 +1,8 @@
 /* Manta: deep water, one lavender accent (docs/brand.md). Dark by default, light follows the system. */
 /* Manta: deep water and one turquoise accent (docs/brand.md). Colours are tokens defined per theme in styles/themes.css. */
 :root {
-  --radius: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
   --font: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --ease: 180ms ease-out;
@@ -355,7 +356,7 @@ button, .button { border-radius: 8px; }
 .row-meta { grid-column: 1 / -1; }
 
 /* The work area: tabs, the editor (or the review) in the middle, agents on the right, the flow underneath */
-.project { display: grid; grid-template-columns: minmax(0, 1fr) var(--agents-w, 352px); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "tabs agents" "main agents" "flow flow"; height: 100%; min-height: 0; }
+.project { display: grid; grid-template-columns: minmax(0, 1fr) var(--agents-w, 352px); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "work agents" "flow flow"; height: 100%; min-height: 0; }
 .work-tabs { grid-area: tabs; display: flex; align-items: center; gap: 0.25rem; padding: 0 0.75rem; border-bottom: 1px solid var(--line); background: var(--surface); min-width: 0; }
 .work-tab { min-height: 0; padding: 0.55rem 0.9rem; border: 0; border-radius: 0; background: transparent; color: var(--muted); border-bottom: 2px solid transparent; }
 .work-tab:hover { color: var(--text); }
@@ -414,7 +415,7 @@ button, .button { border-radius: 8px; }
   .tabbar a { display: grid; justify-items: center; gap: 0.15rem; padding: 0.55rem 0.25rem; color: var(--muted); text-decoration: none; font-size: 0.75rem; min-height: 56px; }
   .tabbar a.router-link-exact-active, .tabbar a.here { color: var(--accent); }
   .tabbar .nav-icon { width: 22px; height: 22px; }
-  .project { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto; grid-template-areas: "tabs" "main" "agents" "flow"; height: auto; }
+  .project { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; grid-template-areas: "work" "agents" "flow"; height: auto; }
   .agent-pane { border-left: 0; border-top: 1px solid var(--line); }
   .work-title { display: none; }
   .row-link { grid-template-columns: minmax(0, 1fr) auto; } .row-text { grid-column: 1 / -1; grid-row: 2; }
@@ -460,10 +461,50 @@ button, .button { border-radius: 8px; }
 .flow-toggle:hover { color: var(--text); }
 @media (min-width: 768px) {
   .shell.no-sidebar { grid-template-columns: 0 minmax(0, 1fr); }
-  .project.no-agents { grid-template-columns: minmax(0, 1fr); grid-template-areas: "tabs" "main" "flow"; }
+  .project.no-agents { grid-template-columns: minmax(0, 1fr); grid-template-areas: "work" "flow"; }
   .agent-pane.collapsed { display: none; }
 }
 @media (max-width: 767px) {
   .resizer, .shell > .topbar > .panel-toggle, .work-tabs-end > .panel-toggle { display: none; }
 }
 @media (min-width: 768px) { .page.wide { grid-template-rows: minmax(0, 1fr); align-content: stretch; } }
+
+/* ===== Rounded and floating (the look of the references: a thin icon rail, separate rounded panels with room between them) ===== */
+.rail, .lights { display: none; }
+.work-card { grid-area: work; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
+.work-card > .work-tabs { grid-area: auto; flex: none; background: transparent; }
+.work-card > .work-main { grid-area: auto; flex: 1 1 auto; }
+.card, .rows, .palette, .menu-pop, .agent-pane > section, .flow-area { border-radius: var(--radius-lg); }
+.side-count { margin-left: 0.3rem; padding: 0 0.4rem; border-radius: 999px; background: var(--raised); color: var(--muted); font-size: 0.7rem; letter-spacing: 0; }
+@media (min-width: 768px) {
+  .shell { grid-template-columns: 56px var(--sidebar-w, 224px) minmax(0, 1fr); grid-template-areas: "top top top" "rail side banner" "rail side main"; background: var(--bg); }
+  .shell.out { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "banner" "main"; }
+  .shell.no-sidebar { grid-template-columns: 56px 0 minmax(0, 1fr); }
+  .shell.out .rail { display: none; }
+  .topbar { border-bottom: 0; background: transparent; padding: 0.55rem 1rem 0.4rem; gap: 0.9rem; }
+  .topbar .brand { width: auto; }
+  .topbar-end { gap: 0.5rem; }
+  .lights { display: flex; align-items: center; gap: 8px; margin-right: 0.2rem; }
+  .light { width: 12px; height: 12px; min-height: 0; padding: 0; border: 0; border-radius: 50%; opacity: 0.9; transition: opacity var(--ease), transform var(--ease); }
+  .light:hover { opacity: 1; transform: scale(1.15); }
+  .light[aria-pressed="false"] { opacity: 0.35; }
+  .light.red { background: var(--danger); } .light.yellow { background: var(--attention); } .light.green { background: var(--ok); }
+  .rail { grid-area: rail; display: flex; flex-direction: column; align-items: center; gap: 0.35rem; padding: 0.3rem 0 0.9rem; min-height: 0; }
+  .rail-btn { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius); color: var(--muted); text-decoration: none; }
+  .rail-btn .nav-icon { width: 21px; height: 21px; }
+  .rail-btn:hover { background: var(--raised); color: var(--text); }
+  .rail-btn.router-link-exact-active, .rail-btn.here { background: var(--raised); color: var(--accent); }
+  .rail-new { background: var(--accent); color: var(--on-accent); margin-bottom: 0.5rem; }
+  .rail-new:hover, .rail-new.router-link-exact-active { background: var(--accent-deep); color: var(--on-accent); }
+  .shell:not(.no-sidebar) .rail-new { display: none; }
+  .rail-gap { flex: 1; }
+  .sidebar { margin: 0 0 8px; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 0.8rem 0.6rem; }
+  .shell > .page { margin: 0 8px 8px; }
+  .shell > .page:not(.wide) { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+  .shell > .page.wide { overflow: hidden; border-radius: var(--radius-lg); }
+  .project { gap: 8px; }
+  .agent-pane { border-left: 0; background: transparent; padding: 0; }
+  .resize-agents { margin-left: -7px; }
+  .flow-area { border: 1px solid var(--line); background: var(--surface); }
+}
+@media (max-width: 767px) { .card, .rows { border-radius: var(--radius); } }
