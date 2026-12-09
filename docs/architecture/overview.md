@@ -72,6 +72,7 @@ Status: accepted, nothing implemented yet. Built on [ADR 0002](../decisions/0002
   also needs Node 24 to build.)
 - Web: Vue 3, Vite, Pinia, Vue Flow, Tailwind 4, vue-i18n (Navarch's), plus xterm.js and Monaco (Orca's choices).
 - Terminal host: `node-pty` in a separate process so the daemon can restart without killing shells.
+  **Status (2026-12-09):** `@manta/terminal` runs `node-pty` inside the daemon for now; terminals survive a page reload, not a daemon restart. The separate process is still to do.
 - Storage: SQLite (`node:sqlite`), state under `~/.manta/` (`MANTA_HOME` to change it).
 - VS Code: see [research/vscode.md](../research/vscode.md).
 

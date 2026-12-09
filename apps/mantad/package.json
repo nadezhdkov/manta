@@ -18,6 +18,7 @@
     "@manta/flow-engine": "workspace:*",
     "@manta/orchestrator": "workspace:*",
     "@manta/policy": "workspace:*",
+    "@manta/terminal": "workspace:*",
     "@manta/runner": "workspace:*",
     "fastify": "5.12.8",
     "zod": "~4.6.7"

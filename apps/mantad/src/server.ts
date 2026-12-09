@@ -6,6 +6,7 @@ import { OrchestratorError } from "@manta/orchestrator";
 import { toplevel } from "@manta/runner";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { z } from "zod";
+import { TerminalError } from "@manta/terminal";
 import type { Daemon } from "./daemon.ts";
 import { RateLimiter } from "./rate-limit.ts";
 import { CodeHostError, WORKSPACE_ID } from "./code-host.ts";
@@ -277,6 +278,92 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     const decision = daemon.policy.decide(actorOf(req), "code.close", ws.id, { autonomyLevel: 0 });
     if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
     return { closed: await daemon.code.close(ws.id, "user") };
+  });
+
+  // --- terminals of a workspace (M2) ---
+  const terminalOf = (req: FastifyRequest) => {
+    const { tid } = req.params as { tid: string };
+    try {
+      return daemon.terminals.info(tid);
+    } catch (err) {
+      if (err instanceof TerminalError) throw new HttpError(404, err.code, err.message);
+      throw err;
+    }
+  };
+  const allow = (req: FastifyRequest, action: string, resource: string): void => {
+    const decision = daemon.policy.decide(actorOf(req), action, resource, { autonomyLevel: 0 });
+    if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
+  };
+  app.get("/api/workspaces/:id/terminals", async (req) => {
+    const ws = workspaceOf(req);
+    allow(req, "terminal.use", ws.id);
+    return daemon.terminals.list(ws.id);
+  });
+  app.post("/api/workspaces/:id/terminals", async (req, reply) => {
+    const ws = workspaceOf(req);
+    allow(req, "terminal.open", ws.id);
+    const body = (req.body ?? {}) as { cols?: number; rows?: number };
+    try {
+      const info = daemon.terminals.open(ws.id, ws.path, body.cols ?? 80, body.rows ?? 24);
+      store.append([{ type: "terminal.opened", run_id: null, task_id: null, actor: actorOf(req), payload: { workspace_id: ws.id, terminal_id: info.id } }]);
+      return reply.code(201).send(info);
+    } catch (err) {
+      if (err instanceof TerminalError) throw new HttpError(err.code === "too_many" ? 429 : err.code === "bad_size" ? 400 : 502, err.code, err.message);
+      throw err;
+    }
+  });
+  app.post("/api/terminals/:tid/input", async (req) => {
+    const t = terminalOf(req);
+    allow(req, "terminal.use", t.workspace_id);
+    const data = (req.body as { data?: unknown } | undefined)?.data;
+    if (typeof data !== "string" || data.length === 0 || data.length > 65536) throw new HttpError(400, "bad_input", "send `data`, a string of up to 64 KiB");
+    daemon.terminals.write(t.id, data);
+    return { ok: true };
+  });
+  app.post("/api/terminals/:tid/resize", async (req) => {
+    const t = terminalOf(req);
+    allow(req, "terminal.use", t.workspace_id);
+    const { cols, rows } = (req.body ?? {}) as { cols?: number; rows?: number };
+    try {
+      return daemon.terminals.resize(t.id, Number(cols), Number(rows));
+    } catch (err) {
+      if (err instanceof TerminalError) throw new HttpError(400, err.code, err.message);
+      throw err;
+    }
+  });
+  app.delete("/api/terminals/:tid", async (req) => {
+    const t = terminalOf(req);
+    allow(req, "terminal.close", t.workspace_id);
+    daemon.terminals.close(t.id, "user");
+    return { closing: true };
+  });
+  /** The terminal's output as server-sent events: what it kept after `after` (or Last-Event-ID), then live. `exit` ends it. */
+  app.get("/api/terminals/:tid/stream", async (req, reply) => {
+    const t = terminalOf(req);
+    allow(req, "terminal.use", t.workspace_id);
+    const header = Number(req.headers["last-event-id"]);
+    const after = Number((req.query as { after?: string }).after ?? (Number.isFinite(header) ? header : 0)) || 0;
+    reply.hijack();
+    const res = reply.raw;
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive", "x-accel-buffering": "no" });
+    const a = actorOf(req);
+    streams.set(res, a.kind === "user" ? a.device_id : undefined);
+    res.write(": connected\n\n");
+    const off = daemon.terminals.attach(t.id, after, (c) => {
+      if (c.data === "") {
+        res.write(`id: ${c.seq}\nevent: exit\ndata: {}\n\n`);
+        res.end();
+        return;
+      }
+      res.write(`id: ${c.seq}\nevent: output\ndata: ${JSON.stringify(c.data)}\n\n`);
+      if (res.writableLength > STREAM_BACKLOG_LIMIT) res.destroy();
+    });
+    const heartbeat = setInterval(() => res.write(": keep-alive\n\n"), HEARTBEAT_MS);
+    req.raw.on("close", () => {
+      streams.delete(res);
+      clearInterval(heartbeat);
+      off();
+    });
   });
 
   // --- flows: what a run does, so a client can draw it ---

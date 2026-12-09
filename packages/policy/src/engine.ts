@@ -83,6 +83,10 @@ export const defaultRules: PolicyRule[] = [
   ...ownerOnly(["code.open"], "the user opens the code editor of a workspace", isUserNotMobile),
   { match: (r) => r.action === "code.close" && (isUser(r) || isSystem(r)), effect: "allow", reason: "the editor is closed by the user, or by the daemon when it is idle or stopping" },
   { match: (r) => r.action === "code.close", effect: "deny", reason: "agents do not close editors" },
+  // A terminal is a shell with the owner's rights: the owner opens it and types in it, at a keyboard (phones come later, with their own key row).
+  ...ownerOnly(["terminal.open", "terminal.use"], "the user opens and types in a terminal of a workspace", isUserNotMobile),
+  { match: (r) => r.action === "terminal.close" && (isUser(r) || isSystem(r)), effect: "allow", reason: "a terminal is closed by the user, or by the daemon when it stops" },
+  { match: (r) => r.action === "terminal.close", effect: "deny", reason: "agents do not close terminals" },
   // Pairing phones is the owner's, at a keyboard; a phone may only sign itself out.
   ...ownerOnly(["device.pair"], "the owner pairs a phone", isUserNotMobile),
   { match: (r) => r.action === "device.revoke" && (isUserNotMobile(r) || (r.actor.kind === "user" && r.actor.device_id === r.resource)), effect: "allow", reason: "the owner revokes any device; a phone signs itself out" },

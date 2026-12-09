@@ -6,7 +6,7 @@ Milestones are in [CHARTER.md](../CHARTER.md), section 5. Status:
 |---|---|---|
 | M0 | Documentation: charter, research, architecture, first decisions | done |
 | M1 | Spike: three surfaces, one daemon | **done** (2026-12-09) |
-| M2 | Workbench | not started |
+| M2 | Workbench | in progress |
 | M3 | Mobile | not started |
 | M4 | Flows everywhere | not started |
 | M5 | v1.0 | not started |
@@ -40,3 +40,21 @@ Goal: prove the thesis end to end on the smallest surface.
 Exit: a run started from the phone, its agent editing files, the same files changing live in VS Code on the desktop.
 
 **Exit met (2026-12-09, reported by the owner in chat):** a run started from a real phone over the tailnet ran to success, and the owner watched the agent's files change live in the VS Code editor on the desktop. M1 is closed. Carried over, not blocking: Web Push, token expiry and the offline shell (M1 #9 part B), the VS Code "Setup VS Code Web" walkthrough tab, IntelliJ's rounded panels, and a phone code viewer (ADR 0003, M3). Not reported by the owner: scanning the pairing QR code on a real phone.
+
+## M2 plan
+
+Goal ([CHARTER.md](../CHARTER.md) §5): interactive workspaces: terminals that survive a reload, agent chat, diff review with
+notes sent back to the agent, and a run that a person can take over. Proposed (nothing here is decided beyond what is marked
+done; the order can change):
+
+| # | Pull request | Notes |
+|---|---|---|
+| 1 | Terminal host and API | **Done in this pull request:** `@manta/terminal` (`node-pty` 1.1.0, approved by the owner on 2026-12-09; it is compiled on install, so a C++ toolchain, make and Python are needed, and pnpm's `allowBuilds` names it): a shell per terminal in the workspace folder, a small environment (no daemon secrets), 256 KiB of scrollback replayed to a page that attaches again, resize, close, 8 per workspace. API: open, list, input, resize, close and an event stream per terminal; events `terminal.opened` / `terminal.closed` (what is typed is never logged); policy `terminal.open` / `terminal.use` for the owner at a keyboard (not a phone, not an agent). **Not yet:** a separate host process (today terminals survive a page reload, not a daemon restart), the web panel, phones. |
+| 2 | Terminal panel in the web UI | xterm.js in the Project tab under the editor, tabs per terminal, reattach on reload; a key row for phones |
+| 3 | Diff review | the workspace's changes against its base, per file, comments on lines |
+| 4 | Notes back to the agent | the comments of #3 sent to the run's agent as the next instruction (`run.message`) |
+| 5 | Take over a run | pause the agent, the human works in the workspace (`workspace.handoff` exists in the contracts), hand back |
+| 6 | Agent chat | a conversation with Claude Code or Codex in a workspace, apart from a Flow run |
+
+Exit: start a run, open its terminal, review the diff on a line, send a note, watch the agent change it.
+

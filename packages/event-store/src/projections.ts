@@ -233,6 +233,8 @@ export function applyEvent(db: DatabaseSync, event: MantaEvent): void {
     }
     case "code.opened":
     case "code.closed":
+    case "terminal.opened":
+    case "terminal.closed":
     case "policy.denied":
       // Recorded for the audit trail only; no projection.
       return;
