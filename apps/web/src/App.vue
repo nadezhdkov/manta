@@ -19,7 +19,7 @@ async function leave(): Promise<void> {
     </RouterLink>
     <nav v-if="session.signedIn" class="nav" aria-label="Main">
       <RouterLink to="/" :class="{ here: route.name === 'run' }">Runs</RouterLink>
-      <RouterLink to="/workspaces">Workspaces</RouterLink>
+      <RouterLink to="/workspaces" :class="{ here: route.name === 'project' }">Workspaces</RouterLink>
       <RouterLink to="/devices">Devices</RouterLink>
       <RouterLink to="/settings">Settings</RouterLink>
     </nav>
@@ -31,10 +31,10 @@ async function leave(): Promise<void> {
     </div>
   </header>
   <p v-if="session.signedIn && live.state === 'reconnecting'" class="banner" role="status">Lost the live connection to the daemon; reconnecting…</p>
-  <main class="page"><RouterView /></main>
+  <main class="page" :class="{ wide: route.meta.wide }"><RouterView /></main>
   <nav v-if="session.signedIn" class="tabbar" aria-label="Main">
     <RouterLink to="/" :class="{ here: route.name === 'run' }"><NavIcon name="runs" />Runs</RouterLink>
-    <RouterLink to="/workspaces"><NavIcon name="workspaces" />Workspaces</RouterLink>
+    <RouterLink to="/workspaces" :class="{ here: route.name === 'project' }"><NavIcon name="workspaces" />Workspaces</RouterLink>
     <RouterLink to="/devices"><NavIcon name="devices" />Devices</RouterLink>
     <RouterLink to="/settings"><NavIcon name="settings" />Settings</RouterLink>
   </nav>

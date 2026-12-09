@@ -56,6 +56,7 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
           <span class="muted small">{{ i.workspace.kind }} · held by {{ i.workspace.holder }} · created {{ ago(i.workspace.created_at) }}</span>
         </span>
         <span class="row-side">
+          <RouterLink :to="{ name: 'project', params: { workspaceId: i.workspace.id } }" class="button desktop-only">Open project</RouterLink>
           <OpenEditorButton :workspace-id="i.workspace.id" />
           <RouterLink v-for="r in i.runs" :key="r.id" :to="{ name: 'run', params: { runRef: r.name } }" class="chip">
             {{ r.name }} <StatusBadge :info="runStatusInfo(r.status)" />

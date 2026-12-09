@@ -27,6 +27,16 @@ are not open. Facts in [research/vscode.md](../research/vscode.md).
    tablets and desktops.
 5. A **Manta extension for VS Code** (M2) shows the workspace's run and agent and lets the user send it a note.
 
+## Update 2026-12-09: the editor is part of the Project tab
+
+The editor is no longer only a new browser tab: the web app's **Project** tab (`/workspaces/<id>`) embeds `/code/<id>/`
+in an iframe, with the latest run's agents, steps and approvals in a panel beside it. Same origin, so the editor's cookie
+and the daemon's checks are unchanged; "Open in VS Code" still opens a separate tab (second monitor). Phones get the
+panel only (see ADR 0004). Manta writes machine settings for each editor at every start (`EDITOR_SETTINGS` in
+`apps/mantad/src/code-host.ts`: no welcome page, tips, AI chat panel or update prompts). **Workspace Trust stays on**:
+the folder is an agent's work and the owner decides. Not done yet: the editor does not follow Manta's theme, and its
+own activity bar and layout are VS Code's.
+
 ## Alternatives
 
 - **Monaco only, like Orca.** Light, but no extensions, language servers or debugger: not what the owner asked for.

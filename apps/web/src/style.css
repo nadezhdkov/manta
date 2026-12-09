@@ -31,6 +31,8 @@ a { color: var(--accent); }
 .banner { margin: 0; padding: 0.5rem 1rem; background: var(--surface); border-bottom: 1px solid var(--attention); color: var(--attention); font-size: 0.875rem; }
 .page { max-width: 60rem; margin: 0 auto; padding: 1rem 1rem calc(2rem + env(safe-area-inset-bottom)); display: grid; gap: 1rem; }
 
+.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0.55rem 0.9rem; border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); text-decoration: none; margin-right: 0.5rem; transition: border-color var(--ease); }
+.button:hover { border-color: var(--accent); }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; box-shadow: var(--shadow); }
 .card.attention { border-color: var(--attention); }
 .card.narrow { max-width: 28rem; margin: 2rem auto; }
@@ -126,3 +128,25 @@ details > summary { cursor: pointer; color: var(--muted); }
 .pv-chips { display: flex; gap: 0.3rem; }
 .pv-chips i { width: 1.1rem; height: 0.35rem; border-radius: 999px; }
 .pv-accent { background: var(--accent); } .pv-attn { background: var(--attention); } .pv-ok { background: var(--ok); } .pv-bad { background: var(--danger); }
+
+/* The Project tab: the editor takes the window, the agents sit beside it (stacked on a phone). */
+#app { display: flex; flex-direction: column; min-height: 100dvh; }
+#app:has(.page.wide) { height: 100dvh; }
+.page.wide { max-width: none; width: 100%; padding: 0; gap: 0; flex: 1; min-height: 0; margin: 0; }
+.project { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; grid-template-rows: auto minmax(0, 1fr); height: 100%; min-height: 0; }
+.project-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.75rem; padding: 0.4rem 1rem; border-bottom: 1px solid var(--line); background: var(--surface); min-width: 0; }
+.project-bar strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.project-bar code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.project-bar-end { margin-left: auto; }
+.project-bar .editor { margin: 0; }
+.editor-pane { min-width: 0; min-height: 0; background: var(--bg); }
+.editor-frame { width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
+.agent-pane { overflow: auto; padding: 1rem; border-left: 1px solid var(--line); background: var(--surface); display: grid; gap: 0.6rem; align-content: start; min-height: 0; }
+.pad { padding: 1rem; margin: 0; }
+.agent-pane .summary { font-size: 0.8125rem; }
+@media (max-width: 767px) {
+  #app:has(.page.wide) { height: auto; }
+  .project { grid-template-columns: 1fr; grid-template-rows: auto; height: auto; }
+  .agent-pane { border-left: 0; }
+  .project-bar code { display: none; }
+}
