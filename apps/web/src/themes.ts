@@ -1,12 +1,16 @@
 import { reactive } from "vue";
 
-export type ThemeId = "manta-dark" | "manta-light" | "everest" | "autumn" | "tokyo-purple";
-/** What the user picks: a theme, or "system" (Manta dark or light, following the device). */
+export type ThemeId = "studio-dark" | "studio-light" | "manta-dark" | "manta-light" | "glass" | "terminal-grid" | "everest" | "autumn" | "tokyo-purple";
+/** What the user picks: a theme, or "system" (Studio dark or light, following the device). */
 export type ThemeChoice = ThemeId | "system";
 
 export const THEMES: ReadonlyArray<{ id: ThemeId; name: string; scheme: "dark" | "light"; blurb: string }> = [
-  { id: "manta-dark", name: "Manta Dark", scheme: "dark", blurb: "Deep water and turquoise. The default." },
-  { id: "manta-light", name: "Manta Light", scheme: "light", blurb: "The same palette on white." },
+  { id: "studio-dark", name: "Studio Dark", scheme: "dark", blurb: "Graphite and turquoise: compact and quiet. The default." },
+  { id: "studio-light", name: "Studio Light", scheme: "light", blurb: "The same layout on white." },
+  { id: "manta-dark", name: "Deep Ocean", scheme: "dark", blurb: "Deep water and turquoise: the original Manta look." },
+  { id: "manta-light", name: "Manta Light", scheme: "light", blurb: "The original palette on white." },
+  { id: "glass", name: "Glass", scheme: "dark", blurb: "Frosted panels over teal water." },
+  { id: "terminal-grid", name: "Terminal Grid", scheme: "dark", blurb: "Phosphor green, monospace, dashed boxes." },
   { id: "everest", name: "Everest", scheme: "light", blurb: "Snow, mist and mountain blue." },
   { id: "autumn", name: "Autumn", scheme: "light", blurb: "Parchment, maple and evergreen." },
   { id: "tokyo-purple", name: "Tokyo Purple", scheme: "dark", blurb: "Night violet, in the JetBrains style." },
@@ -34,7 +38,7 @@ export function stored(): ThemeChoice {
 
 /** The theme that is actually shown for a choice. */
 export function resolveTheme(choice: ThemeChoice, dark: boolean = prefersDark()): ThemeId {
-  return choice === "system" ? (dark ? "manta-dark" : "manta-light") : choice;
+  return choice === "system" ? (dark ? "studio-dark" : "studio-light") : choice;
 }
 
 /** Puts a choice on the page: the `data-theme` attribute and the browser's address-bar colour. */
