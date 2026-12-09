@@ -190,6 +190,34 @@ describe("a prompt run in a workspace", () => {
   });
 });
 
+describe("chat with the agent", () => {
+  it("sends a message as a turn that resumes the workspace's session, and lists the turns", async () => {
+    const seen: { resumeToken?: string; resumePrompt?: string; instructions: string }[] = [];
+    const handler: Handler = (ctx, io) => {
+      seen.push({ ...(ctx.resumeToken ? { resumeToken: ctx.resumeToken } : {}), ...(ctx.resumePrompt ? { resumePrompt: ctx.resumePrompt } : {}), instructions: ctx.instructions });
+      if (ctx.profile.id !== "chat") {
+        io.emit({ kind: "resume_token", token: "sess-1" });
+        return writesOk(ctx, io);
+      }
+      return { ...ok, summary: `you said: ${seen.length}` };
+    };
+    const { call } = await start(handler);
+    const added = await call("POST", "/api/projects", { path: repo() });
+    const started = await call("POST", "/api/runs", { project_id: added.body.id, prompt: "p" });
+    const finished = await until(() => call("GET", `/api/runs/${started.body.id}`), (r) => r.body.run.status === "done");
+    const ws = finished.body.workspace.id;
+
+    expect((await call("POST", `/api/workspaces/${ws}/chat`, { message: "  " })).status).toBe(400);
+    const turn = await call("POST", `/api/workspaces/${ws}/chat`, { message: "what did you change?" });
+    expect(turn.status).toBe(202);
+    await until(() => call("GET", `/api/runs/${turn.body.id}`), (r) => r.body.run.status === "done");
+    const turns = (await call("GET", `/api/workspaces/${ws}/chat`)).body;
+    expect(turns).toHaveLength(1);
+    expect(turns[0]).toMatchObject({ message: "what did you change?", status: "done", reply: "you said: 2" });
+    expect(seen[1]).toMatchObject({ resumeToken: "sess-1", resumePrompt: "what did you change?" });
+  });
+});
+
 describe("restart", () => {
   it("picks up a run the daemon was stopped in, and finishes it", async () => {
     let release!: (r: TaskResult) => void;

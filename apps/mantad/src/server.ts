@@ -317,6 +317,33 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     return reply.code(202).send(run);
   });
 
+  /**
+   * Chat with the agent in a workspace (M2 #6). A turn is a run of the `chat` Flow whose prompt is the message; it resumes
+   * the agent's earlier session in this workspace. The turns are those runs, oldest first, with the agent's reply.
+   */
+  app.get("/api/workspaces/:id/chat", async (req) => {
+    const ws = workspaceOf(req);
+    return store
+      .listRuns(500)
+      .filter((r) => r.workspace_id === ws.id && r.flow_name === "chat")
+      .reverse()
+      .map((r) => {
+        const task = store.tasksOfRun(r.id).at(-1);
+        return { run_id: r.id, run: r.name, status: r.status, message: r.prompt, reply: task?.summary ?? null, error: task?.error ?? null, cost: r.cost_total, created_at: r.created_at };
+      });
+  });
+  app.post("/api/workspaces/:id/chat", async (req, reply) => {
+    const ws = workspaceOf(req);
+    const actor = actorOf(req);
+    const decision = daemon.policy.decide(actor, "run.message", ws.id, { autonomyLevel: 0 });
+    if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
+    const body = (req.body ?? {}) as { message?: unknown; adapter?: unknown };
+    if (typeof body.message !== "string" || !body.message.trim()) throw new HttpError(400, "bad_message", "write a message");
+    const run = await orchestrator.startRun({ project_id: ws.project_id, workspace_id: ws.id, flow: "chat", prompt: body.message.slice(0, 20_000), ...(typeof body.adapter === "string" ? { adapter: body.adapter } : {}) }, actor);
+    daemon.driveInBackground(run.id);
+    return reply.code(202).send(run);
+  });
+
   // --- terminals of a workspace (M2) ---
   const terminalOf = (req: FastifyRequest) => {
     const { tid } = req.params as { tid: string };

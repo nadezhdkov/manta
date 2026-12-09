@@ -28,7 +28,21 @@ export const implementer: Profile = {
   ].join("\n"),
 };
 
-export const PROFILES: ReadonlyMap<string, Profile> = new Map([implementer].map((p) => [p.id, p]));
+/** A conversation turn: answers the owner and may change files when asked. Nothing verifies the turn afterwards. */
+export const chat: Profile = {
+  id: "chat",
+  edits: true,
+  role: "Talk with the owner about the workspace and make the changes they ask for.",
+  instructions: [
+    "You are the Manta chat agent, talking with the owner in a git worktree. The owner's messages are in <task> tags.",
+    "Rules:",
+    "- Only change files inside the current working directory, and only when the owner asks for a change.",
+    ...COMMON,
+    "- Answer the question asked, briefly. If a change was asked, make it and say which files changed.",
+  ].join("\n"),
+};
+
+export const PROFILES: ReadonlyMap<string, Profile> = new Map([implementer, chat].map((p) => [p.id, p]));
 
 /**
  * The profile's rules, the commands the grant allows, the task, then inputs from earlier nodes. The task may quote an

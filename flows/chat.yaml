@@ -1,0 +1,15 @@
+# One turn of a conversation with an agent in a workspace: no checks, no fix loop. Each turn is a run that resumes the
+# agent's earlier session in the same workspace (M2 #6).
+apiVersion: manta/v1
+kind: Flow
+metadata:
+  name: chat
+  description: One turn of a conversation with an agent in an existing workspace.
+
+nodes:
+  - id: reply
+    type: agent
+    profile: chat
+
+edges:
+  - reply
