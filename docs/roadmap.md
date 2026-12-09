@@ -76,3 +76,22 @@ marked done, and #1 needs the owner's decision before any code.** The order can 
 
 Exit: from a real phone, get a notification that a run needs approval, open it, read the diff, send a note, chat with the agent,
 and (with the grant) run a command in the terminal using the key row.
+
+## Studio redesign
+
+Decided by the owner on 2026-12-09 ([ADR 0009](decisions/0009-studio-interface.md)): style C (Minimal, graphite and turquoise) is the
+default, A, B and D become themes, the shell is a studio (sidebar, editor tabs with a terminal dock, agents panel), the phone gets
+its own layout. It goes **before the rest of M3** (the phone terminal is built inside the new mobile layout), in small pull
+requests with the owner merging between them. Proposed order; nothing here is done:
+
+| # | Pull request | Notes |
+|---|---|---|
+| R1 | This documentation | ADR 0009 (accepted); ADR 0010 native app shell and ADR 0011 modules (proposed, with what is true and what each costs) |
+| R2 | Themes and tokens | Studio Dark and Studio Light (style C) as the default; Deep Ocean (A), Glass (B) and Terminal Grid (D) as themes with their surface rules; the editor and terminal read the same tokens; `docs/brand.md` updated |
+| R3 | The shell | Sidebar (projects, workspaces, sessions, recent runs), top bar with a command palette, centre and right regions, the panels registry; Home, Run, Workspaces and Project become views of it, same URLs |
+| R4 | Editor and terminal in the shell | Editor tabs (files, review, graph) with the terminal dock below, the editor's chrome reduced as far as its settings allow |
+| R5 | Agents panel and the graph as a workspace | Per agent: conversation (chat), activity, tools, changes; the graph's nodes open tasks, checks and diffs |
+| R6 | The phone's own layout | Bottom bar, full-screen panels, then M3 #3 (terminal with a key row) in it |
+
+After R6 the rest of M3 (Web Push, offline shell, the phone code viewer, the relay) continues; ADR 0010 and ADR 0011 are decided
+with the owner when the shell exists.

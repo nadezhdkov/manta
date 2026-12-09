@@ -10,7 +10,7 @@
 | [Research: VS Code](research/vscode.md) | written |
 | [Feature comparison: what Manta keeps](research/comparison.md) | written |
 | [Architecture overview](architecture/overview.md) | accepted |
-| [Decisions](decisions/) 0001–0007 | accepted |
+| [Decisions](decisions/) 0001–0009 | accepted (0010 native app shell and 0011 modules are proposed) |
 | [Roadmap](roadmap.md) | M0 done, M1 next |
 | [Visual identity](brand.md) | accepted |
 | [Workflow](development/workflow.md) | accepted |
