@@ -1,0 +1,74 @@
+name: Desktop
+
+# Builds the desktop app (apps/desktop, ADR 0010) on each OS it targets. It only builds and keeps the installers as
+# workflow artifacts for a week: nothing is published or released by it (a release is the owner's decision).
+# It is separate from `CI` on purpose: a failure here (for example a platform nobody has run Manta on yet) does not
+# block `verify`. Run it by hand from the Actions tab (workflow_dispatch), or by touching the desktop code.
+
+on:
+  pull_request:
+    paths:
+      - "apps/desktop/**"
+      - "apps/mantad/**"
+      - "apps/web/**"
+      - ".github/workflows/desktop.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/desktop/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: desktop (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-latest }
+          - { name: macos (arm64), os: macos-latest }
+          - { name: windows, os: windows-latest }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tauri's Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf
+      # `make` is not on the Windows runner, so the steps below call pnpm and node as the Makefile does.
+      - uses: ./.github/actions/setup
+        with:
+          install: "false"
+      - run: pnpm install --frozen-lockfile
+      - name: Rust (preinstalled on the runner)
+        run: rustup show && cargo --version
+      - name: Rust unit tests
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+      - name: Staging script tests
+        run: node --test apps/desktop/scripts/
+      - name: Build the web UI
+        run: pnpm web:build
+      - name: Build the installer
+        run: |
+          node apps/desktop/scripts/stage-daemon.mjs
+          pnpm --filter @manta/desktop build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: manta-desktop-${{ runner.os }}
+          path: apps/desktop/src-tauri/target/release/bundle/**
+          if-no-files-found: error
+          retention-days: 7
