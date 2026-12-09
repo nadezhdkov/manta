@@ -5,8 +5,9 @@ import type { RunDetail, Workspace } from "../api/types.ts";
 import OpenEditorButton from "../components/OpenEditorButton.vue";
 import RunSteps from "../components/RunSteps.vue";
 import StatusBadge from "../components/StatusBadge.vue";
+import TerminalPanel from "../components/TerminalPanel.vue";
 import { ago, isTerminalRun, money, runStatusInfo } from "../lib/format.ts";
-import { onLiveEvent } from "../state.ts";
+import { onLiveEvent, session } from "../state.ts";
 import { editorTheme, theme } from "../themes.ts";
 
 const props = defineProps<{ workspaceId: string }>();
@@ -18,6 +19,9 @@ const actionError = ref("");
 /** The editor's address once the daemon has started it; empty while starting. */
 const editorUrl = ref("");
 const editorProblem = ref("");
+/** The terminal dock: for the owner at a keyboard (the daemon refuses phones and agents, so they do not see the button). */
+const showTerminal = ref(false);
+const canTerminal = computed(() => session.role !== "device");
 
 const run = computed(() => detail.value?.run);
 const active = computed(() => !!run.value && !isTerminalRun(run.value.status));
@@ -96,7 +100,7 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
     <header class="project-bar">
       <strong>{{ workspace?.branch ?? workspace?.name ?? "Project" }}</strong>
       <code v-if="workspace" class="muted small">{{ workspace.path }}</code>
-      <span class="project-bar-end"><OpenEditorButton v-if="workspace" :workspace-id="workspace.id" /></span>
+      <span class="project-bar-end"><button v-if="canTerminal && showEditor" type="button" class="link" :aria-pressed="showTerminal" @click="showTerminal = !showTerminal">{{ showTerminal ? "Hide terminal" : "Terminal" }}</button> <OpenEditorButton v-if="workspace" :workspace-id="workspace.id" /></span>
     </header>
 
     <section v-if="showEditor" class="editor-pane" aria-label="Code editor">
@@ -105,6 +109,7 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
       </p>
       <p v-else-if="!editorUrl" class="muted pad" role="status">Starting VS Code… (a few seconds the first time)</p>
       <iframe v-else :src="editorUrl" title="VS Code" class="editor-frame" allow="clipboard-read; clipboard-write"></iframe>
+      <TerminalPanel v-if="showTerminal && canTerminal" :workspace-id="props.workspaceId" />
     </section>
 
     <aside class="agent-pane" aria-label="Agents and run">

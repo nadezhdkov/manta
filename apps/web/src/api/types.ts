@@ -13,6 +13,7 @@ export type Device = { id: string; name: string; paired_at: string; revoked_at: 
 /** Who the token in use belongs to. */
 export type Me = { role: "owner" } | { role: "device"; device: Device };
 export type Project = { id: string; name: string; repo: string | null; path: string; added_at: string; removed_at: string | null };
+export type TerminalInfo = { id: string; workspace_id: string; cwd: string; cols: number; rows: number; created_at: string; exited: boolean };
 export type Workspace = {
   id: string;
   project_id: string;
