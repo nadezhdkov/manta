@@ -108,6 +108,26 @@ describe("a run of the task Flow", () => {
     expect(contexts[1]?.instructions).toContain('<input name="previous_failures">');
   });
 
+  it("does not call a run done when the agent changed nothing, even if the checks pass", async () => {
+    // No verify commands: the checks cannot fail, so only "nothing changed" can stop the run from ending as done.
+    const { store, orch, contexts } = setup(() => ok, repo(null));
+    const run = await orch.startRun(request, user);
+    await orch.drive(run.id);
+    expect(store.getRun(run.id)?.status).toBe("failed");
+    const verifications = store.tasksOfRun(run.id).filter((t) => t.node_id === "verify");
+    expect(verifications).toHaveLength(3);
+    expect(verifications[0]?.outputs).toMatchObject({ passed: false, blocking_failures: [expect.stringContaining("nothing changed")] });
+    expect(contexts[1]?.instructions).toContain("nothing changed"); // the agent is told, like for any failed check
+  });
+
+  it("finishes done when the agent changed something and there is no check to fail", async () => {
+    const { store, orch } = setup(writesOk, repo(null));
+    const run = await orch.startRun(request, user);
+    await orch.drive(run.id);
+    expect(store.getRun(run.id)?.status).toBe("done");
+    expect(store.tasksOfRun(run.id).find((t) => t.node_id === "verify")?.outputs).toMatchObject({ passed: true, blocking_failures: [] });
+  });
+
   it("fails the run when the fix loop is exhausted", async () => {
     const { store, orch } = setup(() => ok);
     const run = await orch.startRun(request, user);

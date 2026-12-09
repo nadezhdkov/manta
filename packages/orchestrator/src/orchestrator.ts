@@ -393,21 +393,27 @@ export class Orchestrator {
     const project = store.getProject(ws.project_id)!;
     // The checks come from the base commit, never from the workspace the agent changed.
     const config = await readProjectConfig(project.path, ws.base_commit!);
+    const files = await changedFiles(ws.path, ws.base_commit!);
     const report = await verify({
       cwd: ws.path,
       checks: config.verify,
-      changedFiles: await changedFiles(ws.path, ws.base_commit!),
+      changedFiles: files,
       protectedPaths: run.protected_paths,
       env: minimalEnv(),
       timeoutMs: this.d.verifyTimeoutMs ?? 10 * 60_000,
       onOutput: () => {},
       signal,
     });
+    // Checks that pass on an unchanged workspace say nothing about the request: an agent that changed nothing (it could
+    // not, or it stopped early) must not end the run as done. The agent is told, like for any failed check, and the fix
+    // loop's limit ends the run as failed if it keeps changing nothing.
+    const blocking = files.length ? report.blocking_failures : ["nothing changed: no file in the workspace differs from the base commit, so the request is not done. If the change could not be made, say why in the summary."].concat(report.blocking_failures);
+    const passed = report.passed && files.length > 0;
     return {
       status: signal.aborted ? "failed" : "succeeded",
-      summary: report.passed ? "all required checks passed" : `${report.blocking_failures.length} blocking failure(s)`,
+      summary: passed ? "all required checks passed" : `${blocking.length} blocking failure(s)`,
       ...(signal.aborted ? { error: { kind: "cancelled" as const, message: "cancelled" } } : {}),
-      outputs: { passed: report.passed, blocking_failures: report.blocking_failures, warnings: report.warnings, checks: report.checks },
+      outputs: { passed, blocking_failures: blocking, warnings: report.warnings, checks: report.checks },
     };
   }
 

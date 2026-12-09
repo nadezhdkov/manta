@@ -94,7 +94,7 @@ export class AgentRuntime {
             else if (event.kind === "progress") {
               publish({ type: "task.progress", payload: { message: redact(event.message), ...(event.tool ? { tool: event.tool } : {}) } });
             } else if (event.kind === "denied") {
-              publish({ type: "policy.denied", payload: { action: `tool.${event.tool}`, resource: redact(event.input), reason: "not in the tool grant" } });
+              publish({ type: "policy.denied", payload: { action: `tool.${event.tool}`, resource: redact(event.input), reason: "the agent was denied this tool call (by the tool grant or by the agent's own permission rules)" } });
             } else if (event.kind === "resume_token") {
               publish({ type: "task.resume_token", payload: { adapter: adapter.id, token: event.token } });
             }
