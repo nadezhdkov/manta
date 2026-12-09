@@ -139,7 +139,8 @@ export class Orchestrator {
         adapter,
         profile: "implementer",
         allow_commands: config.allowlist,
-        setup_commands: config.setup,
+        // A workspace that already exists was set up by its first run.
+        setup_commands: existing ? [] : config.setup,
         ...(req.model ? { model: req.model } : {}),
         flow_name: flowName,
         autonomy_level: autonomy,
@@ -415,7 +416,9 @@ export class Orchestrator {
     const { store, policy, runtime } = this.d;
     const ws = store.getWorkspace(run.workspace_id)!;
     const grant = policy.taskGrant(run.allow_commands, profile.edits);
-    const resumeToken = attempt > 1 ? (store.getTask(task.id)?.resume_token ?? undefined) : undefined;
+    const chatting = run.flow_name === "chat";
+    const adapterId = node.adapter ?? run.adapter;
+    const resumeToken = attempt > 1 ? (store.getTask(task.id)?.resume_token ?? undefined) : chatting ? this.sessionOf(run, adapterId) : undefined;
     const outcome = await runtime.execute({
       runId: run.id,
       taskId: task.id,
@@ -428,6 +431,8 @@ export class Orchestrator {
       tools: grant,
       budget: { maxCost: Math.max(run.budget - run.cost_total, 0), maxTurns: 0, timeoutMs: this.d.taskTimeoutMs ?? 30 * 60_000 },
       ...(resumeToken ? { resumeToken } : {}),
+      // A conversation turn sent to a session that already exists is just the message.
+      ...(chatting && resumeToken ? { resumePrompt: run.prompt } : {}),
       signal,
     });
     return {
@@ -437,6 +442,17 @@ export class Orchestrator {
       ...(outcome.error ? { error: outcome.error } : {}),
       outputs: { ...outcome.outputs, changed_files: outcome.changedFiles },
     };
+  }
+
+  /** The newest agent session of this adapter in the run's workspace (an earlier chat turn or run), to carry on. */
+  private sessionOf(run: RunRecord, adapter: string): string | undefined {
+    const { store } = this.d;
+    for (const earlier of store.listRuns(500)) {
+      if (earlier.workspace_id !== run.workspace_id || earlier.id === run.id) continue;
+      const tasks = store.tasksOfRun(earlier.id).filter((t) => t.adapter === adapter && t.resume_token);
+      if (tasks.length) return tasks[tasks.length - 1]!.resume_token!;
+    }
+    return undefined;
   }
 
   private async runAction(run: RunRecord, uses: string, signal: AbortSignal): Promise<Done> {

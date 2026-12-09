@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { Api } from "../api/client.ts";
 import type { RunDetail, Workspace } from "../api/types.ts";
+import ChatPanel from "../components/ChatPanel.vue";
 import DiffReview from "../components/DiffReview.vue";
 import OpenEditorButton from "../components/OpenEditorButton.vue";
 import RunSteps from "../components/RunSteps.vue";
@@ -123,6 +124,7 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
 
     <aside class="agent-pane" aria-label="Agents and run">
       <h2>Agents</h2>
+      <ChatPanel v-if="canTerminal" :workspace-id="props.workspaceId" />
       <p v-if="!run" class="muted">No run in this workspace yet.</p>
       <template v-else>
         <div class="head">
