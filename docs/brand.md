@@ -39,19 +39,26 @@ States are never color alone: always an icon and a word too (Navarch's rule).
 
 ### Themes
 
-The user picks a theme in Settings (saved on that device only); "System" is Manta Dark or Light by the device.
+The user picks a theme in Settings (saved on that device only); "System" is **Studio Dark** or **Studio Light** by the device
+([ADR 0009](decisions/0009-studio-interface.md)).
 
 | Theme | Scheme | Source |
 |---|---|---|
-| Manta Dark, Manta Light | dark, light | the brand sheet |
+| Studio Dark, Studio Light | dark, light | style C (Minimal) of the owner's concept sheet: graphite (`#121417` / `#F4F5F7`) with the brand turquoise; **the defaults**. Studio Light's accent is the darker `#0F766E` so links and focus pass 4.5:1 |
+| Deep Ocean (id `manta-dark`) | dark | style A: the brand sheet's original deep-water palette |
+| Manta Light | light | the brand sheet's light palette (its accent `#0D9488` is 3.7:1 on white: kept, known) |
+| Glass | dark | style B: teal water, frosted translucent panels (blur; opaque when the system asks for reduced transparency) |
+| Terminal Grid | dark | style D: near-black, phosphor green, monospace everywhere, square dashed boxes |
 | Everest | light | palette from the owner (Summit Snow, Morning Mist, Mountain Blue...); text, line and muted derived |
 | Autumn | light | palette from the owner (Parchment, Pale Birch, Maple Rust...); text, line and muted derived |
 | Tokyo Purple | dark | **approximated** from a screenshot of the JetBrains theme, not its published values |
 
 Where an owner-given color is too light to read as text (Everest's Sunrise Flame, Autumn's Harvest Gold) the `attention`
-token is a darker derivative and the original stays as `--signal`. Each theme also has `--syn-*` code colors, ready for
-the editor theme. A new theme is one more block in `themes.css`, one entry in `themes.ts` and a test; the embedded
-VS Code takes its colours from the same tokens (ADR 0003), so a new theme needs nothing more.
+token is a darker derivative and the original stays as `--signal`. Each theme also has `--syn-*` code colors for the editor
+theme. A style that is more than a palette (Glass, Terminal Grid) adds a few surface rules at the end of `themes.css`; the
+layout is the same in every theme. A new theme is one more block in `themes.css`, one entry in `themes.ts`; `test/themes.test.ts`
+checks that every token is defined as `#rrggbb` and that text, muted and accent are readable (4.5:1; Manta Light's and Autumn's
+accents are listed exceptions). The embedded VS Code takes its colours from the same tokens (ADR 0003).
 
 ## Type and shape
 

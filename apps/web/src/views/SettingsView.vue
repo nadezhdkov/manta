@@ -2,7 +2,7 @@
 import { THEMES, setTheme, theme, type ThemeChoice } from "../themes.ts";
 
 const choices: ReadonlyArray<{ id: ThemeChoice; name: string; blurb: string; preview: string }> = [
-  { id: "system", name: "System", blurb: "Manta Dark or Manta Light, following this device.", preview: "manta-dark" },
+  { id: "system", name: "System", blurb: "Studio Dark or Studio Light, following this device.", preview: "studio-dark" },
   ...THEMES.map((t) => ({ id: t.id, name: t.name, blurb: t.blurb, preview: t.id })),
 ];
 </script>
