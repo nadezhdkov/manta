@@ -58,11 +58,11 @@ afterEach(async () => {
   for (const d of daemons.splice(0)) await d.stop();
 });
 
-async function start(opts: { installed?: boolean; idleMs?: number; dies?: boolean; nginx?: string } = {}) {
+async function start(opts: { installed?: boolean; idleMs?: number; dies?: boolean; nginx?: string; keymap?: "intellij" | "vscode" } = {}) {
   const fake = fakeServerDir();
   const home = mkdtempSync(join(tmpdir(), "mantad-code-"));
   const port = opts.nginx ? await new Promise<number>((resolve) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = (s.address() as net.AddressInfo).port; s.close(() => resolve(p)); }); }) : 0;
-  const daemon = new Daemon({ home, port, adapters: [adapter], ...(opts.nginx ? { edge: { nginx: opts.nginx } } : {}), code: { serverDir: opts.installed === false ? join(home, "none") : fake.dir, ...(opts.idleMs !== undefined ? { idleMs: opts.idleMs } : {}) } });
+  const daemon = new Daemon({ home, port, adapters: [adapter], ...(opts.nginx ? { edge: { nginx: opts.nginx } } : {}), code: { serverDir: opts.installed === false ? join(home, "none") : fake.dir, ...(opts.keymap ? { keymap: opts.keymap } : {}), ...(opts.idleMs !== undefined ? { idleMs: opts.idleMs } : {}) } });
   daemons.push(daemon);
   await daemon.start();
   const api = (path: string, init: RequestInit = {}) =>
@@ -104,6 +104,9 @@ describe("the code host: one VS Code server per open workspace, behind the gatew
     const settings = JSON.parse(readFileSync(join(daemon.paths.home, "code", wsId, "user", "Machine", "settings.json"), "utf8"));
     expect(settings).toMatchObject({ "workbench.startupEditor": "none", "chat.disableAIFeatures": true, "telemetry.telemetryLevel": "off" });
     expect(settings).not.toHaveProperty("security.workspace.trust.enabled");
+    // The IntelliJ-like keymap is installed where the editor looks for extensions.
+    const keymap = JSON.parse(readFileSync(join(daemon.paths.home, "code", "extensions", "manta.intellij-1.0.0", "package.json"), "utf8"));
+    expect(keymap.contributes.keybindings.some((b: { key: string }) => b.key === "ctrl+d")).toBe(true);
     const events = daemon.store.events({ afterSeq: 0, limit: 100 }).filter((e) => e.type.startsWith("code."));
     expect(events.map((e) => e.type)).toEqual(["code.opened"]);
     expect(events[0]!.actor).toEqual({ kind: "system", component: "code-host" });
@@ -129,6 +132,12 @@ describe("the code host: one VS Code server per open workspace, behind the gatew
     expect(bad.status).toBe(400);
     expect(await bad.json()).toMatchObject({ error: "bad_theme" });
     expect(JSON.parse(readFileSync(file, "utf8"))["workbench.colorTheme"]).toBe("Default Light Modern"); // a bad theme changes nothing
+  });
+
+  it("leaves VS Code as it is when asked to (keymap vscode)", async () => {
+    const { daemon, api, wsId } = await start({ keymap: "vscode" });
+    expect((await api(`/api/workspaces/${wsId}/code`, { method: "POST" })).status).toBe(200);
+    expect(existsSync(join(daemon.paths.home, "code", "extensions", "manta.intellij-1.0.0"))).toBe(false);
   });
 
   it("refuses the editor without the cookie, with another workspace's cookie, or with the API token as a cookie", async () => {

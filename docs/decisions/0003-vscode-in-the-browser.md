@@ -39,7 +39,19 @@ sends the active theme's colour tokens (`themes.css` stays the one place colours
 the editor; the daemon checks them (known tokens, `#rrggbb` only) and writes VS Code's `workbench.colorTheme`,
 `workbench.colorCustomizations` and token colours into the same machine settings file, which VS Code watches, so a
 running editor changes colour in about a second (`apps/mantad/src/editor-theme.ts`). The token list exists in two
-places (web and daemon); a test keeps them equal. Not done yet: the editor's own activity bar and layout are VS Code's.
+places (web and daemon); a test keeps them equal. 
+
+**An IntelliJ-like feel** (2026-12-09, owner's request; `apps/mantad/src/editor-keymap.ts`). A web VS Code keeps user
+settings and keybindings in the browser, and machine settings cannot carry keybindings or every default, so Manta writes
+one **tiny extension of its own** into the editor's extensions folder (`manta.intellij-<version>`: a manifest, no code,
+nothing downloaded, not a third-party package): defaults for a quiet editor (no minimap or command-centre bar, sticky
+scroll, breadcrumbs, file icons, wider tree indent, auto-save after one second so what a person types and what the agent
+writes meet in the same files, project tree left, terminal at the bottom) and IntelliJ's shortcuts where a browser page can
+have them (Ctrl+D duplicate line, Ctrl+Y delete line, Shift+F6 rename, Alt+Enter quick fix, Ctrl+Alt+L format, Ctrl+B go to
+declaration, Alt+J next occurrence, Ctrl+E recent files, Ctrl+Shift+A find action, Alt+1 project, and so on; Ctrl+N, T and W are
+reserved by browsers and are not used). They are *defaults*: whatever the user sets in the editor wins.
+`MANTA_EDITOR_KEYMAP=vscode` turns it off. Verified in a real editor: the defaults apply and Ctrl+D / Ctrl+Y act on the file.
+Not done: IntelliJ's rounded "island" panels and its double-Shift search (not possible from settings or a browser key).
 
 ## Alternatives
 
