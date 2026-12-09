@@ -206,6 +206,33 @@ describe("a run of the task Flow", () => {
     expect(store.getRun(run.id)?.status).toBe("cancelled");
     expect(store.tasksOfRun(run.id).map((t) => t.status)).toEqual(["cancelled"]);
   });
+
+  it("pauses a running agent for a take-over and carries on when it is handed back", async () => {
+    let release!: (r: TaskResult) => void;
+    let calls = 0;
+    const handler: Handler = (ctx, io, call) => (++calls === 1 ? new Promise<TaskResult>((resolve) => (release = resolve)) : writesOk(ctx, io, call));
+    const { store, orch } = setup(handler, repo(), { cancel: async () => release({ ...ok, status: "failed", error: { kind: "cancelled", message: "stopped" } }) });
+    const run = await orch.startRun(request, user);
+    const driving = orch.drive(run.id);
+    await vi_waitFor(() => store.tasksOfRun(run.id)[0]?.status === "running");
+    await expect(orch.pause(run.id, { kind: "agent", profile: "implementer", adapter: "fake" })).rejects.toThrow(/owner/);
+    await orch.pause(run.id, user, "let me look");
+    await driving;
+    expect(store.getRun(run.id)?.status).toBe("paused");
+    expect(store.tasksOfRun(run.id).map((t) => t.status)).toEqual(["paused"]);
+    expect(types(store, run.id)).not.toContain("task.completed");
+    expect(store.events({ runId: run.id }).filter((e) => e.type === "workspace.handoff").map((e) => (e.payload as { to: string }).to)).toEqual(["human"]);
+    expect(store.getWorkspace(store.getRun(run.id)!.workspace_id)?.holder).toBe("human");
+    await expect(orch.pause(run.id, user)).rejects.toThrow(/already paused/);
+    expect(() => orch.resume(run.id, { kind: "agent", profile: "implementer", adapter: "fake" })).toThrow(/owner/);
+
+    orch.resume(run.id, user);
+    expect(store.getWorkspace(store.getRun(run.id)!.workspace_id)?.holder).toBe("agent");
+    await orch.drive(run.id);
+    expect(store.getRun(run.id)?.status).toBe("done");
+    expect(calls).toBe(2);
+    expect(() => orch.resume(run.id, user)).toThrow(/not paused/);
+  });
 });
 
 describe("restarts", () => {

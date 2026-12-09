@@ -81,6 +81,8 @@ export class Orchestrator {
   private readonly d: OrchestratorDeps;
   private readonly queue = new Map<string, Promise<void>>();
   private readonly aborts = new Map<string, AbortController>();
+  /** Runs whose agent is being stopped for a take-over: what ends is `paused`, not `cancelled`. */
+  private readonly pausing = new Set<string>();
   private stopping = false;
 
   constructor(deps: OrchestratorDeps) {
@@ -210,6 +212,45 @@ export class Orchestrator {
       if (["pending", "ready", "waiting_approval", "blocked", "paused", "interrupted"].includes(task.status)) this.setTask(run.id, task, "cancelled", { reason: "run cancelled" }, actor);
     }
     this.setRun(store.getRun(run.id)!, "cancelled", "cancelled by the user", actor);
+  }
+
+  /**
+   * The owner takes over: stops the agent or check at once, leaves its session to be resumed, marks the run and its
+   * task `paused` and hands the workspace to the human. Nothing runs in the workspace until `resume`.
+   */
+  async pause(runId: string, actor: Actor, note?: string): Promise<void> {
+    const { store, policy } = this.d;
+    const run = store.getRun(runId);
+    if (!run) throw new OrchestratorError("unknown_run", `no run ${runId}`);
+    const decision = policy.decide(actor, "workspace.handoff", run.workspace_id, { autonomyLevel: run.autonomy_level ?? 0 });
+    if (decision.effect !== "allow") throw new OrchestratorError("policy_denied", decision.reason);
+    if (isTerminalRun(run.status)) throw new OrchestratorError("invalid_state", `run ${run.name} has ended`);
+    if (run.status === "paused") throw new OrchestratorError("invalid_state", `run ${run.name} is already paused`);
+    this.pausing.add(run.id);
+    try {
+      this.signal(run.id).abort();
+      await (this.queue.get(run.id) ?? Promise.resolve());
+    } finally {
+      this.pausing.delete(run.id);
+      this.aborts.delete(run.id); // the next `drive` gets a signal that is not aborted
+    }
+    const current = store.getRun(run.id)!;
+    if (isTerminalRun(current.status)) return; // it ended while it was being stopped
+    this.setRun(current, "paused", "taken over by the user", actor);
+    store.append([this.event("workspace.handoff", run.id, null, actor, { workspace_id: run.workspace_id, to: "human", ...(note ? { note: redact(note).slice(0, 1000) } : {}) })]);
+  }
+
+  /** Hands the workspace back to the agent: its task goes back to `ready` (its session resumes). Call `drive` after. */
+  resume(runId: string, actor: Actor, note?: string): void {
+    const { store, policy } = this.d;
+    const run = store.getRun(runId);
+    if (!run) throw new OrchestratorError("unknown_run", `no run ${runId}`);
+    const decision = policy.decide(actor, "workspace.handoff", run.workspace_id, { autonomyLevel: run.autonomy_level ?? 0 });
+    if (decision.effect !== "allow") throw new OrchestratorError("policy_denied", decision.reason);
+    if (run.status !== "paused") throw new OrchestratorError("invalid_state", `run ${run.name} is not paused`);
+    store.append([this.event("workspace.handoff", run.id, null, actor, { workspace_id: run.workspace_id, to: "agent", ...(note ? { note: redact(note).slice(0, 1000) } : {}) })]);
+    for (const task of store.tasksOfRun(run.id)) if (task.status === "paused") this.setTask(run.id, task, "ready", { reason: "handed back by the user" }, actor);
+    this.setRun(store.getRun(run.id)!, "executing", "handed back to the agent", actor);
   }
 
   /** Records a human's answer to an approval. A rejected approval ends the run; call `drive` after an approved one. */
@@ -435,6 +476,7 @@ export class Orchestrator {
     const status = done.status;
     // A daemon stop is not the agent's result: nothing is recorded as completed, and the task waits for `recover`.
     if (this.stopping && signal.aborted && status !== "succeeded") return this.setTask(run.id, store.getTask(task.id)!, "interrupted", { attempt, reason: "the daemon stopped" });
+    if (this.pausing.has(run.id) && signal.aborted && status !== "succeeded") return this.setTask(run.id, store.getTask(task.id)!, "paused", { attempt, reason: "taken over by the user" });
     store.append([
       this.event("task.completed", run.id, task.id, system, {
         status,

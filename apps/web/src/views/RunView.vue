@@ -62,6 +62,10 @@ async function act(fn: () => Promise<unknown>): Promise<void> {
 }
 
 const decide = (id: string, decision: "approved" | "rejected") => act(() => Api.decide(id, decision));
+const takeOver = () => {
+  if (window.confirm("Take over? The agent stops at once and keeps its place; the workspace is yours until you hand it back.")) return act(() => Api.pause(props.runRef));
+};
+const handBack = () => act(() => Api.resume(props.runRef));
 const cancel = () => {
   if (window.confirm("Stop this run? The agent is stopped at once.")) return act(() => Api.cancel(props.runRef));
 };
@@ -91,6 +95,9 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
       </p>
       <p v-if="detail.workspace" class="muted small">Workspace <code>{{ detail.workspace.branch ?? detail.workspace.name }}</code> at <code>{{ detail.workspace.path }}</code></p>
       <RouterLink v-if="detail.workspace" :to="{ name: 'project', params: { workspaceId: detail.workspace.id } }" class="button primary">Open project</RouterLink>
+      <button v-if="active && run.status !== 'paused'" type="button" :disabled="busy" @click="takeOver">Take over</button>
+      <button v-if="run.status === 'paused'" class="primary" type="button" :disabled="busy" @click="handBack">Hand back to the agent</button>
+      <p v-if="run.status === 'paused'" class="muted small">You have this workspace: edit it in the editor or a terminal, then hand it back and the agent carries on from what it finds.</p>
       <button v-if="active" class="danger" type="button" :disabled="busy" @click="cancel">Stop run</button>
       <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
     </section>

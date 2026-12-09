@@ -161,7 +161,7 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     if (err instanceof HttpError) return reply.code(err.status).send({ error: err.code, message: err.message });
     if (err instanceof z.ZodError) return reply.code(400).send({ error: "invalid_request", message: err.issues[0] ? `${err.issues[0].path.join(".") || "(body)"}: ${err.issues[0].message}` : "invalid request" });
     if (err instanceof OrchestratorError) {
-      const status = err.code.startsWith("unknown_") ? 404 : err.code === "policy_denied" ? 403 : err.code === "already_decided" ? 409 : 400;
+      const status = err.code.startsWith("unknown_") ? 404 : err.code === "policy_denied" ? 403 : err.code === "already_decided" || err.code === "invalid_state" ? 409 : 400;
       return reply.code(status).send({ error: err.code, message: err.message });
     }
     const status = (err as { statusCode?: number }).statusCode;
@@ -430,6 +430,20 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   app.post("/api/runs/:ref/cancel", async (req, reply) => {
     await orchestrator.cancel(runOf(req).id, actorOf(req));
     return reply.code(200).send(runOf(req));
+  });
+
+  // Take over a run (M2 #5): the agent stops, the workspace is the owner's until it is handed back.
+  app.post("/api/runs/:ref/pause", async (req, reply) => {
+    const note = ((req.body ?? {}) as { note?: unknown }).note;
+    await orchestrator.pause(runOf(req).id, actorOf(req), typeof note === "string" ? note : undefined);
+    return reply.code(200).send(runOf(req));
+  });
+  app.post("/api/runs/:ref/resume", async (req, reply) => {
+    const run = runOf(req);
+    const note = ((req.body ?? {}) as { note?: unknown }).note;
+    orchestrator.resume(run.id, actorOf(req), typeof note === "string" ? note : undefined);
+    daemon.driveInBackground(run.id);
+    return reply.code(202).send(runOf(req));
   });
 
   // --- approvals ---

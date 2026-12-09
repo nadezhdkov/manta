@@ -14,6 +14,8 @@ const Api = vi.hoisted(() => ({
   runEvents: vi.fn(),
   startRun: vi.fn(),
   cancel: vi.fn(),
+  pause: vi.fn(),
+  resume: vi.fn(),
   approvals: vi.fn(),
   decide: vi.fn(),
   openCode: vi.fn(),
@@ -258,6 +260,29 @@ describe("RunView", () => {
     expect(Api.cancel).toHaveBeenCalledWith("calm-manta");
     expect(confirm).toHaveBeenCalledTimes(2);
     vi.unstubAllGlobals();
+  });
+
+  it("offers a take-over on a live run and a hand-back on a paused one", async () => {
+    Api.runEvents.mockResolvedValue([]);
+    Api.run.mockResolvedValue(detail());
+    Api.pause.mockResolvedValue(run({ status: "paused" }));
+    const live = mount(RunView, { props: { runRef: "calm-manta" } });
+    await flushPromises();
+    expect(live.findAll("button").some((b) => b.text() === "Hand back to the agent")).toBe(false);
+    const confirm = vi.fn().mockReturnValue(true);
+    (window as unknown as { confirm: unknown }).confirm = confirm;
+    await live.findAll("button").find((b) => b.text() === "Take over")!.trigger("click");
+    await flushPromises();
+    expect(Api.pause).toHaveBeenCalledWith("calm-manta");
+
+    Api.run.mockResolvedValue(detail({ run: run({ status: "paused" }) }));
+    Api.resume.mockResolvedValue(run({ status: "executing" }));
+    const paused = mount(RunView, { props: { runRef: "calm-manta" } });
+    await flushPromises();
+    expect(paused.findAll("button").some((b) => b.text() === "Take over")).toBe(false);
+    await paused.findAll("button").find((b) => b.text() === "Hand back to the agent")!.trigger("click");
+    await flushPromises();
+    expect(Api.resume).toHaveBeenCalledWith("calm-manta");
   });
 
   it("says when the run cannot be loaded", async () => {
