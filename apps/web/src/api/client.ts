@@ -95,6 +95,8 @@ export const Api = {
   run: (ref: string) => api<RunDetail>("GET", `/api/runs/${encodeURIComponent(ref)}`),
   runEvents: (ref: string, after = 0) => api<MantaEvent[]>("GET", `/api/runs/${encodeURIComponent(ref)}/events?after=${after}&limit=500`),
   startRun: (req: { project_id: string; prompt: string; budget?: number; adapter?: string }) => api<Run>("POST", "/api/runs", req),
+  pause: (ref: string) => api<Run>("POST", `/api/runs/${encodeURIComponent(ref)}/pause`),
+  resume: (ref: string) => api<Run>("POST", `/api/runs/${encodeURIComponent(ref)}/resume`),
   cancel: (ref: string) => api<Run>("POST", `/api/runs/${encodeURIComponent(ref)}/cancel`),
   approvals: (status?: Approval["status"]) => api<Approval[]>("GET", `/api/approvals${status ? `?status=${status}` : ""}`),
   decide: (id: string, decision: "approved" | "rejected", reason?: string) => api<Approval>("POST", `/api/approvals/${encodeURIComponent(id)}/decide`, { decision, ...(reason ? { reason } : {}) }),

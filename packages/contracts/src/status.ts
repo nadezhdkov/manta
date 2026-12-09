@@ -22,7 +22,7 @@ const taskTransitions: Record<TaskStatus, readonly TaskStatus[]> = {
   waiting_approval: ["ready", "cancelled"],
   blocked: ["ready", "cancelled"],
   running: ["succeeded", "failed", "interrupted", "paused", "cancelled"],
-  paused: ["running", "cancelled"],
+  paused: ["running", "ready", "cancelled"],
   interrupted: ["ready", "failed", "cancelled"],
   failed: ["ready"],
   succeeded: [],

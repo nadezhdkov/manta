@@ -170,6 +170,24 @@ describe("a prompt run in a workspace", () => {
     expect((await call("POST", `/api/runs/${started.body.id}/cancel`)).body.status).toBe("cancelled");
     expect((await call("GET", `/api/runs/${started.body.id}`)).body.tasks[0].status).toBe("cancelled");
   });
+
+  it("lets the owner take over a run and hand it back", async () => {
+    let calls = 0;
+    let release!: (r: TaskResult) => void;
+    const handler: Handler = (ctx, io) => (++calls === 1 ? new Promise<TaskResult>((r) => (release = r)) : writesOk(ctx, io));
+    const { call } = await start(handler, () => release({ ...ok, status: "failed", error: { kind: "cancelled", message: "stopped" } }));
+    const added = await call("POST", "/api/projects", { path: repo() });
+    const started = await call("POST", "/api/runs", { project_id: added.body.id, prompt: "p" });
+    await until(() => call("GET", `/api/runs/${started.body.id}`), (r) => r.body.tasks[0]?.status === "running");
+    expect((await call("POST", `/api/runs/${started.body.id}/resume`)).status).toBe(409);
+    expect((await call("POST", `/api/runs/${started.body.id}/pause`)).body.status).toBe("paused");
+    const paused = await call("GET", `/api/runs/${started.body.id}`);
+    expect(paused.body.tasks[0].status).toBe("paused");
+    expect(paused.body.workspace.holder).toBe("human");
+    expect((await call("POST", `/api/runs/${started.body.id}/resume`)).status).toBe(202);
+    await until(() => call("GET", `/api/runs/${started.body.id}`), (r) => r.body.run.status === "done");
+    expect((await call("GET", `/api/runs/${started.body.id}`)).body.workspace.holder).toBe("agent");
+  });
 });
 
 describe("restart", () => {
