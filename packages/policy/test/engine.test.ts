@@ -69,6 +69,15 @@ describe("what only the owner may do", () => {
     expect(decide(phone, "code.open")).toBe("deny");
     expect(decide(agent, "code.open")).toBe("deny");
     expect(decide(system, "code.open")).toBe("deny");
+    for (const action of ["terminal.open", "terminal.use"]) {
+      expect(decide(user, action)).toBe("allow");
+      expect(decide(phone, action)).toBe("deny");
+      expect(decide(agent, action)).toBe("deny");
+      expect(decide(system, action)).toBe("deny");
+    }
+    expect(decide(user, "terminal.close")).toBe("allow");
+    expect(decide(system, "terminal.close")).toBe("allow");
+    expect(decide(agent, "terminal.close")).toBe("deny");
     expect(decide(user, "code.close")).toBe("allow");
     expect(decide(system, "code.close")).toBe("allow");
     expect(decide(agent, "code.close")).toBe("deny");

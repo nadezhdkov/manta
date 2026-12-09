@@ -12,6 +12,7 @@ import { parseFlow } from "@manta/flow-engine";
 import { Orchestrator, type OrchestratorDeps } from "@manta/orchestrator";
 import { PolicyEngine } from "@manta/policy";
 import type { FastifyInstance } from "fastify";
+import { TerminalHost } from "@manta/terminal";
 import { CodeHost } from "./code-host.ts";
 import { PairingCodes } from "./pairing.ts";
 import { Edge, type EdgeConfig } from "./nginx.ts";
@@ -96,6 +97,8 @@ export class Daemon {
   readonly pairing = new PairingCodes();
   /** The VS Code servers, one per open workspace. */
   readonly code: CodeHost;
+  /** Shells of workspaces (M2): they outlive the page that opened them, not the daemon. */
+  readonly terminals: TerminalHost;
   /** Host names the owner added (MANTA_HOSTS, e.g. a tailnet name) on top of loopback. */
   readonly extraHosts: ReadonlySet<string>;
   private readonly adapters: readonly AgentAdapter[];
@@ -115,6 +118,9 @@ export class Daemon {
     this.store = new EventStore(this.paths.database);
     this.publicUrl = options.publicUrl === undefined ? undefined : parsePublicUrl(options.publicUrl);
     this.extraHosts = new Set((options.hosts ?? options.edge?.hosts ?? []).map((h) => h.toLowerCase()));
+    this.terminals = new TerminalHost({
+      onClosed: (info, reason) => void this.store.append([{ type: "terminal.closed", run_id: null, task_id: null, actor: { kind: "system", component: "terminal-host" }, payload: { workspace_id: info.workspace_id, terminal_id: info.id, reason } }]),
+    });
     this.code = new CodeHost({
       serverDir: options.code?.serverDir ?? join(this.paths.home, "vscode"),
       ...(options.code?.keymap ? { keymap: options.code.keymap } : {}),
@@ -205,6 +211,7 @@ export class Daemon {
   async stop(): Promise<void> {
     await this.edge?.stop();
     await this.code.stopAll(); // before the gateway: its sockets end with the editors
+    await this.terminals.closeAll(); // their closing events need the store, still open here
     await this.app?.close(); // also ends event streams
     await this.orchestrator.stop();
     await Promise.all([...this.drives]);

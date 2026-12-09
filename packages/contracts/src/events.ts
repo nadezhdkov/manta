@@ -91,6 +91,9 @@ export const EventPayloads = {
    */
   "code.opened": z.object({ workspace_id: z.string(), server: z.string() }),
   "code.closed": z.object({ workspace_id: z.string(), reason: z.enum(["user", "idle", "shutdown", "exited"]) }),
+  /** A terminal (a shell on a pseudo-terminal, M2) was opened in a workspace, or ended. What is typed in it is not recorded. */
+  "terminal.opened": z.object({ workspace_id: z.string(), terminal_id: z.string() }),
+  "terminal.closed": z.object({ workspace_id: z.string(), terminal_id: z.string(), reason: z.enum(["user", "exited", "shutdown"]) }),
   /**
    * A one-time pairing code was made by the owner (the code itself is never recorded). A phone that presents it becomes
    * a device (M1 #9).
