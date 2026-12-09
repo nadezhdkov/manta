@@ -1,10 +1,16 @@
 # Single entry point for project commands. Node >= 24 runs the TypeScript sources directly.
 
 .DEFAULT_GOAL := help
-.PHONY: help install typecheck test verify ci web-build web-dev vscode-install
+.PHONY: help start login install typecheck test verify ci web-build web-dev vscode-install
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  make %-10s %s\n", $$1, $$2}'
+
+start: ## One command: installs and builds what is missing, starts Manta, opens your browser already signed in
+	node apps/mantad/src/launch.ts start
+
+login: ## Print a sign-in link for this computer (when the browser did not open)
+	node apps/mantad/src/launch.ts login
 
 install: ## Install dependencies (pnpm workspaces)
 	pnpm install --frozen-lockfile
