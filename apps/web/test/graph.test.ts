@@ -3,7 +3,7 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import type { FlowDef, Run, Task } from "../src/api/types.ts";
 import RunGraph from "../src/components/RunGraph.vue";
-import { buildGraph, runStats } from "../src/lib/graph.ts";
+import { buildGraph, logLines, runStats } from "../src/lib/graph.ts";
 
 const flow: FlowDef = {
   metadata: { name: "task" },
@@ -101,7 +101,7 @@ describe("RunGraph", () => {
     expect(nodes[1]!.text()).toContain("Checks passed");
     expect(nodes[0]!.attributes("aria-label")).toBe("implement: Succeeded");
     expect(w.find(".gend").text()).toContain("Done");
-    expect(w.text()).toContain("1 round · 2 files changed · checks passed");
+    expect(w.find(".mesh-summary").text()).toMatch(/2 files.*1.*passed/);
     expect(w.html()).not.toContain("style="); // the daemon's CSP forbids inline styles
   });
 
@@ -121,5 +121,33 @@ describe("RunGraph", () => {
     const w = mountGraph([task(), verify({ outputs: { passed: false } }), task({ id: "t2", iteration: 2 })]);
     expect(w.findAll(".gnode")[0]!.text()).toContain("×2");
     expect(w.findAll(".gnode")[0]!.attributes("aria-label")).toContain("ran 2 times");
+  });
+
+  it("feeds the core from a prompt and a workspace, left of it", () => {
+    const g = buildGraph(flow, run(), [task()]);
+    expect(g.inputs.map((i) => i.id)).toEqual(["prompt", "workspace"]);
+    expect(g.inputs.every((i) => i.x + i.w < g.hub.cx - g.hub.r)).toBe(true);
+    expect(g.feeds.map((e) => e.id)).toEqual(["prompt->hub", "workspace->hub"]);
+    expect(g.feeds.every((e) => /^M[\d. -]+C/.test(e.d))).toBe(true); // curves
+    expect(buildGraph(flow, run(), []).feeds.every((e) => e.state === "idle")).toBe(true);
+    expect(buildGraph(flow, run({ status: "done" }), [task(), verify()]).feeds.every((e) => e.state === "done")).toBe(true);
+  });
+
+  it("draws sparks on the edges that carry work, and a headline for the result", () => {
+    const busy = mountGraph([task({ status: "running", last_activity: "Edit cli.js" })]);
+    expect(busy.findAll("animateMotion").length).toBeGreaterThan(0);
+    const done = mountGraph([task(), verify()], run({ status: "done" }));
+    expect(done.text()).toContain("RUN COMPLETE");
+    expect(done.find(".gend").text()).toContain("Done");
+    expect(done.find(".mesh-log").exists()).toBe(true);
+  });
+
+  it("turns tasks into log lines, oldest first, with the first line of the error or summary", () => {
+    const lines = logLines([task({ id: "b", updated_at: "2026-12-09T10:00:05Z", summary: "second\nmore" }), task({ id: "a", updated_at: "2026-12-09T10:00:01Z", status: "running", last_activity: "Edit cli.js" })]);
+    expect(lines.map((l) => l.id)).toEqual(["a", "b"]);
+    expect(lines[0]!.at).toBe("10:00:01");
+    expect(lines[0]!.text).toContain("Edit cli.js");
+    expect(lines[1]!.text).toContain("second");
+    expect(lines[1]!.text).not.toContain("more");
   });
 });

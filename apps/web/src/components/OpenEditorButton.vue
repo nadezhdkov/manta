@@ -31,7 +31,7 @@ async function open(): Promise<void> {
 
 <template>
   <span class="editor desktop-only">
-    <button type="button" :disabled="busy" @click="open">{{ busy ? "Starting VS Code…" : "Open in VS Code" }}</button>
+    <button type="button" class="link" title="Open this editor in its own browser tab" :disabled="busy" @click="open">{{ busy ? "Opening…" : "Pop out" }}</button>
     <span v-if="problem" class="error small" role="alert">{{ problem }}</span>
   </span>
 </template>

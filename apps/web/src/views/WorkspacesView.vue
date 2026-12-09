@@ -2,7 +2,6 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { Api } from "../api/client.ts";
 import type { Project, Run, Workspace } from "../api/types.ts";
-import OpenEditorButton from "../components/OpenEditorButton.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import { ago, runStatusInfo } from "../lib/format.ts";
 import { onLiveEvent } from "../state.ts";
@@ -56,8 +55,7 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
           <span class="muted small">{{ i.workspace.kind }} · held by {{ i.workspace.holder }} · created {{ ago(i.workspace.created_at) }}</span>
         </span>
         <span class="row-side">
-          <RouterLink :to="{ name: 'project', params: { workspaceId: i.workspace.id } }" class="button desktop-only">Open project</RouterLink>
-          <OpenEditorButton :workspace-id="i.workspace.id" />
+          <RouterLink :to="{ name: 'project', params: { workspaceId: i.workspace.id } }" class="button primary">Open</RouterLink>
           <RouterLink v-for="r in i.runs" :key="r.id" :to="{ name: 'run', params: { runRef: r.name } }" class="chip">
             {{ r.name }} <StatusBadge :info="runStatusInfo(r.status)" />
           </RouterLink>

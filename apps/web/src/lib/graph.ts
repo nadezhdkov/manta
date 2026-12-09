@@ -15,6 +15,10 @@ const PAD = 24;
 const HEAD = 30;
 const ARC = 52;
 const MARGIN = 16;
+/** The two things a run is fed: its prompt and its workspace. */
+const INPUT_W = 104;
+const INPUT_H = 28;
+const INPUT_GAP = 56;
 /** Room right of the result circle's centre for its two lines of text. */
 const END_LABEL = 84;
 
@@ -36,6 +40,7 @@ export type GCard = {
 export type GRound = { id: string; x: number; y: number; w: number; h: number; title: string; round: string; until: string };
 export type GEdge = { id: string; d: string; head: string; state: EdgeState; loop: boolean };
 export type GEnd = { cx: number; cy: number; r: number; status: StatusInfo; sub: string };
+export type GInput = { id: "prompt" | "workspace"; label: string; x: number; y: number; w: number; h: number };
 export type Graph = {
   width: number;
   height: number;
@@ -43,8 +48,12 @@ export type Graph = {
   cards: GCard[];
   groups: GRound[];
   edges: GEdge[];
+  /** Where the run's inputs come from, and the curves that carry them into the core. */
+  inputs: GInput[];
+  feeds: GEdge[];
   end: GEnd;
 };
+export type LogLine = { id: string; at: string; node: string; text: string; tone: StatusInfo["tone"] };
 export type RunStats = { rounds: number; files: number; checks: "passed" | "failed" | "not run"; cost: number };
 
 const WAITING: StatusInfo = { label: "Waiting", icon: "○", tone: "muted" };
@@ -91,7 +100,11 @@ export function buildGraph(flow: FlowDef, run: Run, tasks: Task[]): Graph {
   type Port = { id: string; left: number; right: number; status: StatusInfo };
   const ports: Port[] = [];
   const runStatus = runStatusInfo(run.status);
-  let x = MARGIN;
+  const inputs: GInput[] = [
+    { id: "prompt", label: "PROMPT", x: MARGIN, y: cy - 22 - INPUT_H, w: INPUT_W, h: INPUT_H },
+    { id: "workspace", label: "WORKSPACE", x: MARGIN, y: cy + 22, w: INPUT_W, h: INPUT_H },
+  ];
+  let x = MARGIN + INPUT_W + INPUT_GAP;
   const hub = { cx: x + HUB_R, cy, r: HUB_R, label: run.name };
   ports.push({ id: "hub", left: x, right: x + 2 * HUB_R, status: { label: runStatus.label, icon: runStatus.icon, tone: "ok" } });
   x += 2 * HUB_R + GAP;
@@ -168,6 +181,16 @@ export function buildGraph(flow: FlowDef, run: Run, tasks: Task[]): Graph {
     edges.push({ id: `${l.node.id}:again`, d, head: `M${(same ? x1 - 24 : x2) - 5} ${y0 + 11}L${same ? x1 - 24 : x2} ${y0 + 2}L${(same ? x1 - 24 : x2) + 5} ${y0 + 11}`, state: firstBusy ? "active" : l.round > 1 ? "done" : "idle", loop: true });
   }
 
+  // Each input reaches the core by a curve; they carry data while the run is on, and stay lit once it has been taken in.
+  const started = tasks.length > 0;
+  const feeds: GEdge[] = inputs.map((i) => {
+    const x1 = i.x + i.w;
+    const y1 = i.y + i.h / 2;
+    const x2 = hub.cx - hub.r;
+    const dx = (x2 - x1) * 0.55;
+    return { id: `${i.id}->hub`, d: `M${x1} ${y1}C${x1 + dx} ${y1} ${x2 - dx} ${cy} ${x2} ${cy}`, head: "", state: !started ? "idle" : run.status === "executing" && cards.every((c) => c.status.tone !== "ok") ? "active" : "done", loop: false };
+  });
+
   const hasLoop = loops.length > 0;
   return {
     width: x + HUB_R + END_LABEL + MARGIN,
@@ -176,6 +199,19 @@ export function buildGraph(flow: FlowDef, run: Run, tasks: Task[]): Graph {
     cards,
     groups,
     edges,
+    inputs,
+    feeds,
     end,
   };
+}
+
+/** The run's tasks as terminal-style lines, oldest first, for the ticker under the graph. */
+export function logLines(tasks: Task[]): LogLine[] {
+  return [...tasks]
+    .sort((a, b) => a.updated_at.localeCompare(b.updated_at))
+    .map((t) => {
+      const s = taskBadge(t);
+      const detail = t.status === "running" && t.last_activity ? t.last_activity : (t.error ?? t.summary ?? "").split("\n")[0] ?? "";
+      return { id: t.id, at: t.updated_at.slice(11, 19), node: t.node_id, text: `${s.label.toLowerCase()}${detail ? ` · ${clip(detail, 90)}` : ""}`, tone: s.tone };
+    });
 }

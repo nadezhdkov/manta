@@ -65,3 +65,11 @@ VS Code takes its colours from the same tokens (ADR 0003), so a new theme needs 
 | [assets/manta-logo.svg](assets/manta-logo.svg) | the glyph (favicon, app icon source) |
 | [assets/manta-icon.png](assets/manta-icon.png) | 512 px render of the glyph |
 | [assets/manta-banner-dark.svg](assets/manta-banner-dark.svg), [light](assets/manta-banner-light.svg) | README banner |
+
+## The run graph (2026-12-09)
+
+A dark "mesh" stage on every theme (it is a screen inside the page): dot grid, a core fed by PROMPT and WORKSPACE, neon cards
+by role (agent violet, action teal, approval amber), edges that carry sparks while work happens, a lit ring for the result,
+summary tiles and a terminal-style log of the latest events. Inspired by the owner's references, drawn from scratch. Not done: a
+graph of many parallel agents (Flows are one chain, ADR 0002); the shape is ready for it, the layout is not.
+
