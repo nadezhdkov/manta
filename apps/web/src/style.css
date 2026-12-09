@@ -311,3 +311,5 @@ button, .button { border-radius: 8px; }
 .d-comment p { margin: 0 0 0.2rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .d-compose { margin: 0.25rem 1rem 0.5rem 5.5rem; font-family: var(--font); }
 @media (max-width: 767px) { .review-body { grid-template-columns: 1fr; } .review-files { max-height: 9rem; border-right: 0; border-bottom: 1px solid var(--line); } }
+.review-send { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem 1rem; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.review-send input { flex: 1 1 14rem; width: auto; }

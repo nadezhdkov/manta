@@ -75,6 +75,33 @@ function setup(handler: Handler, repoPath = repo(), opts: { cancel?: (id: string
 const request = { project_id: "prj_1", prompt: "create ok.txt" };
 const types = (store: EventStore, runId: string) => store.events({ runId }).map((e) => e.type);
 
+describe("a follow-up run in an existing workspace", () => {
+  it("continues in the same worktree, keeps the original base, and hands the agent the new prompt", async () => {
+    const { store, orch, contexts } = setup(writesOk);
+    const first = await orch.startRun(request, user);
+    await orch.drive(first.id);
+    const ws = store.getWorkspace(first.workspace_id)!;
+
+    const second = await orch.startRun({ ...request, prompt: "address the review notes", workspace_id: ws.id }, user);
+    expect(second.workspace_id).toBe(ws.id); // no new worktree
+    expect(store.events({}).filter((e) => e.type === "workspace.created")).toHaveLength(1);
+    await orch.drive(second.id);
+    expect(store.getRun(second.id)?.status).toBe("done");
+    expect(contexts.at(-1)?.workspace.path).toBe(ws.path);
+    expect(contexts.at(-1)?.instructions).toContain("address the review notes");
+    expect(store.getWorkspace(ws.id)?.base_commit).toBe(ws.base_commit);
+  });
+
+  it("refuses a workspace that is busy, unknown, or of another project", async () => {
+    const { store, orch } = setup(writesOk);
+    const first = await orch.startRun(request, user); // created, not finished: the workspace is in use
+    await expect(orch.startRun({ ...request, workspace_id: first.workspace_id }, user)).rejects.toMatchObject({ code: "workspace_busy" });
+    await expect(orch.startRun({ ...request, workspace_id: "ws_nope" }, user)).rejects.toMatchObject({ code: "unknown_workspace" });
+    store.append([{ type: "project.added", run_id: null, task_id: null, actor: user, payload: { project_id: "prj_2", name: "other", repo: null, path: repo() } }]);
+    await expect(orch.startRun({ project_id: "prj_2", prompt: "x", workspace_id: first.workspace_id }, user)).rejects.toMatchObject({ code: "unknown_workspace" });
+  });
+});
+
 describe("a run of the task Flow", () => {
   it("creates a workspace, runs the agent, verifies and finishes", async () => {
     const { store, orch, contexts } = setup(writesOk);

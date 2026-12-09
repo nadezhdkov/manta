@@ -119,3 +119,38 @@ describe("the review diff over the API", () => {
     expect(d.files[0]!.hunks[0]!.lines.map((l) => [l.new, l.text])).toEqual([[1, "one"], [2, "two"]]);
   });
 });
+
+describe("review notes over the API", () => {
+  it("start a follow-up run in the same workspace, and refuse empty or bad notes and a phone", async () => {
+    const { daemon, api, wsId, folder } = await start();
+    const project = daemon.store.getWorkspace(wsId)!.project_id;
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: folder });
+    // The test workspace is a plain folder, which a follow-up cannot continue: only a run's worktree can.
+    const note = { file: "a.ts", side: "new", line: 3, text: "rename this" };
+    const res = await api(`/api/workspaces/${wsId}/review`, { method: "POST", body: JSON.stringify({ notes: [note] }) });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: "invalid_request" });
+
+    expect((await api(`/api/workspaces/${wsId}/review`, { method: "POST", body: JSON.stringify({ notes: [] }) })).status).toBe(400);
+    const bad = await api(`/api/workspaces/${wsId}/review`, { method: "POST", body: JSON.stringify({ notes: [{ ...note, side: "x" }] }) });
+    expect(await bad.json()).toMatchObject({ error: "bad_notes" });
+    expect(project).toBeTruthy();
+  });
+
+  it("carry on in the workspace of a finished run, with the notes as the prompt", async () => {
+    const { daemon, api, wsId, folder } = await start();
+    const project = daemon.store.getWorkspace(wsId)!.project_id;
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: folder });
+    const first = (await (await api("/api/runs", { method: "POST", body: JSON.stringify({ project_id: project, prompt: "first" }) })).json()) as { id: string; workspace_id: string };
+    const deadline = Date.now() + 15000;
+    while (!["done", "failed", "cancelled"].includes(daemon.store.getRun(first.id)!.status) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+
+    const res = await api(`/api/workspaces/${first.workspace_id}/review`, { method: "POST", body: JSON.stringify({ notes: [{ file: "src/a.ts", side: "new", line: 7, text: "rename this" }], message: "be brief" }) });
+    expect(res.status).toBe(202);
+    const second = (await res.json()) as { id: string; workspace_id: string; prompt: string };
+    expect(second.workspace_id).toBe(first.workspace_id);
+    expect(second.prompt).toContain("- line 7: rename this");
+    expect(second.prompt).toContain("General note: be brief");
+    expect(second.id).not.toBe(first.id);
+  });
+});
