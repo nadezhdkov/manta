@@ -215,7 +215,9 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     const { code, expiresAt } = daemon.pairing.create();
     const expires_at = new Date(expiresAt).toISOString();
     store.append([{ type: "device.pairing_opened", run_id: null, task_id: null, actor, payload: { expires_at } }]);
-    return reply.code(201).send({ code, expires_at });
+    // The link a phone is told to open (and a QR code encodes), when the daemon knows its own public address.
+    const link = daemon.publicUrl ? `${daemon.publicUrl}/sign-in?code=${encodeURIComponent(code)}` : undefined;
+    return reply.code(201).send({ code, expires_at, ...(link ? { link } : {}) });
   });
   // Public: the code is the credential. Wrong ones are counted per address here and, behind nginx, for everyone by the
   // codes themselves (too many burn them all).

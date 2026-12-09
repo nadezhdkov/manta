@@ -16,7 +16,7 @@ Nothing is published to the internet, and Manta never uses `tailscale funnel`.
 3. **Start Manta** with the tailnet name allowed and HTTPS marked:
 
    ```sh
-   MANTA_HOSTS=arkhe.<your-tailnet>.ts.net MANTA_HTTPS=1 node apps/mantad/src/main.ts
+   MANTA_PUBLIC_URL=https://arkhe.<your-tailnet>.ts.net MANTA_HTTPS=1 node apps/mantad/src/main.ts
    ```
 
    `MANTA_HTTPS=1` marks the editor's cookie `Secure`; leave it out if you are not using HTTPS.
@@ -36,7 +36,13 @@ Nothing is published to the internet, and Manta never uses `tailscale funnel`.
 1. On the computer, open the address from `tailscale serve status` (for example `https://arkhe.<your-tailnet>.ts.net`),
    sign in with the token from `~/.manta/token`, and open **Devices**.
 2. Choose **Make a pairing code**. The code works once, for five minutes.
-3. On the phone, open the same address, choose **Pair with a code**, type the code, and give the phone a name.
+3. On the phone, either scan the QR code with the camera (it opens Manta with the code filled in), or open the same
+   address, choose **Pair with a code** and type the code. Then give the phone a name and tap **Pair**: opening the
+   link never pairs by itself.
+
+   The QR code needs `MANTA_PUBLIC_URL` (the address the phone reaches Manta by, an origin with no path). It also
+   adds that name to the allowed hosts, so `MANTA_HOSTS` is not needed for it. Without it the screen shows only the
+   code.
 
 The phone is now signed in. A phone can read and act on runs, but it cannot add projects, open the code editor, or pair
 other devices. Sign it out from **Devices** on the computer, or from the phone's own **Sign out**.

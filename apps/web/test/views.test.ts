@@ -152,9 +152,20 @@ describe("pairing a phone", () => {
     await owner.findAll("button").find((b) => b.text() === "Make a pairing code")!.trigger("click");
     await flushPromises();
     expect(owner.find('[aria-label="Pairing code"]').text()).toBe("ABCD-EFGH");
+    expect(owner.find("svg.qr").exists()).toBe(false); // no public address and this page is not reachable by a phone: no QR, and it says how to get one
+    expect(owner.text()).toContain("MANTA_PUBLIC_URL");
     await owner.findAll("button").find((b) => b.text() === "Sign out")!.trigger("click");
     await flushPromises();
     expect(Api.revokeDevice).toHaveBeenCalledWith("dev_1");
+
+    Api.startPairing.mockResolvedValue({ code: "ABCD-EFGH", expires_at: "2099-01-01T10:05:00Z", link: "https://arkhe.tail1234.ts.net/sign-in?code=ABCD-EFGH" });
+    await owner.findAll("button").find((b) => b.text() === "Make another")!.trigger("click");
+    await flushPromises();
+    expect(owner.find("svg.qr").exists()).toBe(true); // the daemon gave its public address: a QR code of the link
+    expect(owner.find("svg.qr").attributes("aria-label")).toContain("QR code");
+    expect(owner.find("svg.qr path").attributes("d")).toMatch(/^M\d+ \d+h1v1h-1z/);
+    expect(owner.html()).not.toContain("v-html");
+    expect(owner.find('a[href="https://arkhe.tail1234.ts.net/sign-in?code=ABCD-EFGH"]').exists()).toBe(true);
 
     Object.assign(session, { role: "device", deviceId: "dev_1" });
     const phone = mount(DevicesView);

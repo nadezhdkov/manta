@@ -119,3 +119,4 @@ details > summary { cursor: pointer; color: var(--muted); }
 .code, .code-input { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; letter-spacing: 0.12em; }
 .code { font-size: 2rem; font-weight: 700; margin: 0.5rem 0; user-select: all; }
 .pairing { display: grid; gap: 0.25rem; justify-items: start; }
+.qr { width: 14rem; max-width: 100%; height: auto; border-radius: var(--radius); background: #fff; }

@@ -26,6 +26,20 @@ export const WEB_DIR = fileURLToPath(new URL("../../web/dist/", import.meta.url)
 export const HOST = "127.0.0.1";
 export const DEFAULT_PORT = 7777;
 
+/** The origin of a public URL, or an error saying what is wrong with it: it ends up in links a phone is told to open. */
+export function parsePublicUrl(text: string): string {
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    throw new Error(`MANTA_PUBLIC_URL is not a URL: "${text}"`);
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("MANTA_PUBLIC_URL must start with https:// (or http://)");
+  if (url.username || url.password) throw new Error("MANTA_PUBLIC_URL must not contain credentials");
+  if ((url.pathname !== "/" && url.pathname !== "") || url.search || url.hash) throw new Error("MANTA_PUBLIC_URL must be an address only, like https://host:port (no path, query or fragment)");
+  return url.origin;
+}
+
 /** Loads every `*.yaml` Flow of a directory; an invalid one stops the daemon from starting. */
 export function loadFlows(dir: string = FLOWS_DIR): Map<string, FlowDefinition> {
   const flows = new Map<string, FlowDefinition>();
@@ -49,6 +63,11 @@ export type DaemonOptions = {
   webRoot?: string;
   /** Host names beyond loopback that clients may use (MANTA_HOSTS, e.g. the tailnet name). With or without nginx. */
   hosts?: readonly string[];
+  /**
+   * The address a phone reaches this daemon by (e.g. `https://arkhe.tail1234.ts.net`): an origin, no path. Pairing links
+   * and their QR code are built from it, whatever address the owner's own browser used.
+   */
+  publicUrl?: string;
   /** The owner reaches the daemon over HTTPS (`tailscale serve`): cookies are marked Secure. */
   https?: boolean;
   /**
@@ -69,6 +88,8 @@ export class Daemon {
   readonly token: string;
   /** The directory the daemon serves the web UI from, if it does (no nginx). */
   readonly webRoot: string | undefined;
+  /** `MANTA_PUBLIC_URL`, normalised to an origin, if set. */
+  readonly publicUrl: string | undefined;
   /** One-time codes that pair a phone. In memory only. */
   readonly pairing = new PairingCodes();
   /** The VS Code servers, one per open workspace. */
@@ -90,6 +111,7 @@ export class Daemon {
     this.token = loadToken(this.paths.home);
     this.webRoot = options.edge ? undefined : options.webRoot;
     this.store = new EventStore(this.paths.database);
+    this.publicUrl = options.publicUrl === undefined ? undefined : parsePublicUrl(options.publicUrl);
     this.extraHosts = new Set((options.hosts ?? options.edge?.hosts ?? []).map((h) => h.toLowerCase()));
     this.code = new CodeHost({
       serverDir: options.code?.serverDir ?? join(this.paths.home, "vscode"),
