@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { Api } from "../api/client.ts";
-import type { RunDetail, Workspace } from "../api/types.ts";
+import type { FlowDef, RunDetail, Workspace } from "../api/types.ts";
 import ChatPanel from "../components/ChatPanel.vue";
 import DiffReview from "../components/DiffReview.vue";
+import FlowStrip from "../components/FlowStrip.vue";
 import OpenEditorButton from "../components/OpenEditorButton.vue";
-import RunSteps from "../components/RunSteps.vue";
+import RunSummary from "../components/RunSummary.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import TerminalPanel from "../components/TerminalPanel.vue";
 import { ago, isTerminalRun, money, runStatusInfo } from "../lib/format.ts";
@@ -16,6 +17,8 @@ const props = defineProps<{ workspaceId: string }>();
 const workspace = ref<Workspace>();
 const detail = ref<RunDetail>();
 const problem = ref("");
+const flow = ref<FlowDef>();
+const flows = new Map<string, FlowDef>();
 const busy = ref(false);
 const actionError = ref("");
 /** The editor's address once the daemon has started it; empty while starting. */
@@ -47,9 +50,21 @@ async function load(): Promise<void> {
     }
     const latest = runs.filter((r) => r.workspace_id === props.workspaceId && r.flow_name !== "chat").sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
     detail.value = latest ? await Api.run(latest.id) : undefined;
+    await loadFlow(detail.value?.run.flow_name ?? null);
     problem.value = "";
   } catch (e) {
     problem.value = e instanceof Error ? e.message : "could not load the project";
+  }
+}
+
+/** The latest run's Flow, for the strip under the work area: fetched once per name; the page works without it. */
+async function loadFlow(name: string | null): Promise<void> {
+  if (!name) return void (flow.value = undefined);
+  try {
+    if (!flows.has(name)) flows.set(name, await Api.flow(name));
+    flow.value = flows.get(name);
+  } catch {
+    flow.value = undefined;
   }
 }
 
@@ -107,14 +122,18 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
 <template>
   <p v-if="problem" class="error pad" role="alert">{{ problem }} <RouterLink to="/workspaces">Back to workspaces</RouterLink></p>
   <div v-else class="project">
-    <header class="project-bar">
-      <strong>{{ workspace?.branch ?? workspace?.name ?? "Project" }}</strong>
-      <code v-if="workspace" class="muted small">{{ workspace.path }}</code>
-      <span class="project-bar-end"><button type="button" class="link" :aria-pressed="showReview" @click="showReview = !showReview">{{ showReview ? "Back to editor" : "Review changes" }}</button> <button v-if="canTerminal && showEditor" type="button" class="link" :aria-pressed="showTerminal" @click="showTerminal = !showTerminal">{{ showTerminal ? "Hide terminal" : "Terminal" }}</button> <OpenEditorButton v-if="workspace" :workspace-id="workspace.id" /></span>
-    </header>
+    <div class="work-tabs" role="tablist" aria-label="Work area">
+      <button type="button" role="tab" class="work-tab" :class="{ on: !showReview }" :aria-selected="!showReview" @click="showReview = false">Editor</button>
+      <button type="button" role="tab" class="work-tab" :class="{ on: showReview }" :aria-selected="showReview" @click="showReview = true">Review changes</button>
+      <span class="work-title muted small" :title="workspace?.path">{{ workspace?.branch ?? workspace?.name ?? "" }}</span>
+      <span class="work-tabs-end">
+        <button v-if="canTerminal && showEditor" type="button" class="link" :aria-pressed="showTerminal" @click="showTerminal = !showTerminal">{{ showTerminal ? "Hide terminal" : "Terminal" }}</button>
+        <OpenEditorButton v-if="workspace" :workspace-id="workspace.id" />
+      </span>
+    </div>
 
-    <section v-if="showReview" class="editor-pane" aria-label="Review"><DiffReview :workspace-id="props.workspaceId" :busy="active" @sent="onSent" /></section>
-    <section v-else-if="showEditor" class="editor-pane" aria-label="Code editor">
+    <section v-if="showReview" class="work-main" aria-label="Review"><DiffReview :workspace-id="props.workspaceId" :busy="active" @sent="onSent" /></section>
+    <section v-else-if="showEditor" class="work-main editor-pane" aria-label="Code editor">
       <p v-if="editorProblem" class="error pad" role="alert">
         {{ editorProblem }} <button type="button" class="link" @click="startEditor">Try again</button>
       </p>
@@ -122,20 +141,19 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
       <iframe v-else :src="editorUrl" title="VS Code" class="editor-frame" allow="clipboard-read; clipboard-write"></iframe>
       <TerminalPanel v-if="showTerminal && canTerminal" :workspace-id="props.workspaceId" />
     </section>
+    <section v-else class="work-main" aria-label="Editor"><p class="muted pad">The code editor is for a computer; on a phone use Review changes and the chat.</p></section>
 
     <aside class="agent-pane" aria-label="Agents and run">
-      <h2>Agents</h2>
-      <ChatPanel :workspace-id="props.workspaceId" />
-      <p v-if="!run" class="muted">No run in this workspace yet.</p>
-      <template v-else>
-        <div class="head">
-          <RouterLink :to="{ name: 'run', params: { runRef: run.name } }"><strong>{{ run.name }}</strong></RouterLink>
+      <section class="panel" aria-label="Agents">
+        <h2>Agents</h2>
+        <p v-if="!run" class="muted small">No run in this workspace yet.</p>
+        <div v-else class="agent-row">
+          <RouterLink :to="{ name: 'run', params: { runRef: run.name } }" class="agent-name">{{ run.name }}</RouterLink>
           <StatusBadge :info="runStatusInfo(run.status)" />
+          <button v-if="active" class="danger small-btn" type="button" :disabled="busy" @click="cancel">Stop</button>
         </div>
-        <p class="prompt small">{{ run.prompt }}</p>
-        <p class="muted small">{{ run.adapter }} · {{ money(run.cost_total) }} of {{ money(run.budget) }} · updated {{ ago(run.updated_at) }}</p>
-        <button v-if="active" class="danger" type="button" :disabled="busy" @click="cancel">Stop run</button>
-        <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
+        <p v-if="run" class="muted small">{{ run.adapter }} · updated {{ ago(run.updated_at) }}</p>
+        <p v-if="actionError" class="error small" role="alert">{{ actionError }}</p>
         <section v-for="a in pendingApprovals" :key="a.id" class="card attention" aria-label="Approval needed">
           <h3><span aria-hidden="true">◆ </span>Needs your approval</h3>
           <p>{{ a.summary }}</p>
@@ -144,9 +162,11 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
             <button type="button" :disabled="busy" @click="decide(a.id, 'rejected')">Reject</button>
           </div>
         </section>
-        <h2>Current run</h2>
-        <RunSteps v-if="detail" :tasks="detail.tasks" />
-      </template>
+      </section>
+      <RunSummary v-if="run && detail" :run="run" :tasks="detail.tasks" />
+      <ChatPanel :workspace-id="props.workspaceId" />
     </aside>
+
+    <FlowStrip v-if="flow && run && detail" class="flow-area" :flow="flow" :run="run" :tasks="detail.tasks" />
   </div>
 </template>

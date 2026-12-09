@@ -105,23 +105,23 @@
 
 /* Surface rules of the styles that are more than a palette. Specificity :root[data-theme] beats the defaults in style.css. */
 body { background-image: var(--bg-image, none); background-attachment: fixed; }
-:root[data-theme="glass"] :is(.card, .bar, .tabbar, .banner, .agent-pane, .project-bar, .review-bar, .review-files, .term-tabs, .theme) {
+:root[data-theme="glass"] :is(.card, .topbar, .sidebar, .tabbar, .banner, .agent-pane > section, .work-tabs, .palette, .rows, .flow-area, .review-bar, .review-files, .term-tabs, .theme) {
   background-color: color-mix(in srgb, var(--surface) 55%, transparent);
   -webkit-backdrop-filter: blur(16px) saturate(1.2);
   backdrop-filter: blur(16px) saturate(1.2);
   border-color: color-mix(in srgb, var(--accent) 22%, var(--line));
 }
 @media (prefers-reduced-transparency: reduce) {
-  :root[data-theme="glass"] :is(.card, .bar, .tabbar, .banner, .agent-pane, .project-bar, .review-bar, .review-files, .term-tabs, .theme) {
+  :root[data-theme="glass"] :is(.card, .topbar, .sidebar, .tabbar, .banner, .agent-pane > section, .work-tabs, .palette, .rows, .flow-area, .review-bar, .review-files, .term-tabs, .theme) {
     background-color: var(--surface);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 }
 :root[data-theme="terminal-grid"] { --font: var(--mono); --radius: 2px; }
-:root[data-theme="terminal-grid"] :is(.card, .theme, input, textarea, select, button, .chip) { border-style: dashed; }
+:root[data-theme="terminal-grid"] :is(.card, .theme, .agent-pane > section, .palette, .rows, input, textarea, select, button, .chip, .flow-node, .flow-start) { border-style: dashed; }
 /* Bars declare one side only; dashing the whole box would give the other sides the default 3px border. */
-:root[data-theme="terminal-grid"] :is(.bar, .banner, .project-bar, .review-bar, .term-tabs) { border-bottom-style: dashed; }
-:root[data-theme="terminal-grid"] #app:has(.nav) > .bar, :root[data-theme="terminal-grid"] .review-files { border-right-style: dashed; }
+:root[data-theme="terminal-grid"] :is(.topbar, .banner, .work-tabs, .review-bar, .term-tabs) { border-bottom-style: dashed; }
+:root[data-theme="terminal-grid"] .sidebar, :root[data-theme="terminal-grid"] .review-files { border-right-style: dashed; }
 :root[data-theme="terminal-grid"] .agent-pane { border-left-style: dashed; }
-:root[data-theme="terminal-grid"] .tabbar { border-top-style: dashed; }
+:root[data-theme="terminal-grid"] :is(.tabbar, .flow-area) { border-top-style: dashed; }

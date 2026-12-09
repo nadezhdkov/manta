@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
-import { useRouter } from "vue-router";
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { Api, ApiError } from "../api/client.ts";
 import type { Project, Run } from "../api/types.ts";
 import StatusBadge from "../components/StatusBadge.vue";
@@ -8,6 +8,7 @@ import { ago, clip, money, runStatusInfo } from "../lib/format.ts";
 import { onLiveEvent } from "../state.ts";
 
 const router = useRouter();
+const route = useRoute();
 const projects = ref<Project[]>([]);
 const runs = ref<Run[]>([]);
 const loaded = ref(false);
@@ -70,55 +71,54 @@ const stop = onLiveEvent((e) => {
   clearTimeout(timer);
   timer = setTimeout(() => void load(), 200);
 });
-onMounted(() => void load());
+onMounted(() => {
+  void load();
+  // "New run" in the sidebar and the palette land here asking for the prompt.
+  if (route.query.new) void nextTick(() => document.getElementById("prompt")?.focus());
+});
 onUnmounted(() => (stop(), clearTimeout(timer)));
 </script>
 
 <template>
   <p v-if="problem" class="error" role="alert">{{ problem }}</p>
 
-  <section class="card">
-    <h2>New run</h2>
+  <section class="card new-run-card" aria-label="New run">
     <p v-if="loaded && !projects.length" class="muted">Add a project first: a git repository on the machine running <code>mantad</code>.</p>
-    <form v-else @submit.prevent="start">
-      <label for="project">Project</label>
-      <select id="project" v-model="projectId">
-        <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
-      </select>
-      <label for="prompt">What should the agent do?</label>
-      <textarea id="prompt" v-model="prompt" rows="4" maxlength="100000" placeholder="Add a --version flag to the CLI and a test for it"></textarea>
-      <label for="budget">Budget (optional, billed currency)</label>
-      <input id="budget" v-model="budget" inputmode="decimal" placeholder="5" />
+    <form v-else class="new-run-form" @submit.prevent="start">
+      <div class="nr-head">
+        <label for="project" class="sr">Project</label>
+        <select id="project" v-model="projectId">
+          <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+        </select>
+        <label for="budget" class="sr">Budget (optional, billed currency)</label>
+        <input id="budget" v-model="budget" inputmode="decimal" placeholder="Budget (5)" aria-label="Budget (optional, billed currency)" />
+      </div>
+      <label for="prompt" class="sr">What should the agent do?</label>
+      <textarea id="prompt" v-model="prompt" rows="3" maxlength="100000" placeholder="What should the agent do? Add a --version flag to the CLI and a test for it"></textarea>
       <p v-if="startError" class="error" role="alert">{{ startError }}</p>
       <button class="primary" type="submit" :disabled="!canStart">{{ busy ? "Starting…" : "Start run" }}</button>
     </form>
   </section>
 
-  <section class="card">
+  <section class="list-section" aria-label="Runs">
     <h2>Runs</h2>
     <p v-if="loaded && !runs.length" class="muted">No runs yet.</p>
-    <ul class="list">
+    <ul class="rows">
       <li v-for="r in runs" :key="r.id">
-        <RouterLink :to="{ name: 'run', params: { runRef: r.name } }" class="row">
-          <span class="row-main">
-            <strong>{{ r.name }}</strong>
-            <span class="muted">{{ clip(r.prompt, 90) }}</span>
-          </span>
-          <span class="row-side">
-            <StatusBadge :info="runStatusInfo(r.status)" />
-            <span class="muted small">{{ money(r.cost_total) }} of {{ money(r.budget) }} · {{ ago(r.updated_at) }}</span>
-          </span>
+        <RouterLink :to="{ name: 'run', params: { runRef: r.name } }" class="row-link">
+          <span class="row-title">{{ r.name }}</span>
+          <span class="muted row-text">{{ clip(r.prompt, 120) }}</span>
+          <StatusBadge :info="runStatusInfo(r.status)" />
+          <span class="muted small row-meta">{{ money(r.cost_total) }} of {{ money(r.budget) }} · {{ ago(r.updated_at) }}</span>
         </RouterLink>
       </li>
     </ul>
   </section>
 
-  <section class="card">
+  <section class="list-section" aria-label="Projects">
     <h2>Projects</h2>
-    <ul class="list">
-      <li v-for="p in projects" :key="p.id" class="row plain">
-        <span class="row-main"><strong>{{ p.name }}</strong><code class="muted">{{ p.path }}</code></span>
-      </li>
+    <ul class="rows">
+      <li v-for="p in projects" :key="p.id" class="row-plain"><strong>{{ p.name }}</strong> <code class="muted">{{ p.path }}</code></li>
     </ul>
     <form class="inline" @submit.prevent="addProject">
       <label for="path" class="sr">Path of a git repository</label>
