@@ -345,6 +345,17 @@ describe("HomeView", () => {
     expect(router.currentRoute.value.path).toBe("/runs/quiet-ray");
   });
 
+  it("keeps chat turns out of the runs list", async () => {
+    Api.projects.mockResolvedValue([project]);
+    Api.runs.mockResolvedValue([run(), run({ id: "run_2", name: "chatty-fin", flow_name: "chat" })]);
+    const router = routerFor(HomeView);
+    await router.push("/");
+    const wrapper = mount(HomeView, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(wrapper.text()).toContain("calm-manta");
+    expect(wrapper.text()).not.toContain("chatty-fin");
+  });
+
   it("asks for a project first when there is none, and rejects a bad budget", async () => {
     Api.projects.mockResolvedValue([]);
     Api.runs.mockResolvedValue([]);

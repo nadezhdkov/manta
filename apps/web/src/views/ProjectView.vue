@@ -45,7 +45,7 @@ async function load(): Promise<void> {
       problem.value = "That workspace does not exist (anymore).";
       return;
     }
-    const latest = runs.filter((r) => r.workspace_id === props.workspaceId).sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
+    const latest = runs.filter((r) => r.workspace_id === props.workspaceId && r.flow_name !== "chat").sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
     detail.value = latest ? await Api.run(latest.id) : undefined;
     problem.value = "";
   } catch (e) {

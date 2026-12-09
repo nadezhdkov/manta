@@ -25,7 +25,9 @@ const canStart = computed(() => !!projectId.value && prompt.value.trim().length 
 
 async function load(): Promise<void> {
   try {
-    [projects.value, runs.value] = await Promise.all([Api.projects(), Api.runs()]);
+    const [all, every] = await Promise.all([Api.projects(), Api.runs()]);
+    projects.value = all;
+    runs.value = every.filter((r) => r.flow_name !== "chat"); // chat turns belong to their workspace's chat
     if (!projectId.value && projects.value[0]) projectId.value = projects.value[0].id;
     problem.value = "";
   } catch (e) {

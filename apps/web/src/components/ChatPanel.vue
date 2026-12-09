@@ -55,7 +55,10 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
     <ol v-else class="chat-turns">
       <li v-for="t in turns" :key="t.run_id">
         <p class="chat-you">{{ t.message }}</p>
-        <p v-if="!isTerminalRun(t.status)" class="muted small" role="status">Working…</p>
+        <template v-if="!isTerminalRun(t.status)">
+          <p v-for="(step, i) in t.progress" :key="i" :class="step.tool ? 'muted small' : 'chat-agent'">{{ step.tool ? `${step.tool}: ` : "" }}{{ step.message }}</p>
+          <p class="muted small" role="status">Working…</p>
+        </template>
         <p v-else-if="t.reply" class="chat-agent">{{ t.reply }}</p>
         <p v-else class="error small">{{ t.status === "cancelled" ? "Stopped." : (t.error ?? "The agent did not answer.") }}</p>
       </li>
