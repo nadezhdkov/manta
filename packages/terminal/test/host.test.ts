@@ -76,11 +76,11 @@ describe("TerminalHost", () => {
     const h = make({ scrollbackBytes: 2000 });
     const t = h.open("ws_1", dir());
     const live = collect(h, t.id);
-    h.write(t.id, "i=0; while [ $i -lt 400 ]; do echo line-$i-xxxxxxxxxxxxxxxxxxxx; i=$((i+1)); done; echo done-marker\n");
-    await until(() => live.text().includes("done-marker"));
+    h.write(t.id, "i=0; while [ $i -lt 400 ]; do echo line-$i-xxxxxxxxxxxxxxxxxxxx; i=$((i+1)); done; echo done-$((1+2))-marker\n");
+    await until(() => live.text().includes("done-3-marker"));
     const replay = collect(h, t.id, 0).text();
-    expect(Buffer.byteLength(replay)).toBeLessThan(2000 + 600); // the last chunk may overshoot a little
-    expect(replay).toContain("done-marker");
+    expect(Buffer.byteLength(replay)).toBeLessThanOrEqual(2000); // never more than the allowance, even when output arrives in big bursts
+    expect(replay).toContain("done-3-marker");
     expect(replay).not.toContain("line-0-");
   });
 

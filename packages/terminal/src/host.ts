@@ -102,6 +102,13 @@ export class TerminalHost {
     live.chunks.push(chunk);
     live.size += Buffer.byteLength(data);
     while (live.size > this.opts.scrollbackBytes && live.chunks.length > 1) live.size -= Buffer.byteLength(live.chunks.shift()!.data);
+    // One burst of output bigger than the whole allowance: keep only its tail.
+    if (live.size > this.opts.scrollbackBytes && live.chunks.length === 1) {
+      let data = live.chunks[0]!.data;
+      while (Buffer.byteLength(data) > this.opts.scrollbackBytes) data = data.slice(Math.max(1, Math.ceil(data.length * 0.1)));
+      live.chunks[0] = { seq: live.chunks[0]!.seq, data };
+      live.size = Buffer.byteLength(data);
+    }
     for (const l of live.listeners) l(chunk);
   }
 

@@ -82,6 +82,9 @@ export const Api = {
   openCode: (workspaceId: string, theme?: { scheme: "dark" | "light"; tokens: Record<string, string> }) =>
     api<{ url: string }>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/code`, theme ? { theme } : undefined),
   diff: (workspaceId: string) => api<WorkspaceDiff>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/diff`),
+  /** Sends review notes to the agent: a new run in the same workspace whose prompt is the notes. */
+  sendReview: (workspaceId: string, notes: Array<{ file: string; side: "old" | "new"; line: number; text: string }>, message?: string) =>
+    api<Run>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/review`, { notes, ...(message?.trim() ? { message: message.trim() } : {}) }),
   terminals: (workspaceId: string) => api<TerminalInfo[]>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/terminals`),
   openTerminal: (workspaceId: string, cols: number, rows: number) => api<TerminalInfo>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/terminals`, { cols, rows }),
   terminalInput: (id: string, data: string) => api<{ ok: boolean }>("POST", `/api/terminals/${encodeURIComponent(id)}/input`, { data }),

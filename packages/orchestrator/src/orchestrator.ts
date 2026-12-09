@@ -59,6 +59,11 @@ export type StartRun = {
   adapter?: string;
   model?: string;
   budget?: number;
+  /**
+   * Work in an existing workspace (a follow-up to an earlier run, such as review notes) instead of making a new worktree.
+   * It must be a live worktree of `project_id` that no unfinished run is using.
+   */
+  workspace_id?: string;
 };
 
 const system: Actor = { kind: "system", component: "orchestrator" };
@@ -96,9 +101,16 @@ export class Orchestrator {
     if (!req.prompt.trim()) throw new OrchestratorError("invalid_request", "the prompt is empty");
     if (req.budget !== undefined && !(req.budget >= 0)) throw new OrchestratorError("invalid_request", "the budget must be zero or more");
 
+    const existing = req.workspace_id ? store.getWorkspace(req.workspace_id) : undefined;
+    if (req.workspace_id) {
+      if (!existing || existing.deleted_at || existing.project_id !== project.id) throw new OrchestratorError("unknown_workspace", `no workspace ${req.workspace_id} in this project`);
+      if (existing.kind !== "worktree" || !existing.base_commit) throw new OrchestratorError("invalid_request", "only a worktree of an earlier run can be continued");
+      const busy = store.listRuns(500).find((r) => r.workspace_id === existing.id && !isTerminalRun(r.status));
+      if (busy) throw new OrchestratorError("workspace_busy", `run ${busy.name} is still working in this workspace; wait for it or stop it`);
+    }
     let baseCommit: string;
     try {
-      baseCommit = (await git(project.path, ["rev-parse", "--verify", "HEAD^{commit}"])).trim();
+      baseCommit = existing?.base_commit ?? (await git(project.path, ["rev-parse", "--verify", "HEAD^{commit}"])).trim();
     } catch {
       throw new OrchestratorError("invalid_repo", `${project.path} is not a git repository with at least one commit`);
     }
@@ -114,10 +126,10 @@ export class Orchestrator {
     if (decision.effect !== "allow") throw new OrchestratorError("policy_denied", decision.reason);
 
     const runId = newId("run");
-    const wsId = newId("ws");
-    const created = await createWorktree({ repo: project.path, path: join(this.d.home, "worktrees", runId), branch: branchFor(runId, "task"), startPoint: baseCommit });
+    const wsId = existing?.id ?? newId("ws");
+    const created = existing ? undefined : await createWorktree({ repo: project.path, path: join(this.d.home, "worktrees", runId), branch: branchFor(runId, "task"), startPoint: baseCommit });
     store.append([
-      this.event("workspace.created", null, null, system, { workspace_id: wsId, project_id: project.id, name: runId, kind: "worktree", path: created.path, branch: created.branch, base_commit: created.base_commit }),
+      ...(created ? [this.event("workspace.created", null, null, system, { workspace_id: wsId, project_id: project.id, name: runId, kind: "worktree", path: created.path, branch: created.branch, base_commit: created.base_commit })] : []),
       this.event("run.created", runId, null, actor, {
         workspace_id: wsId,
         prompt: req.prompt,

@@ -5,7 +5,8 @@ import type { DiffLine, FileDiff, WorkspaceDiff } from "../api/types.ts";
 import { commentsAt, loadComments, makeComment, saveComments, type ReviewComment } from "../lib/review.ts";
 import { onLiveEvent } from "../state.ts";
 
-const props = defineProps<{ workspaceId: string }>();
+const props = defineProps<{ workspaceId: string; /** An agent is working in this workspace: notes wait until it stops. */ busy?: boolean }>();
+const emit = defineEmits<{ sent: [runName: string] }>();
 const diff = ref<WorkspaceDiff>();
 const problem = ref("");
 const loading = ref(false);
@@ -58,6 +59,25 @@ function remove(id: string): void {
   comments.value = comments.value.filter((c) => c.id !== id);
   persist();
 }
+const message = ref("");
+const sending = ref(false);
+const sendError = ref("");
+/** The notes go to the agent as a new run in this workspace; they are cleared once it has them. */
+async function send(): Promise<void> {
+  sending.value = true;
+  sendError.value = "";
+  try {
+    const run = await Api.sendReview(props.workspaceId, comments.value.map((c) => ({ file: c.file, side: c.side, line: c.line, text: c.text })), message.value);
+    comments.value = [];
+    message.value = "";
+    persist();
+    emit("sent", run.name);
+  } catch (e) {
+    sendError.value = e instanceof Error ? e.message : "could not send the notes";
+  } finally {
+    sending.value = false;
+  }
+}
 function clearAll(): void {
   if (comments.value.length && window.confirm(`Delete all ${comments.value.length} review comments for this workspace?`)) {
     comments.value = [];
@@ -81,12 +101,19 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
     <header class="review-bar">
       <strong>{{ files.length }} changed file{{ files.length === 1 ? "" : "s" }}</strong>
       <span class="review-add">+{{ totals.add }}</span><span class="review-del">−{{ totals.del }}</span>
-      <span class="muted small">{{ comments.length }} comment{{ comments.length === 1 ? "" : "s" }}, kept in this browser</span>
+      <span class="muted small">{{ comments.length }} note{{ comments.length === 1 ? "" : "s" }}</span>
       <span class="review-end">
-        <button v-if="comments.length" type="button" class="link" @click="clearAll">Clear comments</button>
+        <button v-if="comments.length" type="button" class="link" @click="clearAll">Clear notes</button>
         <button type="button" class="link" :disabled="loading" @click="load">{{ loading ? "Loading…" : "Refresh" }}</button>
       </span>
     </header>
+    <form v-if="comments.length" class="review-send" @submit.prevent="send">
+      <label class="sr" for="review-message">General note for the agent (optional)</label>
+      <input id="review-message" v-model="message" type="text" maxlength="4000" placeholder="General note for the agent (optional)" />
+      <button type="submit" class="primary" :disabled="sending || busy">{{ sending ? "Sending…" : `Send ${comments.length} note${comments.length === 1 ? "" : "s"} to the agent` }}</button>
+      <span v-if="busy" class="muted small">An agent is still working here; send when it stops.</span>
+      <span v-if="sendError" class="error small" role="alert">{{ sendError }}</span>
+    </form>
     <p v-if="problem" class="error pad" role="alert">{{ problem }}</p>
     <p v-else-if="diff && !files.length" class="muted pad">Nothing changed in this workspace yet.</p>
     <div v-else class="review-body">

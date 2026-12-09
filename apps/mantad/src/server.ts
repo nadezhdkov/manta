@@ -8,6 +8,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { z } from "zod";
 import { TerminalError } from "@manta/terminal";
 import type { Daemon } from "./daemon.ts";
+import { ReviewError, parseNotes, reviewPrompt } from "./review-prompt.ts";
 import { RateLimiter } from "./rate-limit.ts";
 import { CodeHostError, WORKSPACE_ID } from "./code-host.ts";
 import { DEVICE_TOKEN, hashToken, newDeviceToken } from "./pairing.ts";
@@ -289,6 +290,31 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
       if (err instanceof GitError) throw new HttpError(409, "no_diff", `cannot diff this workspace: ${err.message}`);
       throw err;
     }
+  });
+
+  /**
+   * The owner's review notes, sent back to the agent: a new run in the same workspace whose prompt is the notes. (A run that
+   * has ended is not reopened; its workspace, with the changes in it, carries on in a new one.)
+   */
+  app.post("/api/workspaces/:id/review", async (req, reply) => {
+    const ws = workspaceOf(req);
+    const actor = actorOf(req);
+    const decision = daemon.policy.decide(actor, "run.message", ws.id, { autonomyLevel: 0 });
+    if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
+    const body = (req.body ?? {}) as { notes?: unknown; message?: unknown; budget?: unknown; adapter?: unknown };
+    let prompt: string;
+    try {
+      const notes = parseNotes(body.notes ?? []);
+      const message = typeof body.message === "string" ? body.message.slice(0, 4000) : undefined;
+      if (!notes.length && !message?.trim()) throw new ReviewError("send at least one note or a message");
+      prompt = reviewPrompt(notes, message);
+    } catch (err) {
+      if (err instanceof ReviewError) throw new HttpError(400, "bad_notes", err.message);
+      throw err;
+    }
+    const run = await orchestrator.startRun({ project_id: ws.project_id, workspace_id: ws.id, prompt, ...(typeof body.budget === "number" ? { budget: body.budget } : {}), ...(typeof body.adapter === "string" ? { adapter: body.adapter } : {}) }, actor);
+    daemon.driveInBackground(run.id);
+    return reply.code(202).send(run);
   });
 
   // --- terminals of a workspace (M2) ---

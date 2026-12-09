@@ -22,6 +22,11 @@ const editorUrl = ref("");
 const editorProblem = ref("");
 /** The terminal dock: for the owner at a keyboard (the daemon refuses phones and agents, so they do not see the button). */
 const showTerminal = ref(false);
+/** Notes sent: a new run started in this workspace; show the agents panel's latest run and go back to the editor. */
+function onSent(): void {
+  showReview.value = false;
+  void load();
+}
 /** Review shows the workspace's changes in place of the editor (the editor keeps running behind it). */
 const showReview = ref(false);
 const canTerminal = computed(() => session.role !== "device");
@@ -106,7 +111,7 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
       <span class="project-bar-end"><button type="button" class="link" :aria-pressed="showReview" @click="showReview = !showReview">{{ showReview ? "Back to editor" : "Review changes" }}</button> <button v-if="canTerminal && showEditor" type="button" class="link" :aria-pressed="showTerminal" @click="showTerminal = !showTerminal">{{ showTerminal ? "Hide terminal" : "Terminal" }}</button> <OpenEditorButton v-if="workspace" :workspace-id="workspace.id" /></span>
     </header>
 
-    <section v-if="showReview" class="editor-pane" aria-label="Review"><DiffReview :workspace-id="props.workspaceId" /></section>
+    <section v-if="showReview" class="editor-pane" aria-label="Review"><DiffReview :workspace-id="props.workspaceId" :busy="active" @sent="onSent" /></section>
     <section v-else-if="showEditor" class="editor-pane" aria-label="Code editor">
       <p v-if="editorProblem" class="error pad" role="alert">
         {{ editorProblem }} <button type="button" class="link" @click="startEditor">Try again</button>
