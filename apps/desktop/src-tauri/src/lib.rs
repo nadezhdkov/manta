@@ -313,10 +313,13 @@ mod tests {
         assert_eq!(port_of("http://127.0.0.1:7795/x"), Some(7795));
         assert_eq!(port_of("http://[::1]:9/"), Some(9));
         assert_eq!(port_of("http://localhost"), None);
-        assert_eq!(resolve_home(Some("/tmp/m"), Some("/home/u")).unwrap(), PathBuf::from("/tmp/m"));
-        assert_eq!(resolve_home(None, Some("/home/u")).unwrap(), PathBuf::from("/home/u/.manta"));
-        assert_eq!(resolve_home(Some("  "), Some("/home/u")).unwrap(), PathBuf::from("/home/u/.manta"));
-        assert!(resolve_home(Some("relative"), Some("/home/u")).is_err());
+        // An absolute path looks different per OS ("/tmp/m" has no drive letter, so it is relative on Windows).
+        let (abs, user) = if cfg!(windows) { ("C:\\tmp\\m", "C:\\Users\\u") } else { ("/tmp/m", "/home/u") };
+        let dot_manta = PathBuf::from(user).join(".manta");
+        assert_eq!(resolve_home(Some(abs), Some(user)).unwrap(), PathBuf::from(abs));
+        assert_eq!(resolve_home(None, Some(user)).unwrap(), dot_manta);
+        assert_eq!(resolve_home(Some("  "), Some(user)).unwrap(), dot_manta);
+        assert!(resolve_home(Some("relative"), Some(user)).is_err());
     }
 
     #[test]

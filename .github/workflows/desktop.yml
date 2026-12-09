@@ -59,7 +59,7 @@ jobs:
       - name: Rust unit tests
         run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
       - name: Staging script tests
-        run: node --test apps/desktop/scripts/
+        run: node --test apps/desktop/scripts/stage-daemon.test.mjs
       - name: Build the web UI
         run: pnpm web:build
       - name: Build the installer
