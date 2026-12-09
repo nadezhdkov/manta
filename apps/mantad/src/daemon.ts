@@ -134,6 +134,7 @@ export class Daemon {
     if (!address || typeof address === "string") throw new Error("the gateway has no TCP address");
     if (!this.edgeOptions) {
       this.listening = `http://${HOST}:${address.port}`;
+      await this.reapEditors();
       this.resumeRuns();
       return;
     }
@@ -147,7 +148,18 @@ export class Daemon {
       throw err;
     }
     this.listening = this.edge.url;
+    await this.reapEditors();
     this.resumeRuns();
+  }
+
+  /** Editors a killed daemon left running are stopped; the log says so. */
+  private async reapEditors(): Promise<void> {
+    try {
+      const stopped = await this.code.reapOrphans();
+      if (stopped.length) console.warn(`mantad: stopped ${stopped.length} editor(s) left running by an earlier daemon: ${stopped.join(", ")}`);
+    } catch (err) {
+      console.error(`mantad: could not look for left-over editors: ${redact(err instanceof Error ? err.message : String(err))}`);
+    }
   }
 
   /** What a stop or a crash left unfinished goes on, from where the event log says it was. */
