@@ -102,6 +102,16 @@ export const EventPayloads = {
   /** A phone paired. Only the SHA-256 of its token is recorded: the token itself is shown once, to the phone. */
   "device.paired": z.object({ device_id: z.string(), name: z.string(), token_hash: z.string().regex(/^[0-9a-f]{64}$/) }),
   "device.revoked": z.object({ device_id: z.string() }),
+  /**
+   * A paired phone turned on notifications, or changed which ones (opt-in, ADR 0012). The endpoint and keys are the push
+   * service's address for this phone: needed to rebuild the projection, useless without the daemon's VAPID private key,
+   * which is never in an event.
+   */
+  "device.push_subscribed": z.object({ device_id: z.string(), endpoint: z.string(), p256dh: z.string(), auth: z.string(), approval: z.boolean(), done: z.boolean(), failed: z.boolean() }),
+  /** Notifications off for a phone: it asked, it was revoked, or the push service said the subscription is gone. */
+  "device.push_unsubscribed": z.object({ device_id: z.string(), reason: z.enum(["requested", "gone"]) }),
+  /** The daemon sent (or failed to send) one push: what kind, to whom; never the content. */
+  "notification.sent": z.object({ device_id: z.string(), kind: z.enum(["approval", "done", "failed"]), ok: z.boolean(), status: z.number().int().optional() }),
   /** The owner, at a computer, changed what a paired phone may do beyond the default (today: use terminals). */
   "device.grants_changed": z.object({ device_id: z.string(), terminal: z.boolean() }),
   "run.created": z.object({

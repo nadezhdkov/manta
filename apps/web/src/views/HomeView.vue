@@ -31,10 +31,9 @@ async function load(): Promise<void> {
     runs.value = every.filter((r) => r.flow_name !== "chat"); // chat turns belong to their workspace's chat
     if (!projectId.value && projects.value[0]) projectId.value = projects.value[0].id;
     problem.value = "";
+    loaded.value = true; // only after a real answer: offline, "no runs yet" would be a lie
   } catch (e) {
     problem.value = e instanceof Error ? e.message : "could not load";
-  } finally {
-    loaded.value = true;
   }
 }
 

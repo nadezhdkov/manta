@@ -19,6 +19,8 @@ type Row = Record<string, unknown>;
 
 /** A paired phone. The token is never stored, only its hash. */
 /** `terminal`: the owner let this phone use terminals (off by default). */
+/** A phone's notification subscription: where the push service delivers, and which events it wants. */
+export type PushSubRecord = { device_id: string; endpoint: string; p256dh: string; auth: string; approval: boolean; done: boolean; failed: boolean };
 export type DeviceRecord = { id: string; name: string; paired_at: string; revoked_at: string | null; terminal: boolean };
 export type ProjectRecord = { id: string; name: string; repo: string | null; path: string; added_at: string; removed_at: string | null };
 export type WorkspaceRecord = {
@@ -247,6 +249,15 @@ export class EventStore {
     return row ? toDevice(row) : undefined;
   }
 
+  getPushSub(deviceId: string): PushSubRecord | undefined {
+    const row = this.db.prepare("SELECT device_id, endpoint, p256dh, auth, approval, done, failed FROM push_subs WHERE device_id = ?").get(deviceId);
+    return row ? toPushSub(row) : undefined;
+  }
+
+  listPushSubs(): PushSubRecord[] {
+    return this.db.prepare("SELECT device_id, endpoint, p256dh, auth, approval, done, failed FROM push_subs ORDER BY updated_at, rowid").all().map(toPushSub);
+  }
+
   /** The live (not revoked) device whose token hashes to `tokenHash`. */
   deviceByTokenHash(tokenHash: string): DeviceRecord | undefined {
     const row = this.db.prepare("SELECT id, name, paired_at, revoked_at, terminal FROM devices WHERE token_hash = ? AND revoked_at IS NULL").get(tokenHash);
@@ -380,6 +391,8 @@ function rowToEvent(row: Row): MantaEvent {
     schema_version: EVENT_SCHEMA_VERSION,
   } as MantaEvent;
 }
+
+const toPushSub = (r: Row): PushSubRecord => ({ device_id: String(r.device_id), endpoint: String(r.endpoint), p256dh: String(r.p256dh), auth: String(r.auth), approval: Number(r.approval) === 1, done: Number(r.done) === 1, failed: Number(r.failed) === 1 });
 
 const toDevice = (r: Row): DeviceRecord => ({ id: String(r.id), name: String(r.name), paired_at: String(r.paired_at), revoked_at: str(r.revoked_at), terminal: Number(r.terminal) === 1 });
 

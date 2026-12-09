@@ -231,8 +231,23 @@ export function applyEvent(db: DatabaseSync, event: MantaEvent): void {
       if (info.changes === 0) throw new ProjectionError(`unknown or revoked device ${p.device_id}`);
       return;
     }
+    case "device.push_subscribed": {
+      const p = payloadOf<"device.push_subscribed">(event);
+      const live = db.prepare("SELECT 1 FROM devices WHERE id = ? AND revoked_at IS NULL").get(p.device_id);
+      if (!live) throw new ProjectionError(`unknown or revoked device ${p.device_id}`);
+      db.prepare("INSERT OR REPLACE INTO push_subs (device_id, endpoint, p256dh, auth, approval, done, failed, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(p.device_id, p.endpoint, p.p256dh, p.auth, p.approval ? 1 : 0, p.done ? 1 : 0, p.failed ? 1 : 0, ts);
+      return;
+    }
+    case "device.push_unsubscribed": {
+      const p = payloadOf<"device.push_unsubscribed">(event);
+      db.prepare("DELETE FROM push_subs WHERE device_id = ?").run(p.device_id);
+      return;
+    }
+    case "notification.sent":
+      return; // audit only
     case "device.revoked": {
       const p = payloadOf<"device.revoked">(event);
+      db.prepare("DELETE FROM push_subs WHERE device_id = ?").run(p.device_id);
       const info = db.prepare("UPDATE devices SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ?").run(ts, p.device_id);
       if (info.changes === 0) throw new ProjectionError(`unknown device ${p.device_id}`);
       return;

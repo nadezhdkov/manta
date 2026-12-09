@@ -15,6 +15,7 @@ import { DEVICE_TOKEN, hashToken, newDeviceToken } from "./pairing.ts";
 import { safeEqual } from "./token.ts";
 import { ThemeError, parseEditorTheme } from "./editor-theme.ts";
 import { CSP, SECURITY_HEADERS, openStatic } from "./web.ts";
+import { PushKeyError, checkSubscriptionKeys, endpointAllowed } from "./webpush.ts";
 
 /** The daemon token's holder: the CLI or a browser on this machine. A paired phone is `{ via: "mobile", device_id }`. */
 const OWNER: Actor = { kind: "user", via: "api" };
@@ -37,6 +38,13 @@ const StartRun = z.strictObject({
 const Pair = z.strictObject({
   code: z.string().min(1).max(32),
   name: z.string().trim().min(1).max(60).regex(/^[^\x00-\x1f\x7f]+$/, "no control characters"),
+});
+const PushSub = z.strictObject({
+  endpoint: z.string().max(2048),
+  keys: z.strictObject({ p256dh: z.string().max(200), auth: z.string().max(100) }),
+  approval: z.boolean(),
+  done: z.boolean(),
+  failed: z.boolean(),
 });
 const Decide = z.strictObject({ decision: z.enum(["approved", "rejected"]), reason: z.string().max(2000).optional(), choice: z.string().optional() });
 const Paging = z.object({ after: z.coerce.number().int().nonnegative().optional(), limit: z.coerce.number().int().min(1).max(1000).optional() });
@@ -251,6 +259,37 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
       if (!terminal) for (const [s, owner] of streams) if (owner === id) s.end(); // an open terminal stream or event stream ends with the grant
     }
     return store.getDevice(id);
+  });
+  // Opt-in notifications (ADR 0012): a phone sets up its own, over HTTPS only.
+  app.get("/api/push", async (req) => {
+    const a = actorOf(req);
+    const sub = a.kind === "user" && a.device_id ? store.getPushSub(a.device_id) : undefined;
+    return { https: daemon.https, public_key: daemon.https ? daemon.vapid().publicKey : null, subscribed: !!sub, ...(sub ? { approval: sub.approval, done: sub.done, failed: sub.failed } : {}) };
+  });
+  app.put("/api/push", async (req) => {
+    const actor = actorOf(req);
+    const id = actor.kind === "user" && actor.device_id ? actor.device_id : "owner";
+    const decision = daemon.policy.decide(actor, "push.subscribe", id, { autonomyLevel: 0 });
+    if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
+    if (!daemon.https) throw new HttpError(409, "needs_https", "notifications need Manta to be reached over HTTPS (tailscale serve, MANTA_HTTPS=1)");
+    const body = PushSub.parse(req.body);
+    if (!endpointAllowed(body.endpoint, daemon.pushAllowHosts)) throw new HttpError(400, "bad_endpoint", "that is not the address of a known push service");
+    try {
+      checkSubscriptionKeys(body.keys.p256dh, body.keys.auth);
+    } catch (err) {
+      if (err instanceof PushKeyError) throw new HttpError(400, "bad_keys", err.message);
+      throw err;
+    }
+    store.append([{ type: "device.push_subscribed", run_id: null, task_id: null, actor, payload: { device_id: id, endpoint: body.endpoint, p256dh: body.keys.p256dh, auth: body.keys.auth, approval: body.approval, done: body.done, failed: body.failed } }]);
+    return { subscribed: true, approval: body.approval, done: body.done, failed: body.failed };
+  });
+  app.delete("/api/push", async (req) => {
+    const actor = actorOf(req);
+    const id = actor.kind === "user" && actor.device_id ? actor.device_id : "owner";
+    const decision = daemon.policy.decide(actor, "push.subscribe", id, { autonomyLevel: 0 });
+    if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
+    if (store.getPushSub(id)) store.append([{ type: "device.push_unsubscribed", run_id: null, task_id: null, actor, payload: { device_id: id, reason: "requested" } }]);
+    return { subscribed: false };
   });
   app.delete("/api/devices/:id", async (req) => {
     const { id } = req.params as { id: string };
