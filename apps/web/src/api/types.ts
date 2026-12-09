@@ -14,6 +14,10 @@ export type Device = { id: string; name: string; paired_at: string; revoked_at: 
 export type Me = { role: "owner" } | { role: "device"; device: Device };
 export type Project = { id: string; name: string; repo: string | null; path: string; added_at: string; removed_at: string | null };
 export type TerminalInfo = { id: string; workspace_id: string; cwd: string; cols: number; rows: number; created_at: string; exited: boolean };
+export type DiffLine = { kind: "context" | "add" | "del"; old: number | null; new: number | null; text: string };
+export type DiffHunk = { header: string; lines: DiffLine[] };
+export type FileDiff = { path: string; status: "added" | "modified" | "deleted"; binary: boolean; additions: number; deletions: number; hunks: DiffHunk[]; truncated: boolean };
+export type WorkspaceDiff = { base: string; files: FileDiff[]; omitted: number };
 export type Workspace = {
   id: string;
   project_id: string;

@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { Api } from "../api/client.ts";
 import type { RunDetail, Workspace } from "../api/types.ts";
+import DiffReview from "../components/DiffReview.vue";
 import OpenEditorButton from "../components/OpenEditorButton.vue";
 import RunSteps from "../components/RunSteps.vue";
 import StatusBadge from "../components/StatusBadge.vue";
@@ -21,6 +22,8 @@ const editorUrl = ref("");
 const editorProblem = ref("");
 /** The terminal dock: for the owner at a keyboard (the daemon refuses phones and agents, so they do not see the button). */
 const showTerminal = ref(false);
+/** Review shows the workspace's changes in place of the editor (the editor keeps running behind it). */
+const showReview = ref(false);
 const canTerminal = computed(() => session.role !== "device");
 
 const run = computed(() => detail.value?.run);
@@ -100,10 +103,11 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
     <header class="project-bar">
       <strong>{{ workspace?.branch ?? workspace?.name ?? "Project" }}</strong>
       <code v-if="workspace" class="muted small">{{ workspace.path }}</code>
-      <span class="project-bar-end"><button v-if="canTerminal && showEditor" type="button" class="link" :aria-pressed="showTerminal" @click="showTerminal = !showTerminal">{{ showTerminal ? "Hide terminal" : "Terminal" }}</button> <OpenEditorButton v-if="workspace" :workspace-id="workspace.id" /></span>
+      <span class="project-bar-end"><button type="button" class="link" :aria-pressed="showReview" @click="showReview = !showReview">{{ showReview ? "Back to editor" : "Review changes" }}</button> <button v-if="canTerminal && showEditor" type="button" class="link" :aria-pressed="showTerminal" @click="showTerminal = !showTerminal">{{ showTerminal ? "Hide terminal" : "Terminal" }}</button> <OpenEditorButton v-if="workspace" :workspace-id="workspace.id" /></span>
     </header>
 
-    <section v-if="showEditor" class="editor-pane" aria-label="Code editor">
+    <section v-if="showReview" class="editor-pane" aria-label="Review"><DiffReview :workspace-id="props.workspaceId" /></section>
+    <section v-else-if="showEditor" class="editor-pane" aria-label="Code editor">
       <p v-if="editorProblem" class="error pad" role="alert">
         {{ editorProblem }} <button type="button" class="link" @click="startEditor">Try again</button>
       </p>

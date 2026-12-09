@@ -3,7 +3,7 @@
 import { basename, isAbsolute } from "node:path";
 import { newId, type Actor, type MantaEvent } from "@manta/contracts";
 import { OrchestratorError } from "@manta/orchestrator";
-import { toplevel } from "@manta/runner";
+import { GitError, toplevel, workspaceDiff } from "@manta/runner";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { z } from "zod";
 import { TerminalError } from "@manta/terminal";
@@ -278,6 +278,17 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     const decision = daemon.policy.decide(actorOf(req), "code.close", ws.id, { autonomyLevel: 0 });
     if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
     return { closed: await daemon.code.close(ws.id, "user") };
+  });
+
+  // --- review: what a workspace changed since its base, file by file (M2) ---
+  app.get("/api/workspaces/:id/diff", async (req) => {
+    const ws = workspaceOf(req);
+    try {
+      return await workspaceDiff(ws.path, ws.base_commit ?? "HEAD");
+    } catch (err) {
+      if (err instanceof GitError) throw new HttpError(409, "no_diff", `cannot diff this workspace: ${err.message}`);
+      throw err;
+    }
   });
 
   // --- terminals of a workspace (M2) ---

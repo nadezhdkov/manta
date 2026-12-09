@@ -282,3 +282,32 @@ button, .button { border-radius: 8px; }
 .term-screen { height: 100%; }
 .term-screen[hidden] { display: none; }
 .term-host .xterm { height: 100%; }
+
+/* Review: the changed files and a unified diff with line comments (M2). */
+.review { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); }
+.review-bar { display: flex; align-items: center; gap: 0.75rem; padding: 0.4rem 1rem; border-bottom: 1px solid var(--line); background: var(--surface); flex-wrap: wrap; }
+.review-end { margin-left: auto; display: flex; gap: 0.75rem; }
+.review-add { color: var(--ok); font-family: var(--mono); font-size: 0.8rem; } .review-del { color: var(--danger); font-family: var(--mono); font-size: 0.8rem; }
+.review-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 15rem minmax(0, 1fr); }
+.review-files { list-style: none; margin: 0; padding: 0.4rem; overflow: auto; border-right: 1px solid var(--line); background: var(--surface); }
+.review-file { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 0; padding: 0.3rem 0.5rem; border: 0; border-radius: 6px; text-align: left; font-size: 0.82rem; }
+.review-file.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.review-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; flex: 1; }
+.review-status { font-family: var(--mono); font-size: 0.7rem; width: 1.2rem; text-align: center; border-radius: 4px; }
+.st-added { color: var(--ok); } .st-deleted { color: var(--danger); } .st-modified { color: var(--attention); }
+.review-count { font-size: 0.7rem; padding: 0 0.4rem; border-radius: 999px; background: var(--accent); color: var(--on-accent); }
+.review-diff { overflow: auto; min-width: 0; padding-bottom: 2rem; font-family: var(--mono); font-size: 0.8rem; }
+.review-title { margin: 0; padding: 0.5rem 1rem; font-family: var(--font); color: var(--text); position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--line); z-index: 1; }
+.d-hunk { padding: 0.15rem 1rem; color: var(--muted); background: color-mix(in srgb, var(--accent) 6%, var(--bg)); }
+.d-row { display: grid; grid-template-columns: 1.6rem 3rem 3rem 1.2rem minmax(0, 1fr); align-items: stretch; }
+.d-row:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.d-plus { min-height: 0; padding: 0; border: 0; border-radius: 0; opacity: 0; color: var(--accent); font-weight: 700; } .d-row:hover .d-plus, .d-plus:focus-visible { opacity: 1; }
+.d-no { text-align: right; padding-right: 0.5rem; color: var(--muted); user-select: none; }
+.d-sign { text-align: center; color: var(--muted); user-select: none; }
+.d-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: inherit; }
+.d-row.k-add { background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.d-row.k-del { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.d-comment { margin: 0.25rem 1rem 0.25rem 5.5rem; padding: 0.4rem 0.75rem; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 6px; background: var(--surface); font-family: var(--font); font-size: 0.85rem; }
+.d-comment p { margin: 0 0 0.2rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.d-compose { margin: 0.25rem 1rem 0.5rem 5.5rem; font-family: var(--font); }
+@media (max-width: 767px) { .review-body { grid-template-columns: 1fr; } .review-files { max-height: 9rem; border-right: 0; border-bottom: 1px solid var(--line); } }
