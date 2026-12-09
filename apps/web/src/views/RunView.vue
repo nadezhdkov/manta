@@ -2,7 +2,6 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { Api } from "../api/client.ts";
 import type { FlowDef, MantaEvent, RunDetail } from "../api/types.ts";
-import OpenEditorButton from "../components/OpenEditorButton.vue";
 import RunGraph from "../components/RunGraph.vue";
 import RunSteps from "../components/RunSteps.vue";
 import StatusBadge from "../components/StatusBadge.vue";
@@ -91,8 +90,7 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
         {{ run.flow_name ?? "task" }} flow · {{ run.adapter }} · autonomy {{ run.autonomy_level ?? "?" }} · {{ money(run.cost_total) }} of {{ money(run.budget) }} · updated {{ ago(run.updated_at) }}
       </p>
       <p v-if="detail.workspace" class="muted small">Workspace <code>{{ detail.workspace.branch ?? detail.workspace.name }}</code> at <code>{{ detail.workspace.path }}</code></p>
-      <RouterLink v-if="detail.workspace" :to="{ name: 'project', params: { workspaceId: detail.workspace.id } }" class="button desktop-only">Open project</RouterLink>
-      <OpenEditorButton v-if="detail.workspace" :workspace-id="detail.workspace.id" />
+      <RouterLink v-if="detail.workspace" :to="{ name: 'project', params: { workspaceId: detail.workspace.id } }" class="button primary">Open project</RouterLink>
       <button v-if="active" class="danger" type="button" :disabled="busy" @click="cancel">Stop run</button>
       <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
     </section>
