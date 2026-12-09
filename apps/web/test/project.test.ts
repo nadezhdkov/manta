@@ -18,10 +18,12 @@ const approval = (): Approval => ({ id: "apr_1", run_id: "run_1", task_id: "t2",
 const detail = (over: Partial<RunDetail> = {}): RunDetail => ({ run: run(), workspace: ws(), tasks: [task()], approvals: [], ...over });
 
 const router = () => createRouter({ history: createMemoryHistory(), routes: [{ path: "/workspaces", name: "workspaces", component: { template: "<div/>" } }, { path: "/runs/:runRef", name: "run", component: { template: "<div/>" } }, { path: "/workspaces/:workspaceId", name: "project", component: ProjectView, props: true }] });
+const mounted: Array<{ unmount: () => void }> = [];
 const open = async (id = "ws_1") => {
   const r = router();
   await r.push(`/workspaces/${id}`);
   const wrapper = mount(ProjectView, { props: { workspaceId: id }, global: { plugins: [r] } });
+  mounted.push(wrapper);
   await flushPromises();
   return wrapper;
 };
@@ -36,12 +38,15 @@ beforeEach(() => {
   stopLive();
   screen(true);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  for (const w of mounted.splice(0)) w.unmount(); // a left-over view would keep reacting to the next test's theme changes
+  vi.unstubAllGlobals();
+});
 
 describe("ProjectView", () => {
   it("embeds the workspace's editor and shows the agents beside it", async () => {
     const w = await open();
-    expect(Api.openCode).toHaveBeenCalledWith("ws_1");
+    expect(Api.openCode).toHaveBeenCalledWith("ws_1", expect.objectContaining({ scheme: expect.stringMatching(/dark|light/), tokens: expect.objectContaining({ accent: expect.any(String) }) }));
     const frame = w.find("iframe");
     expect(frame.attributes("src")).toBe("/code/ws_1/");
     expect(frame.attributes("title")).toBe("VS Code");
@@ -49,6 +54,17 @@ describe("ProjectView", () => {
     expect(w.find("aside").text()).toContain("calm-manta");
     expect(w.find("aside").text()).toContain("Working");
     expect(w.find("aside").text()).toContain("Edit cli.js"); // what the agent is doing now
+  });
+
+  it("repaints the open editor when the theme changes", async () => {
+    const { setTheme } = await import("../src/themes.ts");
+    setTheme("manta-dark");
+    await open();
+    Api.openCode.mockClear();
+    setTheme("everest");
+    await flushPromises();
+    expect(Api.openCode).toHaveBeenCalledTimes(1);
+    expect(Api.openCode.mock.calls[0]![1]).toMatchObject({ scheme: "light" });
   });
 
   it("follows the latest run in the workspace", async () => {

@@ -6,6 +6,7 @@ import net, { type Socket } from "node:net";
 import { join } from "node:path";
 import { safeEqual } from "./token.ts";
 import { vscodeBinary } from "./install-vscode.ts";
+import { editorThemeSettings, type EditorTheme } from "./editor-theme.ts";
 
 /**
  * The code host (ADR 0003, M1 #8): one OpenVSCode Server per open workspace, on loopback with a random port and no
@@ -118,6 +119,23 @@ export class CodeHost {
   }
 
   /** Starts the editor of a workspace if it is not running; concurrent calls share one start. */
+  /** The theme the web app last asked for; every editor started or updated after that wears it. */
+  private theme: EditorTheme | undefined;
+
+  /** Writes the editor's machine settings (Manta's defaults, and the theme if one is known). VS Code watches the file. */
+  private writeSettings(workspaceId: string): void {
+    const machine = join(this.opts.home, "code", workspaceId, "user", "Machine");
+    mkdirSync(machine, { recursive: true, mode: 0o700 });
+    const settings = { ...EDITOR_SETTINGS, ...(this.theme ? editorThemeSettings(this.theme) : {}) };
+    writeFileSync(join(machine, "settings.json"), `${JSON.stringify(settings, null, 2)}\n`, { mode: 0o600 });
+  }
+
+  /** A new theme: running editors change colour within about a second; others get it when they start. */
+  setTheme(theme: EditorTheme): void {
+    this.theme = theme;
+    for (const id of this.running.keys()) this.writeSettings(id);
+  }
+
   open(workspaceId: string, path: string): Promise<void> {
     if (!WORKSPACE_ID.test(workspaceId)) return Promise.reject(new CodeHostError("bad_workspace", "invalid workspace id"));
     if (this.running.has(workspaceId)) {
@@ -138,9 +156,7 @@ export class CodeHost {
     if (!existsSync(path) || !statSync(path).isDirectory()) throw new CodeHostError("start_failed", "the workspace folder does not exist");
     const data = join(this.opts.home, "code");
     for (const sub of ["", "extensions", `${workspaceId}`]) mkdirSync(join(data, sub), { recursive: true, mode: 0o700 });
-    const machine = join(data, workspaceId, "user", "Machine");
-    mkdirSync(machine, { recursive: true, mode: 0o700 });
-    writeFileSync(join(machine, "settings.json"), `${JSON.stringify(EDITOR_SETTINGS, null, 2)}\n`, { mode: 0o600 });
+    this.writeSettings(workspaceId);
     writeFileSync(join(data, workspaceId, OWNER_FILE), `${process.pid} ${startTime(process.pid) ?? ""}\n`, { mode: 0o600 });
     const port = await freePort();
     const env: Record<string, string> = {};

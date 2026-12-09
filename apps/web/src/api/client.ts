@@ -75,8 +75,12 @@ export const Api = {
   projects: () => api<Project[]>("GET", "/api/projects"),
   addProject: (path: string, name?: string) => api<Project>("POST", "/api/projects", { path, ...(name ? { name } : {}) }),
   workspaces: () => api<Workspace[]>("GET", "/api/workspaces"),
-  /** Starts the workspace's VS Code (if it is not running) and returns where to open it; sets the cookie that path needs. */
-  openCode: (workspaceId: string) => api<{ url: string }>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/code`),
+  /**
+   * Starts the workspace's VS Code (if it is not running) and returns where to open it; sets the cookie that path needs.
+   * With a theme, the editor is painted with it (a running editor changes colour within a second).
+   */
+  openCode: (workspaceId: string, theme?: { scheme: "dark" | "light"; tokens: Record<string, string> }) =>
+    api<{ url: string }>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/code`, theme ? { theme } : undefined),
   runs: () => api<Run[]>("GET", "/api/runs"),
   run: (ref: string) => api<RunDetail>("GET", `/api/runs/${encodeURIComponent(ref)}`),
   runEvents: (ref: string, after = 0) => api<MantaEvent[]>("GET", `/api/runs/${encodeURIComponent(ref)}/events?after=${after}&limit=500`),

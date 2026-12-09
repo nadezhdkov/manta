@@ -50,7 +50,8 @@ The user picks a theme in Settings (saved on that device only); "System" is Mant
 
 Where an owner-given color is too light to read as text (Everest's Sunrise Flame, Autumn's Harvest Gold) the `attention`
 token is a darker derivative and the original stays as `--signal`. Each theme also has `--syn-*` code colors, ready for
-the editor theme. A new theme is one more block in `themes.css`, one entry in `themes.ts` and a test.
+the editor theme. A new theme is one more block in `themes.css`, one entry in `themes.ts` and a test; the embedded
+VS Code takes its colours from the same tokens (ADR 0003), so a new theme needs nothing more.
 
 ## Type and shape
 

@@ -110,6 +110,27 @@ describe("the code host: one VS Code server per open workspace, behind the gatew
     expect(await (await api("/api/code")).json()).toEqual([wsId]);
   });
 
+  it("paints the editor with the theme the page sends, now and on a change, and refuses a bad one", async () => {
+    const { daemon, api, wsId } = await start();
+    const tokens = Object.fromEntries(["bg", "surface", "raised", "line", "text", "muted", "accent", "accent-deep", "on-accent", "attention", "danger", "ok", "syn-keyword", "syn-string", "syn-fn", "syn-var", "syn-type", "syn-comment"].map((t) => [t, "#112233"]));
+    const file = join(daemon.paths.home, "code", wsId, "user", "Machine", "settings.json");
+    const open = (body: unknown) => api(`/api/workspaces/${wsId}/code`, { method: "POST", body: JSON.stringify(body) });
+
+    expect((await open({ theme: { scheme: "dark", tokens } })).status).toBe(200);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ "workbench.colorTheme": "Default Dark Modern", "workbench.startupEditor": "none" });
+
+    // Already running: the same call rewrites the settings the running editor watches.
+    expect((await open({ theme: { scheme: "light", tokens: { ...tokens, bg: "#ffffff" } } })).status).toBe(200);
+    const after = JSON.parse(readFileSync(file, "utf8"));
+    expect(after["workbench.colorTheme"]).toBe("Default Light Modern");
+    expect(after["workbench.colorCustomizations"]["sideBar.background"]).toBe("#ffffff");
+
+    const bad = await open({ theme: { scheme: "dark", tokens: { ...tokens, bg: "red" } } });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ error: "bad_theme" });
+    expect(JSON.parse(readFileSync(file, "utf8"))["workbench.colorTheme"]).toBe("Default Light Modern"); // a bad theme changes nothing
+  });
+
   it("refuses the editor without the cookie, with another workspace's cookie, or with the API token as a cookie", async () => {
     const { daemon, api, wsId } = await start();
     const res = await api(`/api/workspaces/${wsId}/code`, { method: "POST" });

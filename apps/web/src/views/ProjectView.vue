@@ -7,6 +7,7 @@ import RunSteps from "../components/RunSteps.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import { ago, isTerminalRun, money, runStatusInfo } from "../lib/format.ts";
 import { onLiveEvent } from "../state.ts";
+import { editorTheme, theme } from "../themes.ts";
 
 const props = defineProps<{ workspaceId: string }>();
 const workspace = ref<Workspace>();
@@ -44,7 +45,7 @@ async function startEditor(): Promise<void> {
   editorUrl.value = "";
   editorProblem.value = "";
   try {
-    editorUrl.value = (await Api.openCode(props.workspaceId)).url;
+    editorUrl.value = (await Api.openCode(props.workspaceId, editorTheme())).url;
   } catch (e) {
     editorProblem.value = e instanceof Error ? e.message : "could not open the editor";
   }
@@ -77,6 +78,8 @@ const stop = onLiveEvent((e) => {
 const wide = typeof matchMedia === "function" ? matchMedia("(min-width: 768px)") : undefined;
 const showEditor = ref(wide?.matches ?? true);
 const onResize = () => (showEditor.value = wide?.matches ?? true);
+// A new theme in Settings repaints the open editor: the daemon rewrites its settings, VS Code picks them up.
+watch(() => theme.active, () => editorUrl.value && void Api.openCode(props.workspaceId, editorTheme()).catch(() => {}));
 watch(showEditor, (on) => on && !editorUrl.value && !editorProblem.value && void startEditor());
 watch(() => props.workspaceId, () => ((detail.value = undefined), (editorUrl.value = ""), void load(), showEditor.value && void startEditor()));
 onMounted(() => {
