@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ name: "runs" | "workspaces" | "devices" | "settings" | "agents" | "plus" | "search" | "bell" | "overview" | "sidebar" | "panel-right" }>();
+defineProps<{ name: "runs" | "workspaces" | "devices" | "settings" | "agents" | "plus" | "search" | "bell" | "overview" | "more" | "sidebar" | "panel-right" }>();
 </script>
 
 <template>
@@ -11,6 +11,7 @@ defineProps<{ name: "runs" | "workspaces" | "devices" | "settings" | "agents" | 
     <g v-else-if="name === 'agents'"><circle cx="6" cy="5.5" r="2" /><circle cx="6" cy="18.5" r="2" /><circle cx="18" cy="9" r="2" /><path d="M6 7.5v9M18 11c0 3-6 2-12 5" /></g>
     <path v-else-if="name === 'plus'" d="M12 5v14M5 12h14" />
     <g v-else-if="name === 'search'"><circle cx="11" cy="11" r="6" /><path d="m20 20-4.5-4.5" /></g>
+    <g v-else-if="name === 'more'"><circle cx="5.5" cy="12" r="1.6" fill="currentColor" /><circle cx="12" cy="12" r="1.6" fill="currentColor" /><circle cx="18.5" cy="12" r="1.6" fill="currentColor" /></g>
     <g v-else-if="name === 'overview'"><rect x="4" y="12" width="3.5" height="8" rx="1" /><rect x="10.25" y="7" width="3.5" height="13" rx="1" /><rect x="16.5" y="4" width="3.5" height="16" rx="1" /></g>
     <g v-else-if="name === 'sidebar'"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M9.5 4.5v15" /></g>
     <g v-else-if="name === 'panel-right'"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M14.5 4.5v15" /></g>

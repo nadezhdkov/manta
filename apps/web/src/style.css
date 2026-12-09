@@ -541,6 +541,52 @@ button, .button { border-radius: 8px; }
 .model-name { font-weight: 600; overflow-wrap: anywhere; }
 @media (max-width: 767px) { .stat-big { font-size: 1.45rem; } .seg-btn { min-height: 44px; } }
 
+/* ===== R6: the phone's own layout (ADR 0009). Phone only; the desktop rules above are not touched. ===== */
+.phone-switch, .keyrow, .more-list, .more-out { display: none; }
+@media (max-width: 767px) {
+  :root { --bar-h: 56px; --switch-h: 48px; }
+  /* Safe areas on all four sides */
+  .shell { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  .topbar { padding-top: calc(0.4rem + env(safe-area-inset-top)); }
+  /* Bottom bar: five sections, each a 44 px+ target */
+  .tabbar a { min-height: var(--bar-h); min-width: 44px; font-size: 0.68rem; padding-inline: 0.1rem; }
+  /* Project: one screen at a time, switched from a bar just above the main one */
+  .shell > .page.wide { overflow: visible; padding-bottom: calc(var(--bar-h) + var(--switch-h) + env(safe-area-inset-bottom) + 0.5rem); }
+  .phone-switch { position: fixed; inset: auto 0 calc(var(--bar-h) + env(safe-area-inset-bottom)) 0; z-index: 5; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; padding: 6px 10px; background: var(--surface); border-top: 1px solid var(--line); }
+  .phone-switch button { min-height: 44px; border-radius: 999px; border-color: transparent; background: var(--raised); color: var(--muted); }
+  .phone-switch button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .project.phone-agents .work-card, .project.phone-review .agent-pane, .project.phone-review .flow-area, .project.phone-terminal .agent-pane, .project.phone-terminal .flow-area { display: none; }
+  .project.phone-review .work-card, .project.phone-terminal .work-card { min-height: calc(100dvh - var(--bar-h) * 2 - var(--switch-h) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 1rem); }
+  .project.phone-terminal .work-card { height: calc(var(--vvh, 100dvh) - var(--bar-h) * 2 - var(--switch-h) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 1rem); min-height: 0; }
+  .phone-terminal { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+  .term-dock.phone { flex: 1 1 auto; height: 100%; border-top: 0; }
+  .term-dock.phone .term-host { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+  .term-dock.phone .term-screen { height: 100%; }
+  .term-tab, .term-new, .term-x { min-height: 44px; min-width: 44px; }
+  .term-x { display: inline-grid; place-items: center; margin-left: 0.2rem; }
+  .seg-btn { min-width: 44px; }
+  /* While the keyboard is up the bars would hide behind it: drop them and give the terminal the visible height */
+  .kb-open .tabbar, .kb-open .phone-switch { display: none; }
+  .kb-open .topbar { display: none; }
+  .kb-open .project.phone-terminal .work-card { height: var(--vvh, 100dvh); }
+  /* The key row */
+  .keyrow { display: flex; flex: none; gap: 6px; padding: 6px; overflow-x: auto; border-top: 1px solid var(--line); background: var(--surface); scrollbar-width: none; overscroll-behavior-x: contain; }
+  .key { flex: none; min-width: 44px; min-height: 44px; padding: 0 0.6rem; border-radius: var(--radius); background: var(--raised); border-color: transparent; font-family: var(--mono); }
+  .key.on { background: var(--accent); color: var(--on-accent); }
+  /* More */
+  .more-list { display: block; }
+  .more-list .row-link { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.2rem 0.8rem; min-height: 56px; }
+  .more-list .row-link .muted { grid-column: 2; }
+  .more-list .nav-icon { width: 22px; height: 22px; grid-row: 1 / span 2; color: var(--muted); }
+  .more-out { display: block; width: 100%; color: var(--danger); }
+  /* The command palette by touch: inputs at 16 px (no zoom on iOS), 44 px rows, room above the keyboard */
+  .palette-backdrop { padding: calc(env(safe-area-inset-top) + 0.75rem) 0.75rem 0.75rem; }
+  .palette-input { font-size: 16px; min-height: 48px; }
+  .palette-list { max-height: calc(var(--vvh, 100dvh) - 9rem); }
+  .palette-list li { min-height: 44px; align-items: center; }
+}
+@media (min-width: 768px) { .keyrow, .phone-switch { display: none; } }
+
 /* ===== R5: the agents panel (tabs per agent, plan, step detail, changes, activity) and clickable Flow steps ===== */
 .agent-tabs { display: flex; gap: 0.25rem; overflow-x: auto; padding-bottom: 0.15rem; scrollbar-width: thin; }
 .agent-tab { display: inline-flex; align-items: center; gap: 0.45rem; flex: none; min-height: 0; padding: 0.3rem 0.7rem; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: 0.82rem; white-space: nowrap; }
@@ -577,3 +623,6 @@ button, .button { border-radius: 8px; }
 .flow-node.round { cursor: default; }
 .agent-tabs { min-height: 2.1rem; }
 .agent-pane > .agent-tabs { padding-bottom: 0.3rem; }
+
+/* R5 + R6: the agents panel's controls are touch targets on a phone */
+@media (max-width: 767px) { .agent-tab, .plan-step, button.flow-node, .flow-node.round { min-height: 44px; } .flow-node.round { min-width: 44px; } }

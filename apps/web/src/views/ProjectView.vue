@@ -39,11 +39,16 @@ const showTerminal = ref(false);
 /** Notes sent: a new run started in this workspace; show the agents panel's latest run and go back to the editor. */
 function onSent(): void {
   showReview.value = false;
+  phonePanel.value = "agents";
   void load();
 }
 /** Review shows the workspace's changes in place of the editor (the editor keeps running behind it). */
 const showReview = ref(false);
 const canTerminal = computed(() => session.terminal);
+/** On a phone the Project page shows one screen at a time, switched from a bar above the main one; without the terminal grant there is no Terminal screen. */
+const phonePanel = ref<"agents" | "review" | "terminal">("agents");
+const reviewOn = computed(() => (phone.value ? phonePanel.value === "review" : showReview.value));
+watch(canTerminal, (ok) => !ok && phonePanel.value === "terminal" && (phonePanel.value = "agents"));
 
 const run = computed(() => detail.value?.run);
 const active = computed(() => !!run.value && !isTerminalRun(run.value.status));
@@ -115,6 +120,7 @@ const stop = onLiveEvent((e) => {
 // The editor is for a keyboard and a wide screen (ADR 0003): a phone gets the panel only.
 const wide = typeof matchMedia === "function" ? matchMedia("(min-width: 768px)") : undefined;
 const showEditor = ref(wide?.matches ?? true);
+const phone = computed(() => !showEditor.value);
 const onResize = () => (showEditor.value = wide?.matches ?? true);
 // A new theme in Settings repaints the open editor: the daemon rewrites its settings, VS Code picks them up.
 watch(() => theme.active, () => editorUrl.value && void Api.openCode(props.workspaceId, editorTheme()).catch(() => {}));
@@ -131,9 +137,9 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
 
 <template>
   <p v-if="problem" class="error pad" role="alert">{{ problem }} <RouterLink to="/workspaces">Back to workspaces</RouterLink></p>
-  <div v-else class="project" :class="{ 'no-agents': !layout.agents }">
+  <div v-else class="project" :class="[{ 'no-agents': !layout.agents }, phone ? `phone-${phonePanel}` : '']">
     <div class="work-card">
-    <div class="work-tabs" role="tablist" aria-label="Work area">
+    <div v-if="!phone" class="work-tabs" role="tablist" aria-label="Work area">
       <button type="button" role="tab" class="work-tab" :class="{ on: !showReview }" :aria-selected="!showReview" @click="showReview = false">Editor</button>
       <button type="button" role="tab" class="work-tab" :class="{ on: showReview }" :aria-selected="showReview" @click="showReview = true">Review changes</button>
       <span class="work-title muted small" :title="workspace?.path">{{ workspace?.branch ?? workspace?.name ?? "" }}</span>
@@ -144,7 +150,7 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
       </span>
     </div>
 
-    <section v-if="showReview" class="work-main" aria-label="Review"><DiffReview :workspace-id="props.workspaceId" :busy="active" @sent="onSent" /></section>
+    <section v-if="reviewOn" class="work-main" aria-label="Review"><DiffReview :workspace-id="props.workspaceId" :busy="active" @sent="onSent" /></section>
     <section v-else-if="showEditor" class="work-main editor-pane" aria-label="Code editor">
       <p v-if="editorProblem" class="error pad" role="alert">
         {{ editorProblem }} <button type="button" class="link" @click="startEditor">Try again</button>
@@ -153,12 +159,19 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
       <iframe v-else :src="editorUrl" title="VS Code" class="editor-frame" allow="clipboard-read; clipboard-write"></iframe>
       <TerminalPanel v-if="showTerminal && canTerminal" :workspace-id="props.workspaceId" />
     </section>
-    <section v-else class="work-main" aria-label="Editor"><p class="muted pad">The code editor is for a computer; on a phone use Review changes and the chat.</p></section>
+    <section v-else-if="phone && phonePanel === 'terminal' && canTerminal" class="work-main phone-terminal" aria-label="Terminal"><TerminalPanel :workspace-id="props.workspaceId" phone /></section>
+    <section v-else class="work-main" aria-label="Editor"><p class="muted pad">The code editor is for a computer; on a phone use Review changes, the terminal if this phone is allowed one, and the chat.</p></section>
     </div>
 
     <Resizer v-if="layout.agents" class="resize-agents" axis="x" :grow="-1" :value="layout.agentsW" :min="LIMITS.agentsW[0]" :max="LIMITS.agentsW[1]" label="Resize the agents panel" @size="setSize('agentsW', $event)" @reset="resetSize('agentsW')" />
     <AgentsPanel :class="{ collapsed: !layout.agents }" :workspace-id="props.workspaceId" :runs="agents" :detail="detail" :flow="flow" :node="node" :busy="busy" :action-error="actionError" @select-run="pick" @select-node="node = $event" @cancel="cancel" @decide="decide" @review="showReview = true" />
 
     <FlowStrip v-if="flow && run && detail" class="flow-area" :flow="flow" :run="run" :tasks="detail.tasks" :selected="node" @select="node = node === $event ? null : $event" />
+
+    <nav v-if="phone" class="phone-switch" aria-label="Project screens">
+      <button type="button" :class="{ on: phonePanel === 'agents' }" :aria-pressed="phonePanel === 'agents'" @click="phonePanel = 'agents'">Agents</button>
+      <button type="button" :class="{ on: phonePanel === 'review' }" :aria-pressed="phonePanel === 'review'" @click="phonePanel = 'review'">Review</button>
+      <button v-if="canTerminal" type="button" :class="{ on: phonePanel === 'terminal' }" :aria-pressed="phonePanel === 'terminal'" @click="phonePanel = 'terminal'">Terminal</button>
+    </nav>
   </div>
 </template>
