@@ -1,18 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { Api } from "../api/client.ts";
-import type { FlowDef, RunDetail, Workspace } from "../api/types.ts";
-import ChatPanel from "../components/ChatPanel.vue";
+import type { FlowDef, Run, RunDetail, Workspace } from "../api/types.ts";
+import AgentsPanel from "../components/AgentsPanel.vue";
 import NavIcon from "../components/NavIcon.vue";
 import Resizer from "../components/Resizer.vue";
 import { LIMITS, layout, resetSize, setSize, toggleAgents } from "../layout.ts";
 import DiffReview from "../components/DiffReview.vue";
 import FlowStrip from "../components/FlowStrip.vue";
 import OpenEditorButton from "../components/OpenEditorButton.vue";
-import RunSummary from "../components/RunSummary.vue";
-import StatusBadge from "../components/StatusBadge.vue";
 import TerminalPanel from "../components/TerminalPanel.vue";
-import { ago, isTerminalRun, money, runStatusInfo } from "../lib/format.ts";
+import { isTerminalRun } from "../lib/format.ts";
 import { onLiveEvent, refreshMe, session } from "../state.ts";
 import { editorTheme, theme } from "../themes.ts";
 
@@ -21,6 +19,15 @@ const workspace = ref<Workspace>();
 const detail = ref<RunDetail>();
 const problem = ref("");
 const flow = ref<FlowDef>();
+/** The agents of this workspace (its runs, not the chat turns), the one the panel shows (the latest unless one was picked), and the Flow step picked in the strip or the plan. */
+const agents = ref<Run[]>([]);
+const picked = ref<string | null>(null);
+const node = ref<string | null>(null);
+function pick(id: string): void {
+  picked.value = id;
+  node.value = null;
+  void load();
+}
 const flows = new Map<string, FlowDef>();
 const busy = ref(false);
 const actionError = ref("");
@@ -40,7 +47,6 @@ const canTerminal = computed(() => session.terminal);
 
 const run = computed(() => detail.value?.run);
 const active = computed(() => !!run.value && !isTerminalRun(run.value.status));
-const pendingApprovals = computed(() => (detail.value?.approvals ?? []).filter((a) => a.status === "pending"));
 
 /** The workspace, and the latest run in it: the one the panel follows. */
 async function load(): Promise<void> {
@@ -51,8 +57,9 @@ async function load(): Promise<void> {
       problem.value = "That workspace does not exist (anymore).";
       return;
     }
-    const latest = runs.filter((r) => r.workspace_id === props.workspaceId && r.flow_name !== "chat").sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
-    detail.value = latest ? await Api.run(latest.id) : undefined;
+    agents.value = runs.filter((r) => r.workspace_id === props.workspaceId && r.flow_name !== "chat").sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    const shown = agents.value.find((r) => r.id === picked.value) ?? agents.value[0];
+    detail.value = shown ? await Api.run(shown.id) : undefined;
     await loadFlow(detail.value?.run.flow_name ?? null);
     problem.value = "";
   } catch (e) {
@@ -112,7 +119,7 @@ const onResize = () => (showEditor.value = wide?.matches ?? true);
 // A new theme in Settings repaints the open editor: the daemon rewrites its settings, VS Code picks them up.
 watch(() => theme.active, () => editorUrl.value && void Api.openCode(props.workspaceId, editorTheme()).catch(() => {}));
 watch(showEditor, (on) => on && !editorUrl.value && !editorProblem.value && void startEditor());
-watch(() => props.workspaceId, () => ((detail.value = undefined), (editorUrl.value = ""), void load(), showEditor.value && void startEditor()));
+watch(() => props.workspaceId, () => ((detail.value = undefined), (picked.value = null), (node.value = null), (editorUrl.value = ""), void load(), showEditor.value && void startEditor()));
 onMounted(() => {
   void load();
   void refreshMe(); // a phone the owner just allowed to use terminals
@@ -150,30 +157,8 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
     </div>
 
     <Resizer v-if="layout.agents" class="resize-agents" axis="x" :grow="-1" :value="layout.agentsW" :min="LIMITS.agentsW[0]" :max="LIMITS.agentsW[1]" label="Resize the agents panel" @size="setSize('agentsW', $event)" @reset="resetSize('agentsW')" />
-    <aside class="agent-pane" :class="{ collapsed: !layout.agents }" aria-label="Agents and run">
-      <section class="panel" aria-label="Agents">
-        <h2>Agents</h2>
-        <p v-if="!run" class="muted small">No run in this workspace yet.</p>
-        <div v-else class="agent-row">
-          <RouterLink :to="{ name: 'run', params: { runRef: run.name } }" class="agent-name">{{ run.name }}</RouterLink>
-          <StatusBadge :info="runStatusInfo(run.status)" />
-          <button v-if="active" class="danger small-btn" type="button" :disabled="busy" @click="cancel">Stop</button>
-        </div>
-        <p v-if="run" class="muted small">{{ run.adapter }} · updated {{ ago(run.updated_at) }}</p>
-        <p v-if="actionError" class="error small" role="alert">{{ actionError }}</p>
-        <section v-for="a in pendingApprovals" :key="a.id" class="card attention" aria-label="Approval needed">
-          <h3><span aria-hidden="true">◆ </span>Needs your approval</h3>
-          <p>{{ a.summary }}</p>
-          <div class="actions">
-            <button class="primary" type="button" :disabled="busy" @click="decide(a.id, 'approved')">Approve</button>
-            <button type="button" :disabled="busy" @click="decide(a.id, 'rejected')">Reject</button>
-          </div>
-        </section>
-      </section>
-      <RunSummary v-if="run && detail" :run="run" :tasks="detail.tasks" />
-      <ChatPanel :workspace-id="props.workspaceId" />
-    </aside>
+    <AgentsPanel :class="{ collapsed: !layout.agents }" :workspace-id="props.workspaceId" :runs="agents" :detail="detail" :flow="flow" :node="node" :busy="busy" :action-error="actionError" @select-run="pick" @select-node="node = $event" @cancel="cancel" @decide="decide" @review="showReview = true" />
 
-    <FlowStrip v-if="flow && run && detail" class="flow-area" :flow="flow" :run="run" :tasks="detail.tasks" />
+    <FlowStrip v-if="flow && run && detail" class="flow-area" :flow="flow" :run="run" :tasks="detail.tasks" :selected="node" @select="node = node === $event ? null : $event" />
   </div>
 </template>
