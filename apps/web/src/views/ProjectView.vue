@@ -125,6 +125,7 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
 <template>
   <p v-if="problem" class="error pad" role="alert">{{ problem }} <RouterLink to="/workspaces">Back to workspaces</RouterLink></p>
   <div v-else class="project" :class="{ 'no-agents': !layout.agents }">
+    <div class="work-card">
     <div class="work-tabs" role="tablist" aria-label="Work area">
       <button type="button" role="tab" class="work-tab" :class="{ on: !showReview }" :aria-selected="!showReview" @click="showReview = false">Editor</button>
       <button type="button" role="tab" class="work-tab" :class="{ on: showReview }" :aria-selected="showReview" @click="showReview = true">Review changes</button>
@@ -146,6 +147,7 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
       <TerminalPanel v-if="showTerminal && canTerminal" :workspace-id="props.workspaceId" />
     </section>
     <section v-else class="work-main" aria-label="Editor"><p class="muted pad">The code editor is for a computer; on a phone use Review changes and the chat.</p></section>
+    </div>
 
     <Resizer v-if="layout.agents" class="resize-agents" axis="x" :grow="-1" :value="layout.agentsW" :min="LIMITS.agentsW[0]" :max="LIMITS.agentsW[1]" label="Resize the agents panel" @size="setSize('agentsW', $event)" @reset="resetSize('agentsW')" />
     <aside class="agent-pane" :class="{ collapsed: !layout.agents }" aria-label="Agents and run">

@@ -117,29 +117,29 @@
 
 /* Surface rules of the styles that are more than a palette. Specificity :root[data-theme] beats the defaults in style.css. */
 body { background-image: var(--bg-image, none); background-attachment: fixed; }
-:root[data-theme="glass"] :is(.card, .topbar, .sidebar, .tabbar, .banner, .agent-pane > section, .work-tabs, .palette, .rows, .flow-area, .review-bar, .review-files, .term-tabs, .theme) {
+:root[data-theme="glass"] :is(.card, .topbar, .sidebar, .tabbar, .banner, .agent-pane > section, .work-card, .shell > .page:not(.wide), .palette, .rows, .flow-area, .review-bar, .review-files, .term-tabs, .theme) {
   background-color: color-mix(in srgb, var(--surface) 55%, transparent);
   -webkit-backdrop-filter: blur(16px) saturate(1.2);
   backdrop-filter: blur(16px) saturate(1.2);
   border-color: color-mix(in srgb, var(--accent) 22%, var(--line));
 }
 /* Acrylic: stronger blur and saturation, a thin bright edge, the chrome more see-through than the cards. */
-:root[data-theme="acrylic"] :is(.card, .topbar, .sidebar, .tabbar, .banner, .agent-pane > section, .work-tabs, .palette, .rows, .flow-area, .review-bar, .review-files, .term-tabs, .theme) {
+:root[data-theme="acrylic"] :is(.card, .topbar, .sidebar, .tabbar, .banner, .agent-pane > section, .work-card, .shell > .page:not(.wide), .palette, .rows, .flow-area, .review-bar, .review-files, .term-tabs, .theme) {
   background-color: color-mix(in srgb, var(--surface) 52%, transparent);
   -webkit-backdrop-filter: blur(30px) saturate(1.8);
   backdrop-filter: blur(30px) saturate(1.8);
   border-color: color-mix(in srgb, #fff 14%, transparent);
 }
-:root[data-theme="acrylic"] :is(.topbar, .sidebar, .work-tabs, .flow-area) { background-color: color-mix(in srgb, var(--surface) 40%, transparent); }
+:root[data-theme="acrylic"] :is(.topbar, .sidebar, .work-card, .flow-area) { background-color: color-mix(in srgb, var(--surface) 40%, transparent); }
 @media (prefers-reduced-transparency: reduce) {
-  :root[data-theme="glass"] :is(.card, .topbar, .sidebar, .tabbar, .banner, .agent-pane > section, .work-tabs, .palette, .rows, .flow-area, .review-bar, .review-files, .term-tabs, .theme), :root[data-theme="acrylic"] :is(.card, .topbar, .sidebar, .tabbar, .banner, .agent-pane > section, .work-tabs, .palette, .rows, .flow-area, .review-bar, .review-files, .term-tabs, .theme) {
+  :root[data-theme="glass"] :is(.card, .topbar, .sidebar, .tabbar, .banner, .agent-pane > section, .work-card, .shell > .page:not(.wide), .palette, .rows, .flow-area, .review-bar, .review-files, .term-tabs, .theme), :root[data-theme="acrylic"] :is(.card, .topbar, .sidebar, .tabbar, .banner, .agent-pane > section, .work-card, .shell > .page:not(.wide), .palette, .rows, .flow-area, .review-bar, .review-files, .term-tabs, .theme) {
     background-color: var(--surface);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 }
-:root[data-theme="terminal-grid"] { --font: var(--mono); --radius: 2px; }
-:root[data-theme="terminal-grid"] :is(.card, .theme, .agent-pane > section, .palette, .rows, input, textarea, select, button, .chip, .flow-node, .flow-start) { border-style: dashed; }
+:root[data-theme="terminal-grid"] { --font: var(--mono); --radius: 2px; --radius-lg: 2px; }
+:root[data-theme="terminal-grid"] :is(.card, .work-card, .flow-area, .sidebar, .shell > .page:not(.wide), .theme, .agent-pane > section, .palette, .rows, input, textarea, select, button, .chip, .flow-node, .flow-start) { border-style: dashed; }
 /* Bars declare one side only; dashing the whole box would give the other sides the default 3px border. */
 :root[data-theme="terminal-grid"] :is(.topbar, .banner, .work-tabs, .review-bar, .term-tabs) { border-bottom-style: dashed; }
 :root[data-theme="terminal-grid"] .sidebar, :root[data-theme="terminal-grid"] .review-files { border-right-style: dashed; }

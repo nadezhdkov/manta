@@ -42,9 +42,9 @@ describe("the shell", () => {
     await router.push("/");
     const w = mount(App, { global: { plugins: [router] } });
     await flushPromises();
-    expect(w.findAll(".topnav a").map((a) => a.text())).toEqual(["Runs", "Workspaces", "Devices", "Settings"]);
+    expect(w.findAll(".rail a").map((a) => a.attributes("aria-label"))).toEqual(["New run", "Runs", "Workspaces", "Agents", "Devices", "Settings"]);
     expect(w.find(".new-run").text()).toContain("New run");
-    expect(w.findAll(".side-nav a").map((a) => a.text())).toEqual(["Runs", "Workspaces", "Devices", "Agents"]);
+    expect(w.findAll(".lights .light")).toHaveLength(3);
     expect(w.findAll(".side-recent a").map((a) => a.text())).toEqual(["iron-conch", "calm-manta"]);
     expect(w.find(".palette-btn").exists()).toBe(true);
   });
@@ -57,7 +57,7 @@ describe("the shell", () => {
     await flushPromises();
     expect(w.find(".brand").exists()).toBe(true);
     expect(w.find(".sidebar").exists()).toBe(false);
-    expect(w.find(".topnav").exists()).toBe(false);
+    expect(w.find(".rail").exists()).toBe(false);
   });
 });
 
