@@ -31,6 +31,29 @@ export const EDITOR_SETTINGS = {
   "extensions.ignoreRecommendations": true,
   "telemetry.telemetryLevel": "off",
   "update.mode": "none",
+  // Reduced chrome: the Manta shell around the editor already has the title, the tabs and the layout controls.
+  "workbench.activityBar.location": "top",
+  "window.commandCenter": false,
+  "workbench.layoutControl.enabled": false,
+  "breadcrumbs.enabled": false,
+  "editor.minimap.enabled": false,
+  "editor.stickyScroll.enabled": false,
+  "workbench.editor.empty.hint": "hidden",
+  "workbench.welcomePage.experimental.videoTutorials": "off",
+  "workbench.tree.indent": 14,
+  // Manta's type: JetBrains Mono when the browser has it, else the system monospace.
+  "editor.fontFamily": "'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
+  "editor.fontSize": 13,
+  "editor.lineHeight": 1.65,
+  "editor.fontLigatures": false,
+  "editor.cursorBlinking": "smooth",
+  "editor.smoothScrolling": true,
+  "editor.scrollbar.verticalScrollbarSize": 10,
+  "editor.scrollbar.horizontalScrollbarSize": 10,
+  "editor.padding.top": 8,
+  "editor.guides.bracketPairs": false,
+  "terminal.integrated.fontFamily": "'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace",
+  "terminal.integrated.fontSize": 13,
 } as const;
 export const WORKSPACE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
