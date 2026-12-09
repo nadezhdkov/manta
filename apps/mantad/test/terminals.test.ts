@@ -102,3 +102,20 @@ describe("terminals over the API", () => {
     expect(daemon.store.events({ afterSeq: 0, limit: 200 }).filter((e) => e.type === "terminal.closed").map((e) => (e.payload as { reason: string }).reason)).toEqual(["shutdown", "shutdown"]);
   });
 });
+
+describe("the review diff over the API", () => {
+  it("lists what a workspace changed since its base, and answers 409 when git cannot say", async () => {
+    const { api, wsId, folder } = await start();
+    const { writeFileSync } = await import("node:fs");
+    // A repository with no commit has no base to compare with.
+    expect((await api(`/api/workspaces/${wsId}/diff`)).status).toBe(409);
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: folder });
+    writeFileSync(join(folder, "hello.txt"), "one\ntwo\n");
+    const res = await api(`/api/workspaces/${wsId}/diff`);
+    expect(res.status).toBe(200);
+    const d = (await res.json()) as { files: Array<{ path: string; status: string; additions: number; hunks: Array<{ lines: Array<{ text: string; new: number }> }> }> };
+    expect(d.files).toHaveLength(1);
+    expect(d.files[0]).toMatchObject({ path: "hello.txt", status: "added", additions: 2 });
+    expect(d.files[0]!.hunks[0]!.lines.map((l) => [l.new, l.text])).toEqual([[1, "one"], [2, "two"]]);
+  });
+});

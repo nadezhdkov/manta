@@ -1,0 +1,134 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
+import { Api } from "../api/client.ts";
+import type { DiffLine, FileDiff, WorkspaceDiff } from "../api/types.ts";
+import { commentsAt, loadComments, makeComment, saveComments, type ReviewComment } from "../lib/review.ts";
+import { onLiveEvent } from "../state.ts";
+
+const props = defineProps<{ workspaceId: string }>();
+const diff = ref<WorkspaceDiff>();
+const problem = ref("");
+const loading = ref(false);
+const selected = ref("");
+const comments = ref<ReviewComment[]>(loadComments(props.workspaceId));
+/** Where the open comment box is, and what is typed in it. */
+const composing = reactive<{ file: string; side: "old" | "new"; line: number; text: string } | { file: ""; side: "new"; line: 0; text: "" }>({ file: "", side: "new", line: 0, text: "" });
+
+const files = computed(() => diff.value?.files ?? []);
+const current = computed<FileDiff | undefined>(() => files.value.find((f) => f.path === selected.value) ?? files.value[0]);
+const totals = computed(() => ({ add: files.value.reduce((n, f) => n + f.additions, 0), del: files.value.reduce((n, f) => n + f.deletions, 0) }));
+const countFor = (path: string): number => comments.value.filter((c) => c.file === path).length;
+
+async function load(): Promise<void> {
+  loading.value = true;
+  try {
+    diff.value = await Api.diff(props.workspaceId);
+    problem.value = "";
+    if (!files.value.some((f) => f.path === selected.value)) selected.value = files.value[0]?.path ?? "";
+  } catch (e) {
+    problem.value = e instanceof Error ? e.message : "could not load the changes";
+  } finally {
+    loading.value = false;
+  }
+}
+
+const sideOf = (l: DiffLine): "old" | "new" => (l.kind === "del" ? "old" : "new");
+const numberOf = (l: DiffLine): number | null => (l.kind === "del" ? l.old : l.new);
+const sign = (l: DiffLine): string => (l.kind === "add" ? "+" : l.kind === "del" ? "−" : " ");
+
+function startComment(file: string, l: DiffLine): void {
+  const line = numberOf(l);
+  if (line === null) return;
+  Object.assign(composing, { file, side: sideOf(l), line, text: "" });
+}
+const isComposing = (file: string, l: DiffLine): boolean => composing.file === file && composing.side === sideOf(l) && composing.line === numberOf(l);
+function persist(): void {
+  saveComments(props.workspaceId, comments.value);
+}
+function saveDraft(): void {
+  if (!composing.file || !composing.text.trim()) return;
+  comments.value = [...comments.value, makeComment(composing.file, composing.side, composing.line, composing.text)];
+  persist();
+  Object.assign(composing, { file: "", side: "new", line: 0, text: "" });
+}
+function cancelDraft(): void {
+  Object.assign(composing, { file: "", side: "new", line: 0, text: "" });
+}
+function remove(id: string): void {
+  comments.value = comments.value.filter((c) => c.id !== id);
+  persist();
+}
+function clearAll(): void {
+  if (comments.value.length && window.confirm(`Delete all ${comments.value.length} review comments for this workspace?`)) {
+    comments.value = [];
+    persist();
+  }
+}
+
+let timer: ReturnType<typeof setTimeout> | undefined;
+const stop = onLiveEvent((e) => {
+  if (!e.type.startsWith("task.") && !e.type.startsWith("run.") && !e.type.startsWith("workspace.")) return;
+  clearTimeout(timer);
+  timer = setTimeout(() => void load(), 600); // an agent that is writing files changes this often
+});
+watch(() => props.workspaceId, () => ((comments.value = loadComments(props.workspaceId)), void load()));
+onMounted(() => void load());
+onUnmounted(() => (stop(), clearTimeout(timer)));
+</script>
+
+<template>
+  <section class="review" aria-label="Review changes">
+    <header class="review-bar">
+      <strong>{{ files.length }} changed file{{ files.length === 1 ? "" : "s" }}</strong>
+      <span class="review-add">+{{ totals.add }}</span><span class="review-del">−{{ totals.del }}</span>
+      <span class="muted small">{{ comments.length }} comment{{ comments.length === 1 ? "" : "s" }}, kept in this browser</span>
+      <span class="review-end">
+        <button v-if="comments.length" type="button" class="link" @click="clearAll">Clear comments</button>
+        <button type="button" class="link" :disabled="loading" @click="load">{{ loading ? "Loading…" : "Refresh" }}</button>
+      </span>
+    </header>
+    <p v-if="problem" class="error pad" role="alert">{{ problem }}</p>
+    <p v-else-if="diff && !files.length" class="muted pad">Nothing changed in this workspace yet.</p>
+    <div v-else class="review-body">
+      <ul class="review-files" aria-label="Changed files">
+        <li v-for="f in files" :key="f.path">
+          <button type="button" class="review-file" :class="{ on: f.path === current?.path }" :title="f.path" @click="selected = f.path">
+            <span class="review-status" :class="`st-${f.status}`" :title="f.status">{{ f.status === "added" ? "A" : f.status === "deleted" ? "D" : "M" }}</span>
+            <span class="review-path">{{ f.path }}</span>
+            <span v-if="countFor(f.path)" class="review-count" :aria-label="`${countFor(f.path)} comments`">{{ countFor(f.path) }}</span>
+          </button>
+        </li>
+        <li v-if="diff && diff.omitted" class="muted small pad">{{ diff.omitted }} more files not shown.</li>
+      </ul>
+      <div v-if="current" class="review-diff">
+        <h3 class="review-title"><code>{{ current.path }}</code> <span class="review-add">+{{ current.additions }}</span> <span class="review-del">−{{ current.deletions }}</span></h3>
+        <p v-if="current.binary" class="muted pad">Binary file: not shown.</p>
+        <p v-else-if="!current.hunks.length" class="muted pad">No line changes to show.</p>
+        <template v-for="(h, hi) in current.hunks" :key="hi">
+          <div class="d-hunk">{{ h.header }}</div>
+          <template v-for="(l, li) in h.lines" :key="li">
+            <div class="d-row" :class="`k-${l.kind}`">
+              <button type="button" class="d-plus" :aria-label="`Comment on line ${numberOf(l)}`" title="Add a comment" @click="startComment(current.path, l)">+</button>
+              <span class="d-no">{{ l.old ?? "" }}</span><span class="d-no">{{ l.new ?? "" }}</span>
+              <span class="d-sign" aria-hidden="true">{{ sign(l) }}</span>
+              <code class="d-text">{{ l.text }}</code>
+            </div>
+            <div v-for="c in commentsAt(comments, current.path, sideOf(l), numberOf(l))" :key="c.id" class="d-comment">
+              <p>{{ c.text }}</p>
+              <button type="button" class="link" @click="remove(c.id)">Delete</button>
+            </div>
+            <form v-if="isComposing(current.path, l)" class="d-compose" @submit.prevent="saveDraft">
+              <label class="sr" :for="`c-${hi}-${li}`">Comment on line {{ numberOf(l) }}</label>
+              <textarea :id="`c-${hi}-${li}`" v-model="composing.text" rows="3" placeholder="What should change here?" autofocus @keydown.escape="cancelDraft"></textarea>
+              <div class="actions">
+                <button type="submit" class="primary" :disabled="!composing.text.trim()">Add comment</button>
+                <button type="button" @click="cancelDraft">Cancel</button>
+              </div>
+            </form>
+          </template>
+        </template>
+        <p v-if="current.truncated" class="muted small pad">This file is longer than what is shown.</p>
+      </div>
+    </div>
+  </section>
+</template>
