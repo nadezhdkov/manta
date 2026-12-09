@@ -31,7 +31,10 @@ if (!nginx && !hasUi) console.warn(`mantad: no web UI at ${webRoot} (run \`make 
 // MANTA_VSCODE_IDLE_MINUTES (default 30) with nothing open.
 const idleMinutes = process.env.MANTA_VSCODE_IDLE_MINUTES ? Number(process.env.MANTA_VSCODE_IDLE_MINUTES) : 30;
 if (!Number.isFinite(idleMinutes) || idleMinutes < 1) throw new Error(`MANTA_VSCODE_IDLE_MINUTES must be a number of minutes, at least 1, got "${process.env.MANTA_VSCODE_IDLE_MINUTES}"`);
-const code = { idleMs: idleMinutes * 60_000, ...(process.env.MANTA_VSCODE_DIR ? { serverDir: process.env.MANTA_VSCODE_DIR } : {}) };
+// MANTA_EDITOR_KEYMAP: intellij (default) gives the editor an IntelliJ-like feel and shortcuts; vscode leaves it alone.
+const keymap = process.env.MANTA_EDITOR_KEYMAP ?? "intellij";
+if (keymap !== "intellij" && keymap !== "vscode") throw new Error(`MANTA_EDITOR_KEYMAP must be intellij or vscode, got "${keymap}"`);
+const code = { idleMs: idleMinutes * 60_000, keymap, ...(process.env.MANTA_VSCODE_DIR ? { serverDir: process.env.MANTA_VSCODE_DIR } : {}) } as const;
 
 // MANTA_HTTPS=1: the owner reaches Manta through `tailscale serve` (HTTPS). Cookies are then marked Secure.
 const https = process.env.MANTA_HTTPS === "1";

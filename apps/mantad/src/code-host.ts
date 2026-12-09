@@ -6,6 +6,7 @@ import net, { type Socket } from "node:net";
 import { join } from "node:path";
 import { safeEqual } from "./token.ts";
 import { vscodeBinary } from "./install-vscode.ts";
+import { syncKeymap, type Keymap } from "./editor-keymap.ts";
 import { editorThemeSettings, type EditorTheme } from "./editor-theme.ts";
 
 /**
@@ -44,6 +45,8 @@ export class CodeHostError extends Error {
 export type CodeHostOptions = {
   /** Where OpenVSCode Server is installed (`make vscode-install`). */
   serverDir: string;
+  /** `intellij` (default): IntelliJ-like defaults and shortcuts; `vscode`: leave VS Code as it is. */
+  keymap?: Keymap;
   /** Manta's home: per-workspace editor state goes under `<home>/code/`. */
   home: string;
   token: string;
@@ -157,6 +160,7 @@ export class CodeHost {
     const data = join(this.opts.home, "code");
     for (const sub of ["", "extensions", `${workspaceId}`]) mkdirSync(join(data, sub), { recursive: true, mode: 0o700 });
     this.writeSettings(workspaceId);
+    syncKeymap(join(data, "extensions"), this.opts.keymap ?? "intellij");
     writeFileSync(join(data, workspaceId, OWNER_FILE), `${process.pid} ${startTime(process.pid) ?? ""}\n`, { mode: 0o600 });
     const port = await freePort();
     const env: Record<string, string> = {};

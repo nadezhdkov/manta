@@ -75,7 +75,7 @@ export type DaemonOptions = {
    * daemon listens on `port` itself and does its own rate limiting.
    */
   /** The code editor (VS Code server). Default: installed in `<home>/vscode`, stopped after 30 idle minutes. */
-  code?: { serverDir?: string; idleMs?: number; binary?: string; startTimeoutMs?: number };
+  code?: { serverDir?: string; keymap?: "intellij" | "vscode"; idleMs?: number; binary?: string; startTimeoutMs?: number };
   edge?: { nginx: string; hosts?: readonly string[]; webRoot?: string };
   orchestrator?: Partial<Pick<OrchestratorDeps, "defaultAutonomy" | "defaultBudget" | "taskTimeoutMs" | "verifyTimeoutMs">>;
 };
@@ -117,6 +117,7 @@ export class Daemon {
     this.extraHosts = new Set((options.hosts ?? options.edge?.hosts ?? []).map((h) => h.toLowerCase()));
     this.code = new CodeHost({
       serverDir: options.code?.serverDir ?? join(this.paths.home, "vscode"),
+      ...(options.code?.keymap ? { keymap: options.code.keymap } : {}),
       home: this.paths.home,
       token: this.token,
       secure: options.https === true,
