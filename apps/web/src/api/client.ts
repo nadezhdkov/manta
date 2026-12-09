@@ -1,4 +1,4 @@
-import type { Approval, ChatTurn, Device, FlowDef, Me, Project, Run, RunDetail, MantaEvent, Workspace, TerminalInfo, WorkspaceDiff } from "./types.ts";
+import type { UsageOverview, Approval, ChatTurn, Device, FlowDef, Me, Project, Run, RunDetail, MantaEvent, Workspace, TerminalInfo, WorkspaceDiff } from "./types.ts";
 
 const KEY = "manta.token";
 
@@ -93,6 +93,7 @@ export const Api = {
   closeTerminal: (id: string) => api<{ closing: boolean }>("DELETE", `/api/terminals/${encodeURIComponent(id)}`),
   flow: (name: string) => api<FlowDef>("GET", `/api/flows/${encodeURIComponent(name)}`),
   runs: () => api<Run[]>("GET", "/api/runs"),
+  usage: (days = 84) => api<UsageOverview>("GET", `/api/usage?days=${days}`),
   run: (ref: string) => api<RunDetail>("GET", `/api/runs/${encodeURIComponent(ref)}`),
   runEvents: (ref: string, after = 0) => api<MantaEvent[]>("GET", `/api/runs/${encodeURIComponent(ref)}/events?after=${after}&limit=500`),
   startRun: (req: { project_id: string; prompt: string; budget?: number; adapter?: string }) => api<Run>("POST", "/api/runs", req),

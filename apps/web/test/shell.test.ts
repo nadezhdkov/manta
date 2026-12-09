@@ -23,7 +23,7 @@ const page = { template: "<div>page</div>" };
 const routerFor = () =>
   createRouter({
     history: createMemoryHistory(),
-    routes: ["home", "workspaces", "devices", "settings", "agents"].map((name) => ({ path: name === "home" ? "/" : `/${name}`, name, component: page })).concat([{ path: "/runs/:runRef", name: "run", component: page }, { path: "/workspaces/:workspaceId", name: "project", component: page }, { path: "/sign-in", name: "sign-in", component: page }]),
+    routes: ["home", "workspaces", "devices", "settings", "agents", "overview"].map((name) => ({ path: name === "home" ? "/" : `/${name}`, name, component: page })).concat([{ path: "/runs/:runRef", name: "run", component: page }, { path: "/workspaces/:workspaceId", name: "project", component: page }, { path: "/sign-in", name: "sign-in", component: page }]),
   });
 
 beforeEach(() => {
@@ -42,7 +42,7 @@ describe("the shell", () => {
     await router.push("/");
     const w = mount(App, { global: { plugins: [router] } });
     await flushPromises();
-    expect(w.findAll(".rail a").map((a) => a.attributes("aria-label"))).toEqual(["New run", "Runs", "Workspaces", "Agents", "Devices", "Settings"]);
+    expect(w.findAll(".rail a").map((a) => a.attributes("aria-label"))).toEqual(["New run", "Runs", "Workspaces", "Overview", "Agents", "Devices", "Settings"]);
     expect(w.find(".new-run").text()).toContain("New run");
     expect(w.findAll(".lights .light")).toHaveLength(3);
     expect(w.findAll(".side-recent a").map((a) => a.text())).toEqual(["iron-conch", "calm-manta"]);

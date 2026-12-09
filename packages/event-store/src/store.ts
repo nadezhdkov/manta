@@ -323,7 +323,49 @@ export class EventStore {
       .get(since, since) as { billed: number; plan: number; calls: number };
     return { billed: Number(row.billed), plan: Number(row.plan), calls: Number(row.calls) };
   }
+
+  /**
+   * Model use over the last `days` days (UTC, today included), for the Overview page: one entry per day, zeros filled in,
+   * the totals, and the use per model. `billed` is what `metered` use cost; `plan` is the API-equivalent of plan use.
+   */
+  usageOverview(days: number, now: Date = new Date()): UsageOverview {
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (days - 1)));
+    const since = start.toISOString();
+    const rows = this.db
+      .prepare(
+        `SELECT substr(ts, 1, 10) AS day, COUNT(*) AS calls, SUM(tokens_in) AS tin, SUM(tokens_out) AS tout, SUM(cached_tokens) AS cached,
+                SUM(CASE WHEN billing = 'plan' THEN 0 ELSE cost END) AS billed, SUM(CASE WHEN billing = 'plan' THEN cost ELSE 0 END) AS plan
+         FROM usage WHERE ts >= ? GROUP BY day`,
+      )
+      .all(since) as Row[];
+    const byDay = new Map(rows.map((r) => [String(r.day), r]));
+    const daily: UsageDay[] = [];
+    for (let i = 0; i < days; i++) {
+      const day = new Date(start.getTime() + i * 86_400_000).toISOString().slice(0, 10);
+      const r = byDay.get(day);
+      daily.push({ day, calls: Number(r?.calls ?? 0), tokens_in: Number(r?.tin ?? 0), tokens_out: Number(r?.tout ?? 0), cached_tokens: Number(r?.cached ?? 0), billed: Number(r?.billed ?? 0), plan: Number(r?.plan ?? 0) });
+    }
+    const models = (
+      this.db
+        .prepare(
+          `SELECT model, COUNT(*) AS calls, SUM(tokens_in + tokens_out) AS tokens,
+                  SUM(CASE WHEN billing = 'plan' THEN 0 ELSE cost END) AS billed, SUM(CASE WHEN billing = 'plan' THEN cost ELSE 0 END) AS plan
+           FROM usage WHERE ts >= ? GROUP BY model ORDER BY tokens DESC, model LIMIT 12`,
+        )
+        .all(since) as Row[]
+    ).map((r) => ({ model: String(r.model), calls: Number(r.calls), tokens: Number(r.tokens), billed: Number(r.billed), plan: Number(r.plan) }));
+    const sum = (f: (d: UsageDay) => number): number => daily.reduce((n, d) => n + f(d), 0);
+    return { days, daily, models, totals: { calls: sum((d) => d.calls), tokens_in: sum((d) => d.tokens_in), tokens_out: sum((d) => d.tokens_out), cached_tokens: sum((d) => d.cached_tokens), billed: sum((d) => d.billed), plan: sum((d) => d.plan) } };
+  }
 }
+
+export type UsageDay = { day: string; calls: number; tokens_in: number; tokens_out: number; cached_tokens: number; billed: number; plan: number };
+export type UsageOverview = {
+  days: number;
+  daily: UsageDay[];
+  models: { model: string; calls: number; tokens: number; billed: number; plan: number }[];
+  totals: { calls: number; tokens_in: number; tokens_out: number; cached_tokens: number; billed: number; plan: number };
+};
 
 function rowToEvent(row: Row): MantaEvent {
   return {
