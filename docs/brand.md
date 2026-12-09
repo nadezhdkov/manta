@@ -48,6 +48,7 @@ The user picks a theme in Settings (saved on that device only); "System" is **St
 | Deep Ocean (id `manta-dark`) | dark | style A: the brand sheet's original deep-water palette |
 | Manta Light | light | the brand sheet's light palette (its accent `#0D9488` is 3.7:1 on white: kept, known) |
 | Glass | dark | style B: teal water, frosted translucent panels (blur; opaque when the system asks for reduced transparency) |
+| Acrylic | dark | smoked glass (strong blur and saturation, a bright hairline) over a teal / violet / blue colour wash. A browser cannot see through to the desktop; a see-through window needs the native shell (ADR 0010, proposed) |
 | Terminal Grid | dark | style D: near-black, phosphor green, monospace everywhere, square dashed boxes |
 | Everest | light | palette from the owner (Summit Snow, Morning Mist, Mountain Blue...); text, line and muted derived |
 | Autumn | light | palette from the owner (Parchment, Pale Birch, Maple Rust...); text, line and muted derived |

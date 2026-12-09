@@ -1,6 +1,6 @@
 import { reactive } from "vue";
 
-export type ThemeId = "studio-dark" | "studio-light" | "manta-dark" | "manta-light" | "glass" | "terminal-grid" | "everest" | "autumn" | "tokyo-purple";
+export type ThemeId = "studio-dark" | "studio-light" | "manta-dark" | "manta-light" | "glass" | "acrylic" | "terminal-grid" | "everest" | "autumn" | "tokyo-purple";
 /** What the user picks: a theme, or "system" (Studio dark or light, following the device). */
 export type ThemeChoice = ThemeId | "system";
 
@@ -10,6 +10,7 @@ export const THEMES: ReadonlyArray<{ id: ThemeId; name: string; scheme: "dark" |
   { id: "manta-dark", name: "Deep Ocean", scheme: "dark", blurb: "Deep water and turquoise: the original Manta look." },
   { id: "manta-light", name: "Manta Light", scheme: "light", blurb: "The original palette on white." },
   { id: "glass", name: "Glass", scheme: "dark", blurb: "Frosted panels over teal water." },
+  { id: "acrylic", name: "Acrylic", scheme: "dark", blurb: "Smoked glass over a soft colour wash. A see-through window needs the native app." },
   { id: "terminal-grid", name: "Terminal Grid", scheme: "dark", blurb: "Phosphor green, monospace, dashed boxes." },
   { id: "everest", name: "Everest", scheme: "light", blurb: "Snow, mist and mountain blue." },
   { id: "autumn", name: "Autumn", scheme: "light", blurb: "Parchment, maple and evergreen." },

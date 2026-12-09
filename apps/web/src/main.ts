@@ -7,9 +7,11 @@ import "./style.css";
 import { router } from "./router.ts";
 import { watchInstall } from "./install.ts";
 import { refreshMe, session, startLive } from "./state.ts";
+import { startLayout } from "./layout.ts";
 import { startThemes } from "./themes.ts";
 
 startThemes();
+startLayout();
 watchInstall();
 
 if (session.signedIn) {

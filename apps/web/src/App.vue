@@ -3,6 +3,8 @@ import { computed, onMounted, onUnmounted } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import CommandPalette from "./components/CommandPalette.vue";
 import NavIcon from "./components/NavIcon.vue";
+import Resizer from "./components/Resizer.vue";
+import { LIMITS, layout, resetSize, setSize, toggleSidebar } from "./layout.ts";
 import { recent, refreshRecent } from "./lib/recent.ts";
 import { openPalette, togglePalette } from "./palette.ts";
 import { live, onLiveEvent, pending, session, signOut } from "./state.ts";
@@ -16,10 +18,10 @@ async function leave(): Promise<void> {
 
 /** ⌘K or Ctrl+K opens the command palette from anywhere. */
 function onKey(e: KeyboardEvent): void {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-    e.preventDefault();
-    togglePalette();
-  }
+  if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === "k") (e.preventDefault(), togglePalette());
+  else if (k === "b") (e.preventDefault(), toggleSidebar()); // as in VS Code
 }
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 const initial = computed(() => (session.role === "device" ? "P" : "O"));
@@ -39,8 +41,9 @@ onUnmounted(() => (window.removeEventListener("keydown", onKey), stop(), clearTi
 </script>
 
 <template>
-  <div class="shell" :class="{ out: !session.signedIn }">
+  <div class="shell" :class="{ out: !session.signedIn, 'no-sidebar': !layout.sidebar }">
     <header class="topbar">
+      <button v-if="session.signedIn" type="button" class="icon-btn panel-toggle" :aria-pressed="layout.sidebar" :aria-label="layout.sidebar ? 'Hide the sidebar' : 'Show the sidebar'" title="Sidebar (Ctrl B)" @click="toggleSidebar"><NavIcon name="sidebar" /></button>
       <RouterLink to="/" class="brand" aria-label="Manta home">
         <img src="/manta-logo.svg" alt="" width="36" height="24" />
         <span>manta</span>
@@ -65,7 +68,8 @@ onUnmounted(() => (window.removeEventListener("keydown", onKey), stop(), clearTi
       </div>
     </header>
 
-    <aside v-if="session.signedIn" class="sidebar" aria-label="Projects and sessions">
+    <aside v-if="session.signedIn && layout.sidebar" class="sidebar" aria-label="Projects and sessions">
+      <Resizer axis="x" :grow="1" :value="layout.sidebarW" :min="LIMITS.sidebarW[0]" :max="LIMITS.sidebarW[1]" label="Resize the sidebar" @size="setSize('sidebarW', $event)" @reset="resetSize('sidebarW')" />
       <RouterLink :to="{ name: 'home', query: { new: '1' } }" class="new-run"><NavIcon name="plus" />New run</RouterLink>
       <nav class="side-nav" aria-label="Main">
         <RouterLink :to="{ name: 'home' }" :class="{ here: route.name === 'run' }"><NavIcon name="runs" />Runs</RouterLink>

@@ -7,7 +7,7 @@
   --ease: 180ms ease-out;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(--font); -webkit-text-size-adjust: 100%; }
+body { margin: 0; background-color: var(--bg); color: var(--text); font: 16px/1.5 var(--font); -webkit-text-size-adjust: 100%; }
 code { font-family: var(--mono); font-size: 0.875em; overflow-wrap: anywhere; }
 h1 { font-size: 1.4rem; margin: 0; }
 h2 { font-size: 1.05rem; margin: 0 0 0.75rem; }
@@ -222,7 +222,7 @@ button, .button { border-radius: 8px; }
 /* The terminal dock under the editor (M2). */
 .editor-pane { display: flex; flex-direction: column; }
 .editor-pane .editor-frame { flex: 1 1 auto; min-height: 0; }
-.term-dock { flex: 0 0 15rem; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); background: var(--bg); }
+.term-dock { position: relative; flex: 0 0 var(--dock-h, 240px); display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); background: var(--bg); }
 .term-tabs { display: flex; align-items: center; gap: 0.25rem; padding: 0.2rem 0.5rem; border-bottom: 1px solid var(--line); background: var(--surface); }
 .term-tab, .term-new { min-height: 0; padding: 0.2rem 0.6rem; border: 0; border-radius: 6px; font-size: 0.8rem; color: var(--muted); }
 .term-tab.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); }
@@ -355,7 +355,7 @@ button, .button { border-radius: 8px; }
 .row-meta { grid-column: 1 / -1; }
 
 /* The work area: tabs, the editor (or the review) in the middle, agents on the right, the flow underneath */
-.project { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "tabs agents" "main agents" "flow flow"; height: 100%; min-height: 0; }
+.project { display: grid; grid-template-columns: minmax(0, 1fr) var(--agents-w, 352px); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "tabs agents" "main agents" "flow flow"; height: 100%; min-height: 0; }
 .work-tabs { grid-area: tabs; display: flex; align-items: center; gap: 0.25rem; padding: 0 0.75rem; border-bottom: 1px solid var(--line); background: var(--surface); min-width: 0; }
 .work-tab { min-height: 0; padding: 0.55rem 0.9rem; border: 0; border-radius: 0; background: transparent; color: var(--muted); border-bottom: 2px solid transparent; }
 .work-tab:hover { color: var(--text); }
@@ -395,7 +395,7 @@ button, .button { border-radius: 8px; }
 .tone-attention .flow-node { border-color: var(--attention); } .tone-attention .flow-state, .flow-end.tone-attention .flow-node { color: var(--attention); }
 
 @media (min-width: 768px) {
-  .shell { grid-template-columns: 14rem minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "top top" "side banner" "side main"; height: 100dvh; min-height: 0; }
+  .shell { grid-template-columns: var(--sidebar-w, 224px) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "top top" "side banner" "side main"; height: 100dvh; min-height: 0; }
   .shell.out { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "banner" "main"; }
   .topbar { grid-area: top; padding: 0.45rem 1rem; }
   .topbar .brand { width: 12rem; }
@@ -442,3 +442,28 @@ button, .button { border-radius: 8px; }
 .flow-area { overflow: hidden; }
 .shell > .page.wide { overflow-x: hidden; }
 .flow-line, .chat-turns, .rows { position: relative; } /* contain the visually-hidden (position: absolute) labels inside, or they widen the page */
+
+/* Collapsing and resizing the panels (desktop only; the phone has its own layout in R6) */
+.panel-toggle { border: 0; background: transparent; min-height: 0; }
+.panel-toggle:hover { color: var(--text); background: var(--raised); }
+.panel-toggle[aria-pressed="false"] { color: var(--muted); }
+.panel-toggle .nav-icon { width: 20px; height: 20px; }
+.resizer { position: relative; z-index: 6; flex: none; background: transparent; touch-action: none; }
+.resizer.col { width: 6px; cursor: col-resize; }
+.resizer.row { height: 6px; cursor: row-resize; }
+.resizer:hover, .resizer:active, .resizer:focus-visible { background: color-mix(in srgb, var(--accent) 55%, transparent); outline: 0; }
+.sidebar { position: relative; }
+.sidebar > .resizer { position: absolute; top: 0; right: 0; bottom: 0; }
+.resize-agents { grid-area: agents; justify-self: start; align-self: stretch; margin-left: -3px; }
+.resize-dock { position: absolute; top: -3px; left: 0; right: 0; }
+.flow-toggle { min-height: 0; padding: 0; color: var(--muted); text-decoration: none; font: inherit; letter-spacing: inherit; text-transform: inherit; }
+.flow-toggle:hover { color: var(--text); }
+@media (min-width: 768px) {
+  .shell.no-sidebar { grid-template-columns: 0 minmax(0, 1fr); }
+  .project.no-agents { grid-template-columns: minmax(0, 1fr); grid-template-areas: "tabs" "main" "flow"; }
+  .agent-pane.collapsed { display: none; }
+}
+@media (max-width: 767px) {
+  .resizer, .shell > .topbar > .panel-toggle, .work-tabs-end > .panel-toggle { display: none; }
+}
+@media (min-width: 768px) { .page.wide { grid-template-rows: minmax(0, 1fr); align-content: stretch; } }

@@ -92,6 +92,18 @@
   --bg-image: radial-gradient(60rem 40rem at 10% -10%, #0e5a63 0%, transparent 60%), radial-gradient(50rem 40rem at 100% 100%, #0b4a5a 0%, transparent 55%);
   color-scheme: dark;
 }
+/* Acrylic: smoked glass over a soft colour wash, the Windows-acrylic look. A browser cannot see through to the desktop; a native
+   window could (ADR 0010). Here the panels blur a wash of teal, violet and blue that sits behind the whole app. */
+[data-theme="acrylic"] {
+  --bg: #14161c; --surface: #1d212a; --raised: #2a303c; --line: #3a4252;
+  --text: #eef1f6; --muted: #9ba5b6;
+  --accent: #5ad1c5; --accent-deep: #2dd4bf; --on-accent: #08171a;
+  --attention: #f5b544; --danger: #f87171; --ok: #6ee7b7; --signal: #5ad1c5;
+  --syn-keyword: #5ad1c5; --syn-string: #f0c27b; --syn-fn: #8cc8f4; --syn-var: #eef1f6; --syn-type: #b8a9ff; --syn-comment: #8791a3;
+  --shadow: 0 10px 36px rgb(0 0 0 / 0.5);
+  --bg-image: radial-gradient(46rem 34rem at 8% 6%, #0f6b6a 0%, transparent 62%), radial-gradient(44rem 36rem at 94% 14%, #4b2f8f 0%, transparent 60%), radial-gradient(50rem 38rem at 55% 108%, #1b4f8f 0%, transparent 60%);
+  color-scheme: dark;
+}
 /* Terminal Grid (style D): near-black, one phosphor green, monospace everywhere, square dashed boxes. */
 [data-theme="terminal-grid"] {
   --bg: #050a08; --surface: #08110d; --raised: #0e1f17; --line: #1c4a36;
@@ -111,8 +123,16 @@ body { background-image: var(--bg-image, none); background-attachment: fixed; }
   backdrop-filter: blur(16px) saturate(1.2);
   border-color: color-mix(in srgb, var(--accent) 22%, var(--line));
 }
+/* Acrylic: stronger blur and saturation, a thin bright edge, the chrome more see-through than the cards. */
+:root[data-theme="acrylic"] :is(.card, .topbar, .sidebar, .tabbar, .banner, .agent-pane > section, .work-tabs, .palette, .rows, .flow-area, .review-bar, .review-files, .term-tabs, .theme) {
+  background-color: color-mix(in srgb, var(--surface) 52%, transparent);
+  -webkit-backdrop-filter: blur(30px) saturate(1.8);
+  backdrop-filter: blur(30px) saturate(1.8);
+  border-color: color-mix(in srgb, #fff 14%, transparent);
+}
+:root[data-theme="acrylic"] :is(.topbar, .sidebar, .work-tabs, .flow-area) { background-color: color-mix(in srgb, var(--surface) 40%, transparent); }
 @media (prefers-reduced-transparency: reduce) {
-  :root[data-theme="glass"] :is(.card, .topbar, .sidebar, .tabbar, .banner, .agent-pane > section, .work-tabs, .palette, .rows, .flow-area, .review-bar, .review-files, .term-tabs, .theme) {
+  :root[data-theme="glass"] :is(.card, .topbar, .sidebar, .tabbar, .banner, .agent-pane > section, .work-tabs, .palette, .rows, .flow-area, .review-bar, .review-files, .term-tabs, .theme), :root[data-theme="acrylic"] :is(.card, .topbar, .sidebar, .tabbar, .banner, .agent-pane > section, .work-tabs, .palette, .rows, .flow-area, .review-bar, .review-files, .term-tabs, .theme) {
     background-color: var(--surface);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

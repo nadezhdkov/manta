@@ -3,6 +3,9 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { Api } from "../api/client.ts";
 import type { FlowDef, RunDetail, Workspace } from "../api/types.ts";
 import ChatPanel from "../components/ChatPanel.vue";
+import NavIcon from "../components/NavIcon.vue";
+import Resizer from "../components/Resizer.vue";
+import { LIMITS, layout, resetSize, setSize, toggleAgents } from "../layout.ts";
 import DiffReview from "../components/DiffReview.vue";
 import FlowStrip from "../components/FlowStrip.vue";
 import OpenEditorButton from "../components/OpenEditorButton.vue";
@@ -121,7 +124,7 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
 
 <template>
   <p v-if="problem" class="error pad" role="alert">{{ problem }} <RouterLink to="/workspaces">Back to workspaces</RouterLink></p>
-  <div v-else class="project">
+  <div v-else class="project" :class="{ 'no-agents': !layout.agents }">
     <div class="work-tabs" role="tablist" aria-label="Work area">
       <button type="button" role="tab" class="work-tab" :class="{ on: !showReview }" :aria-selected="!showReview" @click="showReview = false">Editor</button>
       <button type="button" role="tab" class="work-tab" :class="{ on: showReview }" :aria-selected="showReview" @click="showReview = true">Review changes</button>
@@ -129,6 +132,7 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
       <span class="work-tabs-end">
         <button v-if="canTerminal && showEditor" type="button" class="link" :aria-pressed="showTerminal" @click="showTerminal = !showTerminal">{{ showTerminal ? "Hide terminal" : "Terminal" }}</button>
         <OpenEditorButton v-if="workspace" :workspace-id="workspace.id" />
+        <button type="button" class="icon-btn panel-toggle" :aria-pressed="layout.agents" :aria-label="layout.agents ? 'Hide the agents panel' : 'Show the agents panel'" title="Agents panel" @click="toggleAgents"><NavIcon name="panel-right" /></button>
       </span>
     </div>
 
@@ -143,7 +147,8 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
     </section>
     <section v-else class="work-main" aria-label="Editor"><p class="muted pad">The code editor is for a computer; on a phone use Review changes and the chat.</p></section>
 
-    <aside class="agent-pane" aria-label="Agents and run">
+    <Resizer v-if="layout.agents" class="resize-agents" axis="x" :grow="-1" :value="layout.agentsW" :min="LIMITS.agentsW[0]" :max="LIMITS.agentsW[1]" label="Resize the agents panel" @size="setSize('agentsW', $event)" @reset="resetSize('agentsW')" />
+    <aside class="agent-pane" :class="{ collapsed: !layout.agents }" aria-label="Agents and run">
       <section class="panel" aria-label="Agents">
         <h2>Agents</h2>
         <p v-if="!run" class="muted small">No run in this workspace yet.</p>

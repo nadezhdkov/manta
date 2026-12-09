@@ -13,8 +13,8 @@ beforeEach(() => {
 });
 
 describe("themes", () => {
-  it("offers the nine themes, Studio first, each with a name and a scheme", () => {
-    expect(THEMES.map((t) => t.id)).toEqual(["studio-dark", "studio-light", "manta-dark", "manta-light", "glass", "terminal-grid", "everest", "autumn", "tokyo-purple"]);
+  it("offers the ten themes, Studio first, each with a name and a scheme", () => {
+    expect(THEMES.map((t) => t.id)).toEqual(["studio-dark", "studio-light", "manta-dark", "manta-light", "glass", "acrylic", "terminal-grid", "everest", "autumn", "tokyo-purple"]);
     expect(THEMES.every((t) => t.name && (t.scheme === "dark" || t.scheme === "light"))).toBe(true);
   });
 
