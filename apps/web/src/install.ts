@@ -1,4 +1,5 @@
 import { reactive } from "vue";
+import { inDesktopApp } from "./desktop.ts";
 
 /**
  * Installing Manta on the phone (Chrome and Edge offer it through the install prompt; iPhone Safari needs Share → Add
@@ -17,7 +18,7 @@ type PromptEvent = Event & { prompt(): Promise<void>; userChoice: Promise<{ outc
 let deferred: PromptEvent | undefined;
 
 export function watchInstall(win: Window = window): void {
-  install.standalone = win.matchMedia("(display-mode: standalone)").matches || (win.navigator as Navigator & { standalone?: boolean }).standalone === true;
+  install.standalone = inDesktopApp(win) || win.matchMedia("(display-mode: standalone)").matches || (win.navigator as Navigator & { standalone?: boolean }).standalone === true;
   install.iosManual = !install.standalone && /iPhone|iPad|iPod/.test(win.navigator.userAgent);
   win.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();

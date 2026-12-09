@@ -1,0 +1,5 @@
+html, body { height: 100%; margin: 0; background: #14161c; color: #eef1f6; font: 16px/1.5 system-ui, sans-serif; }
+main { height: 100%; display: grid; place-content: center; justify-items: center; gap: 0.5rem; text-align: center; padding: 1rem; }
+h1 { margin: 0; letter-spacing: 0.25em; font-weight: 600; text-transform: lowercase; }
+#msg { margin: 0; color: #9ba5b6; max-width: 32rem; }
+#msg.error { color: #f87171; }

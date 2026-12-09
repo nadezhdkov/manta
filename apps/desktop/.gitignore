@@ -1,0 +1,5 @@
+src-tauri/target/
+src-tauri/gen/
+# Staged by `make desktop-build` (scripts/stage-daemon.mjs)
+src-tauri/resources/
+src-tauri/binaries/

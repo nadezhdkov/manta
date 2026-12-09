@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { DEFAULT_PORT, Daemon, WEB_DIR, parsePublicUrl } from "./daemon.ts";
 import { findNginx } from "./nginx.ts";
+import { parentPidFrom, watchParent } from "./parent-watch.ts";
 
 const home = resolveMantaHome(process.env, homedir());
 const port = process.env.MANTA_PORT ? Number(process.env.MANTA_PORT) : DEFAULT_PORT;
@@ -47,17 +48,19 @@ if (!daemon.code.installed) console.warn(`mantad: the code editor is not install
 console.log(`mantad listening on ${daemon.url}${nginx ? ` behind nginx (${nginx})` : ""} (home ${home}, token in ${daemon.paths.home}/token)`);
 
 let stopping = false;
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.on(signal, () => {
-    if (stopping) return;
-    stopping = true;
-    console.log(`mantad: ${signal}, stopping`);
-    daemon.stop().then(
-      () => process.exit(0),
-      (err: unknown) => {
-        console.error(err);
-        process.exit(1);
-      },
-    );
-  });
-}
+const shutdown = (why: string): void => {
+  if (stopping) return;
+  stopping = true;
+  console.log(`mantad: ${why}, stopping`);
+  daemon.stop().then(
+    () => process.exit(0),
+    (err: unknown) => {
+      console.error(err);
+      process.exit(1);
+    },
+  );
+};
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => shutdown(signal));
+// Started by the desktop app: stop when the app is gone, however it went.
+const parent = parentPidFrom(process.env.MANTA_PARENT_PID);
+if (parent) watchParent(parent, () => shutdown(`parent process ${parent} is gone`));

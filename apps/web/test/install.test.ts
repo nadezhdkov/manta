@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { tokenStore } from "../src/api/client.ts";
+import { inDesktopApp } from "../src/desktop.ts";
 import { install, promptInstall, watchInstall } from "../src/install.ts";
 
 beforeEach(() => {
@@ -49,6 +50,18 @@ describe("installing", () => {
     expect(install.available).toBe(false);
     await promptInstall(); // asked once only
     expect(prompt).toHaveBeenCalledOnce();
+  });
+
+  it("counts Manta's own desktop window as installed (no install prompt inside it)", () => {
+    (window as Window & { __MANTA_DESKTOP__?: boolean }).__MANTA_DESKTOP__ = true;
+    try {
+      watchInstall(window);
+      expect(inDesktopApp(window)).toBe(true);
+      expect(install.standalone).toBe(true);
+    } finally {
+      delete (window as Window & { __MANTA_DESKTOP__?: boolean }).__MANTA_DESKTOP__;
+    }
+    expect(inDesktopApp(window)).toBe(false);
   });
 
   it("does not offer itself once installed", () => {

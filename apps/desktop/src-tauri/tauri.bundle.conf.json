@@ -1,0 +1,6 @@
+{
+  "bundle": {
+    "resources": { "resources/daemon/": "daemon/" },
+    "externalBin": ["binaries/manta-node"]
+  }
+}
