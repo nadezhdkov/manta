@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { Api } from "../api/client.ts";
+import { editorTheme } from "../themes.ts";
 
 const props = defineProps<{ workspaceId: string }>();
 const busy = ref(false);
@@ -16,7 +17,7 @@ async function open(): Promise<void> {
   const tab = window.open("about:blank", "_blank");
   if (tab) tab.opener = null;
   try {
-    const { url } = await Api.openCode(props.workspaceId);
+    const { url } = await Api.openCode(props.workspaceId, editorTheme());
     if (tab) tab.location.href = url;
     else window.location.assign(url);
   } catch (e) {

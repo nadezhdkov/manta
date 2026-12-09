@@ -265,7 +265,7 @@ describe("the editor button", () => {
     await wrapper.findAll("button").find((b) => b.text() === "Open in VS Code")!.trigger("click");
     await flushPromises();
     expect(open).toHaveBeenCalledWith("about:blank", "_blank"); // before the request: browsers block a tab opened after an await
-    expect(Api.openCode).toHaveBeenCalledWith("ws_1");
+    expect(Api.openCode).toHaveBeenCalledWith("ws_1", expect.objectContaining({ scheme: expect.any(String) }));
     expect(tab.opener).toBeNull(); // the editor's tab cannot reach back into the app
     expect(tab.location.href).toBe("/code/ws_1/");
     open.mockRestore();

@@ -11,6 +11,7 @@ import { RateLimiter } from "./rate-limit.ts";
 import { CodeHostError, WORKSPACE_ID } from "./code-host.ts";
 import { DEVICE_TOKEN, hashToken, newDeviceToken } from "./pairing.ts";
 import { safeEqual } from "./token.ts";
+import { ThemeError, parseEditorTheme } from "./editor-theme.ts";
 import { CSP, SECURITY_HEADERS, openStatic } from "./web.ts";
 
 /** The daemon token's holder: the CLI or a browser on this machine. A paired phone is `{ via: "mobile", device_id }`. */
@@ -252,6 +253,16 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     const ws = workspaceOf(req);
     const decision = daemon.policy.decide(actorOf(req), "code.open", ws.id, { autonomyLevel: 0 });
     if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
+    // The page may send its theme along (and again when the owner changes it): the editor then wears the same colours.
+    const theme = (req.body as { theme?: unknown } | undefined)?.theme;
+    if (theme !== undefined) {
+      try {
+        daemon.code.setTheme(parseEditorTheme(theme));
+      } catch (err) {
+        if (err instanceof ThemeError) throw new HttpError(400, "bad_theme", err.message);
+        throw err;
+      }
+    }
     try {
       await daemon.code.open(ws.id, ws.path);
     } catch (err) {

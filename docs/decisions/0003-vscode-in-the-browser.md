@@ -34,8 +34,12 @@ in an iframe, with the latest run's agents, steps and approvals in a panel besid
 and the daemon's checks are unchanged; "Open in VS Code" still opens a separate tab (second monitor). Phones get the
 panel only (see ADR 0004). Manta writes machine settings for each editor at every start (`EDITOR_SETTINGS` in
 `apps/mantad/src/code-host.ts`: no welcome page, tips, AI chat panel or update prompts). **Workspace Trust stays on**:
-the folder is an agent's work and the owner decides. Not done yet: the editor does not follow Manta's theme, and its
-own activity bar and layout are VS Code's.
+the folder is an agent's work and the owner decides. The editor **follows Manta's theme** (2026-12-09): the page
+sends the active theme's colour tokens (`themes.css` stays the one place colours are defined) with the call that opens
+the editor; the daemon checks them (known tokens, `#rrggbb` only) and writes VS Code's `workbench.colorTheme`,
+`workbench.colorCustomizations` and token colours into the same machine settings file, which VS Code watches, so a
+running editor changes colour in about a second (`apps/mantad/src/editor-theme.ts`). The token list exists in two
+places (web and daemon); a test keeps them equal. Not done yet: the editor's own activity bar and layout are VS Code's.
 
 ## Alternatives
 

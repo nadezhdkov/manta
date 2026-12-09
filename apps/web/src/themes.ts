@@ -15,7 +15,8 @@ export const THEMES: ReadonlyArray<{ id: ThemeId; name: string; scheme: "dark" |
 const KEY = "manta.theme";
 const IDS = new Set<string>(THEMES.map((t) => t.id));
 
-export const theme = reactive<{ choice: ThemeChoice }>({ choice: stored() });
+/** `choice` is what the user picked; `active` is the theme actually shown (they differ for "system"). */
+export const theme = reactive<{ choice: ThemeChoice; active: ThemeId }>({ choice: stored(), active: resolveTheme(stored()) });
 
 function prefersDark(): boolean {
   return typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)").matches : true;
@@ -41,6 +42,7 @@ export function applyTheme(choice: ThemeChoice = theme.choice): void {
   const id = resolveTheme(choice);
   const root = document.documentElement;
   root.dataset.theme = id;
+  theme.active = id;
   const bg = getComputedStyle(root).getPropertyValue("--bg").trim();
   if (bg) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg);
 }
@@ -61,4 +63,14 @@ export function startThemes(): void {
   theme.choice = stored();
   applyTheme();
   if (typeof matchMedia === "function") matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => theme.choice === "system" && applyTheme());
+}
+
+const EDITOR_TOKENS = ["bg", "surface", "raised", "line", "text", "muted", "accent", "accent-deep", "on-accent", "attention", "danger", "ok", "syn-keyword", "syn-string", "syn-fn", "syn-var", "syn-type", "syn-comment"] as const;
+
+/** The active theme as the daemon wants it for the editor: its scheme and the colour tokens, read from the page's CSS. */
+export function editorTheme(): { scheme: "dark" | "light"; tokens: Record<string, string> } {
+  const style = getComputedStyle(document.documentElement);
+  const tokens: Record<string, string> = {};
+  for (const name of EDITOR_TOKENS) tokens[name] = style.getPropertyValue(`--${name}`).trim();
+  return { scheme: THEMES.find((t) => t.id === theme.active)?.scheme ?? "dark", tokens };
 }
