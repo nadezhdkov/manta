@@ -61,4 +61,11 @@ describe("the token list", () => {
     const listed = [...web.match(/EDITOR_TOKENS = \[([^\]]+)\]/)![1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
     expect(listed).toEqual([...TOKENS]);
   });
+
+  it("underlines the active tab in the accent instead of topping it, and keeps every colour a hex value", () => {
+    const colors = (editorThemeSettings(parseEditorTheme(dark)) as Record<string, any>)["workbench.colorCustomizations"] as Record<string, string>;
+    expect(colors["tab.activeBorder"]).toBe(tokens.accent);
+    expect(colors["tab.activeBorderTop"]).toBe("#00000000");
+    for (const [name, v] of Object.entries(colors)) expect(v, name).toMatch(/^#[0-9a-f]{6}([0-9a-f]{2})?$/i);
+  });
 });

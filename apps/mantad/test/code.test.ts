@@ -103,6 +103,8 @@ describe("the code host: one VS Code server per open workspace, behind the gatew
     // Manta's machine settings reach the editor: no welcome page or AI chat, and Workspace Trust is left on.
     const settings = JSON.parse(readFileSync(join(daemon.paths.home, "code", wsId, "user", "Machine", "settings.json"), "utf8"));
     expect(settings).toMatchObject({ "workbench.startupEditor": "none", "chat.disableAIFeatures": true, "telemetry.telemetryLevel": "off" });
+    expect(settings).toMatchObject({ "workbench.activityBar.location": "top", "window.commandCenter": false, "workbench.layoutControl.enabled": false, "breadcrumbs.enabled": false, "editor.minimap.enabled": false });
+    expect(settings["editor.fontFamily"]).toContain("JetBrains Mono");
     expect(settings).not.toHaveProperty("security.workspace.trust.enabled");
     // The IntelliJ-like keymap is installed where the editor looks for extensions.
     const keymap = JSON.parse(readFileSync(join(daemon.paths.home, "code", "extensions", "manta.intellij-1.0.0", "package.json"), "utf8"));
