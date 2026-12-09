@@ -18,6 +18,8 @@ export type PolicyContext = {
   edits?: boolean;
   /** For a paired phone's `terminal.*`: whether the owner granted it terminals. */
   deviceTerminal?: boolean;
+  /** For a paired phone's `workspace.file.edit`: whether the owner granted it file edits. */
+  deviceEdit?: boolean;
 };
 
 export type PolicyRequest = {
@@ -87,6 +89,10 @@ export const defaultRules: PolicyRule[] = [
   { match: (r) => r.action === "code.close", effect: "deny", reason: "agents do not close editors" },
   // A terminal is a shell with the owner's rights: the owner opens it and types in it; a paired phone only when the owner granted it (ADR 0008).
   ...ownerOnly(["terminal.open", "terminal.use"], "the user opens and types in a terminal of a workspace; a phone needs the owner's grant", (r) => isUserNotMobile(r) || (isUser(r) && r.context.deviceTerminal === true)),
+  // Files of a workspace: any signed-in user may read them (the owner's phone shows what the diff already shows); replacing a file's
+  // text is the owner's at a computer, or a paired phone with the owner's grant (ADR 0008, proposed amendment). Agents write through their own sandbox, not this.
+  ...ownerOnly(["workspace.file.read"], "the user reads the files of a workspace"),
+  ...ownerOnly(["workspace.file.edit"], "the user edits a file of a workspace; a phone needs the owner's grant", (r) => isUserNotMobile(r) || (isUser(r) && r.context.deviceEdit === true)),
   ...ownerOnly(["device.grant"], "the owner decides what a paired phone may do beyond the default", isUserNotMobile),
   { match: (r) => r.action === "terminal.close" && (isUser(r) || isSystem(r)), effect: "allow", reason: "a terminal is closed by the user, or by the daemon when it stops" },
   { match: (r) => r.action === "terminal.close", effect: "deny", reason: "agents do not close terminals" },

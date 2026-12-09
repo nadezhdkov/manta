@@ -112,8 +112,13 @@ export const EventPayloads = {
   "device.push_unsubscribed": z.object({ device_id: z.string(), reason: z.enum(["requested", "gone"]) }),
   /** The daemon sent (or failed to send) one push: what kind, to whom; never the content. */
   "notification.sent": z.object({ device_id: z.string(), kind: z.enum(["approval", "done", "failed"]), ok: z.boolean(), status: z.number().int().optional() }),
-  /** The owner, at a computer, changed what a paired phone may do beyond the default (today: use terminals). */
-  "device.grants_changed": z.object({ device_id: z.string(), terminal: z.boolean() }),
+  /**
+   * The owner, at a computer, changed what a paired phone may do beyond the default: use terminals, edit files (ADR 0008).
+   * `edit` is absent in events from before file edits existed: those leave it unchanged.
+   */
+  "device.grants_changed": z.object({ device_id: z.string(), terminal: z.boolean(), edit: z.boolean().optional() }),
+  /** A file of a workspace was replaced from a phone's Files screen (M3 #5). The path and sizes, never the content. */
+  "workspace.file_edited": z.object({ workspace_id: z.string(), path: z.string(), bytes: z.number().int().nonnegative(), previous_bytes: z.number().int().nonnegative() }),
   "run.created": z.object({
     /** The run's codename, e.g. "calm-manta"; derived from the id when absent. */
     name: z.string().optional(),

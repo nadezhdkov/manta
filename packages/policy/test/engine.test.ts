@@ -69,6 +69,19 @@ describe("what only the owner may do", () => {
     expect(decide(agent, "workspace.handoff")).toBe("deny");
   });
 
+  it("lets any signed-in user read a workspace's files, and a phone edit one only with the owner's grant", () => {
+    for (const who of [user, phone]) expect(decide(who, "workspace.file.read")).toBe("allow");
+    for (const who of [agent, system]) expect(decide(who, "workspace.file.read")).toBe("deny");
+    expect(decide(user, "workspace.file.edit")).toBe("allow");
+    expect(decide(phone, "workspace.file.edit")).toBe("deny");
+    expect(decide(phone, "workspace.file.edit", { deviceEdit: false })).toBe("deny");
+    expect(decide(phone, "workspace.file.edit", { deviceEdit: true })).toBe("allow");
+    expect(decide(agent, "workspace.file.edit", { deviceEdit: true })).toBe("deny");
+    expect(decide(system, "workspace.file.edit", { deviceEdit: true })).toBe("deny");
+    expect(decide(phone, "workspace.file.edit", { deviceTerminal: true })).toBe("deny"); // the grants are separate
+    expect(decide(phone, "terminal.use", { deviceEdit: true })).toBe("deny");
+  });
+
   it("lets the owner open a code editor from a keyboard, not an agent or a phone", () => {
     expect(decide(user, "code.open")).toBe("allow");
     expect(decide(phone, "code.open")).toBe("deny");

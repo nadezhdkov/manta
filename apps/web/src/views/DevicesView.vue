@@ -49,9 +49,9 @@ async function startPairing(): Promise<void> {
   }
 }
 
-async function allowTerminal(d: Device, on: boolean): Promise<void> {
+async function allow(d: Device, grant: { terminal?: boolean; edit?: boolean }): Promise<void> {
   try {
-    await Api.grantDevice(d.id, { terminal: on });
+    await Api.grantDevice(d.id, grant);
     await load();
   } catch (e) {
     problem.value = e instanceof Error ? e.message : "could not change this phone's permissions";
@@ -110,10 +110,11 @@ onUnmounted(stop);
       <li v-for="d in devices" :key="d.id" class="row plain">
         <span class="row-main">
           <strong>{{ d.name }}<span v-if="d.id === session.deviceId" class="muted"> (this phone)</span></strong>
-          <span class="muted small">paired {{ ago(d.paired_at) }}<template v-if="d.terminal"> · may use terminals</template></span>
+          <span class="muted small">paired {{ ago(d.paired_at) }}<template v-if="d.terminal"> · may use terminals</template><template v-if="d.edit"> · may edit files</template></span>
         </span>
         <span class="row-side">
-          <button v-if="isOwner" type="button" :aria-pressed="d.terminal" :title="d.terminal ? 'This phone can open terminals (a shell with your rights)' : 'Terminals are off for this phone'" @click="allowTerminal(d, !d.terminal)">{{ d.terminal ? "Take back terminal" : "Allow terminal" }}</button>
+          <button v-if="isOwner" type="button" :aria-pressed="d.terminal" :title="d.terminal ? 'This phone can open terminals (a shell with your rights)' : 'Terminals are off for this phone'" @click="allow(d, { terminal: !d.terminal })">{{ d.terminal ? "Take back terminal" : "Allow terminal" }}</button>
+          <button v-if="isOwner" type="button" :aria-pressed="d.edit" :title="d.edit ? 'This phone can edit files of a workspace you hold (not while an agent holds it)' : 'File edits are off for this phone: it can only read files'" @click="allow(d, { edit: !d.edit })">{{ d.edit ? "Take back file edits" : "Allow file edits" }}</button>
           <button v-if="isOwner" class="danger" type="button" @click="revoke(d)">Sign out</button>
         </span>
       </li>

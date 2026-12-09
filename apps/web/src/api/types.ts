@@ -9,7 +9,7 @@ export const TASK_STATUSES = ["pending", "ready", "waiting_approval", "blocked",
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 /** A paired phone. */
-export type Device = { id: string; name: string; paired_at: string; revoked_at: string | null; terminal: boolean };
+export type Device = { id: string; name: string; paired_at: string; revoked_at: string | null; terminal: boolean; edit: boolean };
 /** Who the token in use belongs to. */
 export type Me = { role: "owner" } | { role: "device"; device: Device };
 export type Project = { id: string; name: string; repo: string | null; path: string; added_at: string; removed_at: string | null };
@@ -96,3 +96,8 @@ export type UsageOverview = {
 };
 
 export type PushInfo = { https: boolean; public_key: string | null; subscribed: boolean; approval?: boolean; done?: boolean; failed?: boolean };
+
+export type FileEntry = { name: string; kind: "dir" | "file" | "link"; size?: number; hidden?: "secret" };
+export type FileListing = { path: string; entries: FileEntry[]; truncated: boolean };
+export type FileText = { path: string; size: number; text: string; truncated: boolean; version: string; holder: "agent" | "human" };
+export type FileSaved = { path: string; bytes: number; previous_bytes: number; version: string };

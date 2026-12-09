@@ -185,6 +185,18 @@ describe("devices", () => {
   const hash = (c: string) => c.repeat(64);
   const paired = (id: string, c: string) => ev({ type: "device.paired", run_id: null, task_id: null, payload: { device_id: id, name: `phone ${id}`, token_hash: hash(c) } });
 
+  it("keeps a phone's edit grant apart from the terminal grant; an event without `edit` leaves it alone", () => {
+    const grant = (payload: Record<string, unknown>) => ev({ type: "device.grants_changed", run_id: null, task_id: null, payload: payload as never });
+    store.append([paired("dev_2", "b")]);
+    expect(store.getDevice("dev_2")).toMatchObject({ terminal: false, edit: false });
+    store.append([grant({ device_id: "dev_2", terminal: false, edit: true })]);
+    expect(store.getDevice("dev_2")).toMatchObject({ terminal: false, edit: true });
+    store.append([grant({ device_id: "dev_2", terminal: true })]); // from before file edits existed
+    expect(store.getDevice("dev_2")).toMatchObject({ terminal: true, edit: true });
+    store.append([grant({ device_id: "dev_2", terminal: true, edit: false })]);
+    expect(store.deviceByTokenHash(hash("b"))).toMatchObject({ terminal: true, edit: false });
+  });
+
   it("keeps a phone's terminal grant: off by default, changed by the owner, refused for a revoked phone", () => {
     const grant = (id: string, terminal: boolean) => ev({ type: "device.grants_changed", run_id: null, task_id: null, payload: { device_id: id, terminal } });
     store.append([paired("dev_1", "a")]);

@@ -6,3 +6,4 @@ export { DEFAULT_SETUP_TIMEOUT_MS, MAX_OUTPUT_BYTES, runSetup, type SetupOptions
 export { PASSTHROUGH_ENV, commandArgv, minimalEnv, redactedTail, runCommand, type CommandOptions, type CommandResult } from "./command.ts";
 export { changedFiles } from "./changes.ts";
 export { MAX_FILES, MAX_LINES_PER_FILE, parseUnifiedDiff, workspaceDiff, type DiffHunk, type DiffLine, type FileDiff, type WorkspaceDiff } from "./diff.ts";
+export { FileError, MAX_EDIT_BYTES, MAX_LIST_ENTRIES, MAX_READ_BYTES, cleanPath, listDir, looksSecret, readText, writeText, type Entry, type FileErrorCode, type FileText, type Listing } from "./files.ts";

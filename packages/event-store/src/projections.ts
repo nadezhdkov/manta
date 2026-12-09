@@ -227,7 +227,7 @@ export function applyEvent(db: DatabaseSync, event: MantaEvent): void {
     }
     case "device.grants_changed": {
       const p = payloadOf<"device.grants_changed">(event);
-      const info = db.prepare("UPDATE devices SET terminal = ? WHERE id = ? AND revoked_at IS NULL").run(p.terminal ? 1 : 0, p.device_id);
+      const info = db.prepare("UPDATE devices SET terminal = ?, edit = COALESCE(?, edit) WHERE id = ? AND revoked_at IS NULL").run(p.terminal ? 1 : 0, p.edit === undefined ? null : p.edit ? 1 : 0, p.device_id);
       if (info.changes === 0) throw new ProjectionError(`unknown or revoked device ${p.device_id}`);
       return;
     }
@@ -256,6 +256,7 @@ export function applyEvent(db: DatabaseSync, event: MantaEvent): void {
     case "code.closed":
     case "terminal.opened":
     case "terminal.closed":
+    case "workspace.file_edited":
     case "policy.denied":
       // Recorded for the audit trail only; no projection.
       return;
