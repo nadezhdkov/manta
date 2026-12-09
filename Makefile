@@ -31,5 +31,15 @@ web-build: ## Build the web UI into apps/web/dist (served by mantad through ngin
 web-dev: ## Vite dev server for the UI, proxying /api to a running mantad (MANTA_URL, default 127.0.0.1:7777)
 	pnpm --filter @manta/web dev
 
+desktop-dev: ## Manta's own window (Tauri; needs Rust): starts the daemon from this checkout and opens the app
+	@command -v cargo >/dev/null || { echo "desktop-dev needs Rust (https://rustup.rs) and, on Linux, the webkit2gtk-4.1 development files: see docs/guides/desktop.md"; exit 1; }
+	@test -f apps/web/dist/index.html || $(MAKE) web-build
+	MANTA_REPO=$(CURDIR) pnpm --filter @manta/desktop dev
+
+desktop-build: ## Build the desktop app's installer for this OS (needs Rust; the first build takes minutes)
+	@command -v cargo >/dev/null || { echo "desktop-build needs Rust (https://rustup.rs)"; exit 1; }
+	node apps/desktop/scripts/stage-daemon.mjs
+	pnpm --filter @manta/desktop build
+
 vscode-install: ## Download the pinned OpenVSCode Server (checked by SHA-256) into $$MANTA_VSCODE_DIR or ~/.manta/vscode
 	node apps/mantad/src/install-vscode.ts

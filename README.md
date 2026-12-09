@@ -41,7 +41,7 @@ the code, the plan you approve, the review, the checks, and the machine where it
 make start       # the first time it also installs and builds; then starts Manta and opens your browser, signed in
 ```
 
-That is all on a computer (needs Node 24+ and pnpm). `make login` prints a sign-in link if the browser did not open. To use Manta from a phone, see
+That is all on a computer (needs Node 24+ and pnpm). `make login` prints a sign-in link if the browser did not open. Manta also has its own window (Tauri; Linux tested, Windows and macOS not): [docs/guides/desktop.md](docs/guides/desktop.md). To use Manta from a phone, see
 [docs/guides/phone.md](docs/guides/phone.md) ("Using Manta from a phone": Tailscale and a pairing code); with
 `MANTA_PUBLIC_URL` set, `make start` also prints a pairing code for the phone.
 

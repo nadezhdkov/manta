@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The window needs no Tauri API: it shows a local splash page, then the daemon's own web app on loopback. No plugin permissions are granted.",
+  "windows": ["main"],
+  "permissions": []
+}
