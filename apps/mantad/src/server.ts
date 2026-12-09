@@ -457,6 +457,12 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     return flow;
   });
 
+  // --- usage (read-only; the Overview page) ---
+  app.get("/api/usage", async (req) => {
+    const q = z.object({ days: z.coerce.number().int().min(1).max(365).default(84) }).parse(req.query);
+    return store.usageOverview(q.days);
+  });
+
   // --- runs ---
   app.get("/api/runs", async () => store.listRuns());
   app.post("/api/runs", async (req, reply) => {

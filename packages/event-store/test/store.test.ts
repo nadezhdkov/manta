@@ -52,6 +52,23 @@ describe("append and projections", () => {
     expect(store.listApprovals("pending")).toHaveLength(1);
   });
 
+  it("sums model use per day (zeros filled in) and per model, billed apart from plan", () => {
+    let day = "2026-11-01T09:00:00.000Z";
+    const s2 = new EventStore(":memory:", { now: () => new Date(day) });
+    s2.append([project(), workspace(), run(), ev({ type: "task.created", run_id: "run_1", task_id: "task_1", payload: { node_id: "implement", type: "agent", profile: "implementer", adapter: "claude-code", max_attempts: 2 } })]);
+    const call = (when: string, payload: Record<string, unknown>) => { day = when; s2.append([ev({ type: "model.call.completed", run_id: "run_1", task_id: "task_1", payload: payload as never })]); };
+    call("2026-11-01T09:00:00.000Z", { model: "big", tokens_in: 1, tokens_out: 1, cached_tokens: 0, cost: 9 });
+    call("2026-12-08T10:00:00.000Z", { model: "big", tokens_in: 100, tokens_out: 50, cached_tokens: 20, cost: 0.4 });
+    call("2026-12-09T09:00:00.000Z", { model: "small", tokens_in: 10, tokens_out: 5, cached_tokens: 0, cost: 0.1, billing: "plan" });
+    const o = s2.usageOverview(3, new Date("2026-12-09T12:00:00Z"));
+    expect(o.daily.map((d) => d.day)).toEqual(["2026-12-07", "2026-12-08", "2026-12-09"]);
+    expect(o.daily[0]).toMatchObject({ calls: 0, tokens_in: 0, billed: 0 });
+    expect(o.daily[1]).toMatchObject({ calls: 1, tokens_in: 100, tokens_out: 50, cached_tokens: 20, billed: 0.4, plan: 0 });
+    expect(o.daily[2]).toMatchObject({ calls: 1, billed: 0, plan: 0.1 });
+    expect(o.totals).toMatchObject({ calls: 2, billed: 0.4, plan: 0.1 }); // the November call is outside the window
+    expect(o.models.map((m) => [m.model, m.tokens])).toEqual([["big", 150], ["small", 15]]);
+  });
+
   it("keeps a task's inputs, outputs and resume token, and rebuilds them from the log", () => {
     store.append([project(), workspace(), run()]);
     store.append([

@@ -86,3 +86,11 @@ export type FlowNodeDef = { id: string; type: string; name?: string; profile?: s
 export type FlowDef = { metadata: { name: string; description?: string }; params: Record<string, { default?: unknown }>; nodes: FlowNodeDef[]; edges: string[] };
 export type RunDetail = { run: Run; workspace: Workspace | null; tasks: Task[]; approvals: Approval[] };
 export type MantaEvent = { id: string; seq: number; ts: string; type: string; run_id: string | null; task_id: string | null; actor: { kind: string; [k: string]: unknown }; payload: Record<string, unknown> };
+
+export type UsageDay = { day: string; calls: number; tokens_in: number; tokens_out: number; cached_tokens: number; billed: number; plan: number };
+export type UsageOverview = {
+  days: number;
+  daily: UsageDay[];
+  models: { model: string; calls: number; tokens: number; billed: number; plan: number }[];
+  totals: { calls: number; tokens_in: number; tokens_out: number; cached_tokens: number; billed: number; plan: number };
+};
