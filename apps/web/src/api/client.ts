@@ -2,11 +2,22 @@ import type { Approval, Device, Me, Project, Run, RunDetail, MantaEvent, Workspa
 
 const KEY = "manta.token";
 
-/** The token lives in the tab's session storage: gone when the tab closes, never in the URL. */
+/**
+ * The owner's token lives in the tab's session storage: gone when the tab closes, never in the URL. A paired phone's
+ * token (`mdt_`) lives in this browser's local storage instead, so an installed app keeps it across launches; it is
+ * still refused the moment the owner revokes it from the computer. Neither is ever in a URL.
+ */
 export const tokenStore = {
-  get: (): string | null => sessionStorage.getItem(KEY),
-  set: (token: string): void => sessionStorage.setItem(KEY, token),
-  clear: (): void => sessionStorage.removeItem(KEY),
+  get: (): string | null => sessionStorage.getItem(KEY) ?? localStorage.getItem(KEY),
+  set: (token: string): void => {
+    const device = token.startsWith("mdt_");
+    (device ? sessionStorage : localStorage).removeItem(KEY);
+    (device ? localStorage : sessionStorage).setItem(KEY, token);
+  },
+  clear: (): void => {
+    sessionStorage.removeItem(KEY);
+    localStorage.removeItem(KEY);
+  },
 };
 
 export class ApiError extends Error {

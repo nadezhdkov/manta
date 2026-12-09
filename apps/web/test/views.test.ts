@@ -42,6 +42,7 @@ const routerFor = (component: object) => createRouter({ history: createMemoryHis
 beforeEach(() => {
   for (const fn of Object.values(Api)) fn.mockReset();
   sessionStorage.clear();
+  localStorage.clear();
   stopLive();
   session.signedIn = false;
 });
