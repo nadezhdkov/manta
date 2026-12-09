@@ -623,3 +623,6 @@ button, .button { border-radius: 8px; }
 .flow-node.round { cursor: default; }
 .agent-tabs { min-height: 2.1rem; }
 .agent-pane > .agent-tabs { padding-bottom: 0.3rem; }
+
+/* R5 + R6: the agents panel's controls are touch targets on a phone */
+@media (max-width: 767px) { .agent-tab, .plan-step, button.flow-node, .flow-node.round { min-height: 44px; } .flow-node.round { min-width: 44px; } }
