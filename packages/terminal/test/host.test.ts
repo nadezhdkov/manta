@@ -112,11 +112,17 @@ describe("TerminalHost", () => {
     const closed: string[] = [];
     const h = make({ onClosed: (_i, r) => closed.push(r) });
     const a = h.open("ws_1", dir());
-    h.open("ws_1", dir());
+    const b = h.open("ws_1", dir());
+    // Kill a shell only once it is really running: on a loaded machine a kill sent while the shell is still starting can be late.
+    for (const t of [a, b]) {
+      const out = collect(h, t.id);
+      h.write(t.id, "echo ready-$((40+2))\n");
+      await until(() => out.text().includes("ready-42"), 20_000);
+    }
     h.close(a.id);
-    await until(() => closed.length === 1);
+    await until(() => closed.length === 1, 20_000);
     await h.closeAll();
-    await until(() => closed.length === 2);
+    await until(() => closed.length === 2, 20_000);
     expect(closed).toEqual(["user", "shutdown"]);
   });
 

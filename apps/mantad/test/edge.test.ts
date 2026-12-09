@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentAdapter } from "@manta/contracts";
 import { afterEach, describe, expect, it } from "vitest";
+import { startWithFreePort } from "./free-port.ts";
 import { CSP, Daemon, findNginx, renderNginxConfig } from "../src/index.ts";
 
 const nginx = findNginx();
@@ -86,14 +87,6 @@ function webRoot(): string {
   return dir;
 }
 
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer().listen(0, "127.0.0.1", () => {
-      const port = (s.address() as { port: number }).port;
-      s.close(() => resolve(port));
-    });
-  });
-
 const adapter: AgentAdapter = {
   id: "fake",
   capabilities: () => ({ streaming: true, ownTools: true, resumable: false, enforcement: "exact", billing: "metered" }),
@@ -110,10 +103,9 @@ afterEach(async () => {
 
 async function start(hosts: string[] = [], webRoot?: string) {
   const home = mkdtempSync(join(tmpdir(), "mantad-edge-"));
-  const port = await freePort();
-  const daemon = new Daemon({ home, port, adapters: [adapter], edge: { nginx: nginx!, hosts, ...(webRoot ? { webRoot } : {}) } });
+  const daemon = await startWithFreePort((p) => new Daemon({ home, port: p, adapters: [adapter], edge: { nginx: nginx!, hosts, ...(webRoot ? { webRoot } : {}) } }));
+  const port = Number(new URL(daemon.url).port);
   daemons.push(daemon);
-  await daemon.start();
   const auth = { authorization: `Bearer ${daemon.token}` };
   return { daemon, home, port, auth };
 }
