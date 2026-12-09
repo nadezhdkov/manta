@@ -216,6 +216,26 @@ describe("chat with the agent", () => {
     expect(turns[0]).toMatchObject({ message: "what did you change?", status: "done", reply: "you said: 2" });
     expect(seen[1]).toMatchObject({ resumeToken: "sess-1", resumePrompt: "what did you change?" });
   });
+
+  it("shows what the agent has done so far while a turn works", async () => {
+    let release!: (r: TaskResult) => void;
+    const handler: Handler = (ctx, io) => {
+      if (ctx.profile.id !== "chat") return writesOk(ctx, io);
+      io.emit({ kind: "progress", message: "reading ok.txt", tool: "Read" });
+      io.emit({ kind: "progress", message: "It holds the word ok." });
+      return new Promise<TaskResult>((r) => (release = r));
+    };
+    const { call } = await start(handler, () => release({ ...ok, status: "failed", error: { kind: "cancelled", message: "stopped" } }));
+    const added = await call("POST", "/api/projects", { path: repo() });
+    const started = await call("POST", "/api/runs", { project_id: added.body.id, prompt: "p" });
+    const finished = await until(() => call("GET", `/api/runs/${started.body.id}`), (r) => r.body.run.status === "done");
+    const ws = finished.body.workspace.id;
+    await call("POST", `/api/workspaces/${ws}/chat`, { message: "look" });
+    const turns = await until(() => call("GET", `/api/workspaces/${ws}/chat`), (r) => r.body[0]?.progress.length === 2);
+    expect(turns.body[0].progress).toEqual([{ message: "reading ok.txt", tool: "Read" }, { message: "It holds the word ok." }]);
+    release(ok);
+    await until(() => call("GET", `/api/workspaces/${ws}/chat`), (r) => r.body[0]?.status === "done");
+  });
 });
 
 describe("restart", () => {

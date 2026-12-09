@@ -8,7 +8,7 @@ vi.mock("../src/api/client.ts", async (original) => ({ ...(await original<typeof
 
 import ChatPanel from "../src/components/ChatPanel.vue";
 
-const turn = (over: Partial<ChatTurn> = {}): ChatTurn => ({ run_id: "run_1", run: "calm-manta", status: "done", message: "what changed?", reply: "Only ok.txt.", error: null, cost: 0.01, created_at: "2026-12-09T10:00:00Z", ...over });
+const turn = (over: Partial<ChatTurn> = {}): ChatTurn => ({ run_id: "run_1", run: "calm-manta", status: "done", message: "what changed?", reply: "Only ok.txt.", error: null, cost: 0.01, created_at: "2026-12-09T10:00:00Z", progress: [], ...over });
 
 beforeEach(() => vi.resetAllMocks());
 
@@ -26,7 +26,17 @@ describe("ChatPanel", () => {
     await flushPromises();
     expect(Api.sendChat).toHaveBeenCalledWith("ws_1", "and the tests?");
     expect(wrapper.text()).toContain("Working…");
+    expect(wrapper.text()).not.toContain("Read:");
     expect((wrapper.find("button[type=submit]").element as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("shows what the agent has done so far in a turn that is still working", async () => {
+    Api.chat.mockResolvedValue([turn({ status: "executing", reply: null, progress: [{ message: "src/a.ts", tool: "Read" }, { message: "Looking at the parser." }] })]);
+    const wrapper = mount(ChatPanel, { props: { workspaceId: "ws_1" } });
+    await flushPromises();
+    expect(wrapper.text()).toContain("Read: src/a.ts");
+    expect(wrapper.text()).toContain("Looking at the parser.");
+    expect(wrapper.text()).toContain("Working…");
   });
 
   it("says why a turn has no answer and shows a refused message", async () => {

@@ -1,7 +1,7 @@
 // Adapted from Navarch (apps/daemon/src/api/server.ts, MIT, same owner), reduced to the M1 Core API: projects, runs,
 // approvals and events. Surfaces hold no logic (architecture rule 1): every route calls the store or the orchestrator.
 import { basename, isAbsolute } from "node:path";
-import { newId, type Actor, type MantaEvent } from "@manta/contracts";
+import { isTerminalRun, newId, type Actor, type MantaEvent } from "@manta/contracts";
 import { OrchestratorError } from "@manta/orchestrator";
 import { GitError, toplevel, workspaceDiff } from "@manta/runner";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
@@ -329,7 +329,9 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
       .reverse()
       .map((r) => {
         const task = store.tasksOfRun(r.id).at(-1);
-        return { run_id: r.id, run: r.name, status: r.status, message: r.prompt, reply: task?.summary ?? null, error: task?.error ?? null, cost: r.cost_total, created_at: r.created_at };
+        // While the turn works, what the agent has said and done so far (the adapters report whole messages and tool steps, not tokens).
+        const progress = isTerminalRun(r.status) ? [] : store.events({ runId: r.id, limit: 500 }).filter((e) => e.type === "task.progress").slice(-30).map((e) => e.payload as { message: string; tool?: string });
+        return { run_id: r.id, run: r.name, status: r.status, message: r.prompt, reply: task?.summary ?? null, error: task?.error ?? null, cost: r.cost_total, created_at: r.created_at, progress };
       });
   });
   app.post("/api/workspaces/:id/chat", async (req, reply) => {
