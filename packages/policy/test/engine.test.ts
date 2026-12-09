@@ -64,6 +64,11 @@ describe("what only the owner may do", () => {
     expect(decide(agent, "project.remove")).toBe("deny");
   });
 
+  it("lets a paired phone chat, send review notes, take a run over, stop it and approve (it is the owner's phone)", () => {
+    for (const action of ["run.message", "workspace.handoff", "fleet.stop", "run.pause", "run.resume"]) expect(decide(phone, action)).toBe("allow");
+    expect(decide(agent, "workspace.handoff")).toBe("deny");
+  });
+
   it("lets the owner open a code editor from a keyboard, not an agent or a phone", () => {
     expect(decide(user, "code.open")).toBe("allow");
     expect(decide(phone, "code.open")).toBe("deny");
@@ -75,6 +80,16 @@ describe("what only the owner may do", () => {
       expect(decide(agent, action)).toBe("deny");
       expect(decide(system, action)).toBe("deny");
     }
+    // A phone gets terminals only with the owner's grant; nothing else changes for it.
+    for (const action of ["terminal.open", "terminal.use"]) {
+      expect(decide(phone, action, { deviceTerminal: true })).toBe("allow");
+      expect(decide(phone, action, { deviceTerminal: false })).toBe("deny");
+      expect(decide(agent, action, { deviceTerminal: true })).toBe("deny");
+    }
+    expect(decide(phone, "code.open", { deviceTerminal: true })).toBe("deny");
+    expect(decide(user, "device.grant")).toBe("allow");
+    expect(decide(phone, "device.grant", { deviceTerminal: true })).toBe("deny");
+    expect(decide(agent, "device.grant")).toBe("deny");
     expect(decide(user, "terminal.close")).toBe("allow");
     expect(decide(system, "terminal.close")).toBe("allow");
     expect(decide(agent, "terminal.close")).toBe("deny");

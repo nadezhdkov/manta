@@ -16,6 +16,8 @@ export type PolicyContext = {
   allowCommands?: string[];
   /** For `task.start`: whether the agent's profile edits files. */
   edits?: boolean;
+  /** For a paired phone's `terminal.*`: whether the owner granted it terminals. */
+  deviceTerminal?: boolean;
 };
 
 export type PolicyRequest = {
@@ -83,8 +85,9 @@ export const defaultRules: PolicyRule[] = [
   ...ownerOnly(["code.open"], "the user opens the code editor of a workspace", isUserNotMobile),
   { match: (r) => r.action === "code.close" && (isUser(r) || isSystem(r)), effect: "allow", reason: "the editor is closed by the user, or by the daemon when it is idle or stopping" },
   { match: (r) => r.action === "code.close", effect: "deny", reason: "agents do not close editors" },
-  // A terminal is a shell with the owner's rights: the owner opens it and types in it, at a keyboard (phones come later, with their own key row).
-  ...ownerOnly(["terminal.open", "terminal.use"], "the user opens and types in a terminal of a workspace", isUserNotMobile),
+  // A terminal is a shell with the owner's rights: the owner opens it and types in it; a paired phone only when the owner granted it (ADR 0008).
+  ...ownerOnly(["terminal.open", "terminal.use"], "the user opens and types in a terminal of a workspace; a phone needs the owner's grant", (r) => isUserNotMobile(r) || (isUser(r) && r.context.deviceTerminal === true)),
+  ...ownerOnly(["device.grant"], "the owner decides what a paired phone may do beyond the default", isUserNotMobile),
   { match: (r) => r.action === "terminal.close" && (isUser(r) || isSystem(r)), effect: "allow", reason: "a terminal is closed by the user, or by the daemon when it stops" },
   { match: (r) => r.action === "terminal.close", effect: "deny", reason: "agents do not close terminals" },
   // Pairing phones is the owner's, at a keyboard; a phone may only sign itself out.

@@ -3,7 +3,7 @@ import { Api, ApiError, tokenStore } from "./api/client.ts";
 import { followEvents } from "./api/events.ts";
 import type { Approval, MantaEvent, Me } from "./api/types.ts";
 
-export const session = reactive({ signedIn: tokenStore.get() !== null, role: null as "owner" | "device" | null, deviceId: null as string | null });
+export const session = reactive({ signedIn: tokenStore.get() !== null, role: null as "owner" | "device" | null, deviceId: null as string | null, /** May this session use terminals: the owner, or a phone the owner granted. */ terminal: false });
 export const live = reactive({ state: "idle" as "idle" | "connected" | "reconnecting" | "unauthorized" });
 /** Approvals waiting for a human, for the badge in the header. */
 export const pending = ref<Approval[]>([]);
@@ -52,6 +52,7 @@ export function stopLive(): void {
 function remember(me: Me): void {
   session.role = me.role;
   session.deviceId = me.role === "device" ? me.device.id : null;
+  session.terminal = me.role === "owner" || me.device.terminal;
 }
 
 /** Asks the daemon whose token this tab holds (after a reload the tab only has the token). */
@@ -96,6 +97,7 @@ export async function signOut(): Promise<void> {
   session.signedIn = false;
   session.role = null;
   session.deviceId = null;
+  session.terminal = false;
 }
 
 /** Drops the token without asking the daemon (it has already refused it). */
@@ -105,4 +107,5 @@ export function forgetToken(): void {
   session.signedIn = false;
   session.role = null;
   session.deviceId = null;
+  session.terminal = false;
 }

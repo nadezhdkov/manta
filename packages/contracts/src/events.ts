@@ -102,6 +102,8 @@ export const EventPayloads = {
   /** A phone paired. Only the SHA-256 of its token is recorded: the token itself is shown once, to the phone. */
   "device.paired": z.object({ device_id: z.string(), name: z.string(), token_hash: z.string().regex(/^[0-9a-f]{64}$/) }),
   "device.revoked": z.object({ device_id: z.string() }),
+  /** The owner, at a computer, changed what a paired phone may do beyond the default (today: use terminals). */
+  "device.grants_changed": z.object({ device_id: z.string(), terminal: z.boolean() }),
   "run.created": z.object({
     /** The run's codename, e.g. "calm-manta"; derived from the id when absent. */
     name: z.string().optional(),

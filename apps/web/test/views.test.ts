@@ -25,6 +25,7 @@ const Api = vi.hoisted(() => ({
   startPairing: vi.fn(),
   devices: vi.fn(),
   revokeDevice: vi.fn(),
+  grantDevice: vi.fn(),
 }));
 vi.mock("../src/api/client.ts", async (original) => ({ ...(await original<typeof import("../src/api/client.ts")>()), Api }));
 
@@ -171,9 +172,15 @@ describe("pairing a phone", () => {
     expect(owner.html()).not.toContain("v-html");
     expect(owner.find('a[href="https://arkhe.tail1234.ts.net/sign-in?code=ABCD-EFGH"]').exists()).toBe(true);
 
+    Api.grantDevice.mockResolvedValue({ ...device, terminal: true });
+    await owner.findAll("button").find((b) => b.text() === "Allow terminal")!.trigger("click");
+    await flushPromises();
+    expect(Api.grantDevice).toHaveBeenCalledWith("dev_1", { terminal: true });
+
     Object.assign(session, { role: "device", deviceId: "dev_1" });
     const phone = mount(DevicesView);
     await flushPromises();
+    expect(phone.findAll("button").some((b) => /terminal/i.test(b.text()))).toBe(false);
     expect(phone.text()).toContain("(this phone)");
     expect(phone.text()).not.toContain("Make a pairing code");
     expect(phone.findAll("button").some((b) => b.text() === "Sign out")).toBe(false);

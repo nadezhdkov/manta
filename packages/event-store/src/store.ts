@@ -18,7 +18,8 @@ export type EventListener = (event: MantaEvent) => void;
 type Row = Record<string, unknown>;
 
 /** A paired phone. The token is never stored, only its hash. */
-export type DeviceRecord = { id: string; name: string; paired_at: string; revoked_at: string | null };
+/** `terminal`: the owner let this phone use terminals (off by default). */
+export type DeviceRecord = { id: string; name: string; paired_at: string; revoked_at: string | null; terminal: boolean };
 export type ProjectRecord = { id: string; name: string; repo: string | null; path: string; added_at: string; removed_at: string | null };
 export type WorkspaceRecord = {
   id: string;
@@ -236,19 +237,19 @@ export class EventStore {
   /** Paired devices, oldest first; revoked ones only with `withRevoked`. */
   listDevices(withRevoked = false): DeviceRecord[] {
     return this.db
-      .prepare(`SELECT id, name, paired_at, revoked_at FROM devices ${withRevoked ? "" : "WHERE revoked_at IS NULL"} ORDER BY paired_at, rowid`)
+      .prepare(`SELECT id, name, paired_at, revoked_at, terminal FROM devices ${withRevoked ? "" : "WHERE revoked_at IS NULL"} ORDER BY paired_at, rowid`)
       .all()
       .map(toDevice);
   }
 
   getDevice(id: string): DeviceRecord | undefined {
-    const row = this.db.prepare("SELECT id, name, paired_at, revoked_at FROM devices WHERE id = ?").get(id);
+    const row = this.db.prepare("SELECT id, name, paired_at, revoked_at, terminal FROM devices WHERE id = ?").get(id);
     return row ? toDevice(row) : undefined;
   }
 
   /** The live (not revoked) device whose token hashes to `tokenHash`. */
   deviceByTokenHash(tokenHash: string): DeviceRecord | undefined {
-    const row = this.db.prepare("SELECT id, name, paired_at, revoked_at FROM devices WHERE token_hash = ? AND revoked_at IS NULL").get(tokenHash);
+    const row = this.db.prepare("SELECT id, name, paired_at, revoked_at, terminal FROM devices WHERE token_hash = ? AND revoked_at IS NULL").get(tokenHash);
     return row ? toDevice(row) : undefined;
   }
 
@@ -338,7 +339,7 @@ function rowToEvent(row: Row): MantaEvent {
   } as MantaEvent;
 }
 
-const toDevice = (r: Row): DeviceRecord => ({ id: String(r.id), name: String(r.name), paired_at: String(r.paired_at), revoked_at: str(r.revoked_at) });
+const toDevice = (r: Row): DeviceRecord => ({ id: String(r.id), name: String(r.name), paired_at: String(r.paired_at), revoked_at: str(r.revoked_at), terminal: Number(r.terminal) === 1 });
 
 const toProject = (r: Row): ProjectRecord => ({ id: String(r.id), name: String(r.name), repo: str(r.repo), path: String(r.path), added_at: String(r.added_at), removed_at: str(r.removed_at) });
 
