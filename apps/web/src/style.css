@@ -323,3 +323,19 @@ button, .button { border-radius: 8px; }
 .chat-agent { padding: 0 0.2rem; }
 .chat-form { display: grid; gap: 0.4rem; }
 .chat-form textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+
+/* Phone: every tap target is at least 44 px tall (M3 #2). */
+@media (max-width: 767px) {
+  .brand, .bar-end .link, button.link, a.chip, .project-bar a, .agent-pane .head a { min-height: 44px; display: inline-flex; align-items: center; }
+  .brand, .bar-end .link { padding-inline: 0.5rem; }
+  button.link { padding: 0 0.4rem; }
+  a.chip { padding-block: 0.3rem; }
+}
+
+/* Review on a touch screen: there is no hover to reveal the comment button, so it is always shown and 44 px wide. */
+@media (hover: none), (max-width: 767px) {
+  .d-row { grid-template-columns: 2.75rem 2.4rem 2.4rem 1rem minmax(0, 1fr); min-height: 2.75rem; align-items: center; }
+  .d-plus { opacity: 0.55; font-size: 1.1rem; align-self: stretch; }
+  .d-comment, .d-compose { margin-left: 0.75rem; margin-right: 0.75rem; }
+  .review-file { min-height: 44px; }
+}

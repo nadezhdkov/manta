@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { Api } from "../api/client.ts";
 import type { ChatTurn } from "../api/types.ts";
 import { isTerminalRun } from "../lib/format.ts";
@@ -10,6 +10,7 @@ const turns = ref<ChatTurn[]>([]);
 const text = ref("");
 const sending = ref(false);
 const problem = ref("");
+const transcript = ref<HTMLElement>();
 /** One turn at a time in a workspace: the daemon refuses another while a run works there. */
 const waiting = computed(() => turns.value.some((t) => !isTerminalRun(t.status)));
 
@@ -43,6 +44,11 @@ const stop = onLiveEvent((e) => {
   clearTimeout(timer);
   timer = setTimeout(() => void load(), 200);
 });
+/** The newest turn is the one wanted: keep the transcript scrolled to its end when turns or progress arrive. */
+watch(
+  () => [turns.value.length, turns.value.at(-1)?.progress.length, turns.value.at(-1)?.status, turns.value.at(-1)?.reply],
+  () => void nextTick(() => transcript.value && (transcript.value.scrollTop = transcript.value.scrollHeight)),
+);
 watch(() => props.workspaceId, () => ((turns.value = []), void load()));
 onMounted(() => void load());
 onUnmounted(() => (stop(), clearTimeout(timer)));
@@ -52,7 +58,7 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
   <section class="chat" aria-label="Chat with the agent">
     <h2>Chat</h2>
     <p v-if="!turns.length" class="muted small">Ask the agent about this workspace, or ask it for a change. It carries on from the session it already has here.</p>
-    <ol v-else class="chat-turns">
+    <ol v-else ref="transcript" class="chat-turns">
       <li v-for="t in turns" :key="t.run_id">
         <p class="chat-you">{{ t.message }}</p>
         <template v-if="!isTerminalRun(t.status)">
