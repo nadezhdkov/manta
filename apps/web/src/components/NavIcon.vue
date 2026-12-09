@@ -1,0 +1,13 @@
+<script setup lang="ts">
+defineProps<{ name: "runs" | "workspaces" | "devices" | "settings" }>();
+</script>
+
+<template>
+  <!-- Decorative: the label next to it carries the meaning. -->
+  <svg class="nav-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    <path v-if="name === 'runs'" d="M8 5.5v13l11-6.5z" />
+    <path v-else-if="name === 'workspaces'" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    <g v-else-if="name === 'devices'"><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" /></g>
+    <g v-else><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></g>
+  </svg>
+</template>

@@ -8,6 +8,10 @@ its origin in a header comment and is listed here.
 | [Navarch](https://github.com/nadezhdkov/nav) | MIT, © 2026 nadezhdkov (same owner), commit `dd656c9` | core packages ported in M1 ([ADR 0002](docs/decisions/0002-foundation.md)) | see the table below |
 | [Orca](https://github.com/stablyai/orca) | MIT, © 2026 Lovecast Inc. | design ideas; any ported module is listed here with the notice below | none yet |
 | [VS Code (Code - OSS)](https://github.com/microsoft/vscode) | MIT, © Microsoft Corporation | a VS Code server run as a separate program, not part of Manta's source ([ADR 0003](docs/decisions/0003-vscode-in-the-browser.md)) | none yet |
+| [Inter](https://github.com/rsms/inter) | SIL OFL 1.1, © 2016 The Inter Project Authors | the UI font, served as woff2 files from the npm package `@fontsource-variable/inter` | `apps/web` (bundled into `apps/web/dist`) |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | SIL OFL 1.1, © 2020 The JetBrains Mono Project Authors | the code font, from `@fontsource-variable/jetbrains-mono` | `apps/web` (bundled into `apps/web/dist`) |
+
+The two fonts are used unmodified; their full license text is the `LICENSE` file inside each npm package.
 
 ## Ported from Navarch
 

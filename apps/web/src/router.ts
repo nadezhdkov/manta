@@ -4,6 +4,7 @@ import { forgetToken, session } from "./state.ts";
 import DevicesView from "./views/DevicesView.vue";
 import HomeView from "./views/HomeView.vue";
 import RunView from "./views/RunView.vue";
+import SettingsView from "./views/SettingsView.vue";
 import SignInView from "./views/SignInView.vue";
 import WorkspacesView from "./views/WorkspacesView.vue";
 
@@ -14,6 +15,7 @@ export const router = createRouter({
     { path: "/runs/:runRef", name: "run", component: RunView, props: true },
     { path: "/workspaces", name: "workspaces", component: WorkspacesView },
     { path: "/devices", name: "devices", component: DevicesView },
+    { path: "/settings", name: "settings", component: SettingsView },
     { path: "/sign-in", name: "sign-in", component: SignInView, meta: { public: true } },
     { path: "/:rest(.*)*", redirect: "/" },
   ],
