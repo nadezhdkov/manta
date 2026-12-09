@@ -279,6 +279,14 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     return { closed: await daemon.code.close(ws.id, "user") };
   });
 
+  // --- flows: what a run does, so a client can draw it ---
+  app.get("/api/flows/:name", async (req) => {
+    const { name } = req.params as { name: string };
+    const flow = daemon.flows.get(name);
+    if (!flow) throw new HttpError(404, "unknown_flow", `no flow named ${name}`);
+    return flow;
+  });
+
   // --- runs ---
   app.get("/api/runs", async () => store.listRuns());
   app.post("/api/runs", async (req, reply) => {

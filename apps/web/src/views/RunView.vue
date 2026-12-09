@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { Api } from "../api/client.ts";
-import type { MantaEvent, RunDetail } from "../api/types.ts";
+import type { FlowDef, MantaEvent, RunDetail } from "../api/types.ts";
 import OpenEditorButton from "../components/OpenEditorButton.vue";
+import RunGraph from "../components/RunGraph.vue";
 import RunSteps from "../components/RunSteps.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import { ago, describeEvent, isTerminalRun, money, runStatusInfo } from "../lib/format.ts";
@@ -15,7 +16,20 @@ const problem = ref("");
 const actionError = ref("");
 const busy = ref(false);
 
+const flow = ref<FlowDef>();
+const flows = new Map<string, FlowDef>();
 const run = computed(() => detail.value?.run);
+
+/** The run's Flow, for the graph: fetched once per name. The page works without it (the steps list is enough). */
+async function loadFlow(name: string | null): Promise<void> {
+  if (!name) return void (flow.value = undefined);
+  try {
+    if (!flows.has(name)) flows.set(name, await Api.flow(name));
+    flow.value = flows.get(name);
+  } catch {
+    flow.value = undefined;
+  }
+}
 const nodes = computed(() => new Map((detail.value?.tasks ?? []).map((t) => [t.id, t.node_id])));
 const pendingApprovals = computed(() => (detail.value?.approvals ?? []).filter((a) => a.status === "pending"));
 const active = computed(() => !!run.value && !isTerminalRun(run.value.status));
@@ -25,6 +39,7 @@ async function load(): Promise<void> {
   try {
     const d = await Api.run(props.runRef);
     detail.value = d;
+    if (flow.value?.metadata.name !== d.run.flow_name) await loadFlow(d.run.flow_name);
     const after = events.value.at(-1)?.seq ?? 0;
     const fresh = await Api.runEvents(d.run.id, after);
     if (fresh.length) events.value = [...events.value, ...fresh.filter((e) => e.seq > after)];
@@ -80,6 +95,11 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
       <OpenEditorButton v-if="detail.workspace" :workspace-id="detail.workspace.id" />
       <button v-if="active" class="danger" type="button" :disabled="busy" @click="cancel">Stop run</button>
       <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
+    </section>
+
+    <section v-if="flow" class="card" aria-label="Flow">
+      <h2>Flow</h2>
+      <RunGraph :flow="flow" :run="run" :tasks="detail.tasks" />
     </section>
 
     <section v-for="a in pendingApprovals" :key="a.id" class="card attention" aria-label="Approval needed">

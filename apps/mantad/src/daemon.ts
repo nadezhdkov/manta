@@ -84,6 +84,8 @@ export class Daemon {
   readonly paths: RuntimePaths;
   readonly store: EventStore;
   readonly orchestrator: Orchestrator;
+  /** The Flows a run can use, by name (read-only: `GET /api/flows/:name`). */
+  readonly flows: ReadonlyMap<string, FlowDefinition>;
   readonly policy = new PolicyEngine();
   readonly token: string;
   /** The directory the daemon serves the web UI from, if it does (no nginx). */
@@ -131,11 +133,12 @@ export class Daemon {
       adapters: new Map(this.adapters.map((a) => [a.id, a])),
       publish: (event) => void this.store.append([event]),
     });
+    this.flows = loadFlows(options.flowsDir);
     this.orchestrator = new Orchestrator({
       store: this.store,
       runtime,
       policy: this.policy,
-      flows: loadFlows(options.flowsDir),
+      flows: this.flows,
       adapters: this.adapters.map((a) => a.id),
       defaultAdapter: options.defaultAdapter ?? this.adapters[0]!.id,
       home: this.paths.home,
