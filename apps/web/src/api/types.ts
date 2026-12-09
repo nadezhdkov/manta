@@ -75,5 +75,8 @@ export type Approval = {
   choices: string[] | null;
   created_at: string;
 };
+/** A Flow as `GET /api/flows/:name` returns it: a chain of nodes, a `loop` node holding a body of nodes. */
+export type FlowNodeDef = { id: string; type: string; name?: string; profile?: string; uses?: string; until?: string; max_iterations?: number | string; body?: FlowNodeDef[] };
+export type FlowDef = { metadata: { name: string; description?: string }; params: Record<string, { default?: unknown }>; nodes: FlowNodeDef[]; edges: string[] };
 export type RunDetail = { run: Run; workspace: Workspace | null; tasks: Task[]; approvals: Approval[] };
 export type MantaEvent = { id: string; seq: number; ts: string; type: string; run_id: string | null; task_id: string | null; actor: { kind: string; [k: string]: unknown }; payload: Record<string, unknown> };

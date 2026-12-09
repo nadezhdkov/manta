@@ -17,6 +17,7 @@ const Api = vi.hoisted(() => ({
   approvals: vi.fn(),
   decide: vi.fn(),
   openCode: vi.fn(),
+  flow: vi.fn(),
   me: vi.fn(),
   pair: vi.fn(),
   startPairing: vi.fn(),
@@ -178,6 +179,22 @@ describe("pairing a phone", () => {
 
 describe("RunView", () => {
   const detail = (over: Partial<RunDetail> = {}): RunDetail => ({ run: run(), workspace: null, tasks: [task()], approvals: [], ...over });
+
+  it("draws the run's Flow as a graph, and still works when the Flow cannot be fetched", async () => {
+    const flow = { metadata: { name: "task" }, params: {}, nodes: [{ id: "implement", type: "agent", profile: "implementer" }], edges: ["implement"] };
+    Api.run.mockResolvedValue(detail());
+    Api.runEvents.mockResolvedValue([]);
+    Api.flow.mockResolvedValue(flow);
+    const drawn = mount(RunView, { props: { runRef: "calm-manta" } });
+    await flushPromises();
+    expect(Api.flow).toHaveBeenCalledWith("task");
+    expect(drawn.find("svg.graph-svg").exists()).toBe(true);
+    Api.flow.mockRejectedValue(new ApiError(404, "unknown_flow", "no flow named task"));
+    const plain = mount(RunView, { props: { runRef: "other-run" } });
+    await flushPromises();
+    expect(plain.find("svg.graph-svg").exists()).toBe(false);
+    expect(plain.text()).toContain("calm-manta"); // the rest of the page is there
+  });
 
   it("shows the steps, the failures of a verification, and the changed files", async () => {
     Api.run.mockResolvedValue(

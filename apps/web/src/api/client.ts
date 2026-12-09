@@ -1,4 +1,4 @@
-import type { Approval, Device, Me, Project, Run, RunDetail, MantaEvent, Workspace } from "./types.ts";
+import type { Approval, Device, FlowDef, Me, Project, Run, RunDetail, MantaEvent, Workspace } from "./types.ts";
 
 const KEY = "manta.token";
 
@@ -81,6 +81,7 @@ export const Api = {
    */
   openCode: (workspaceId: string, theme?: { scheme: "dark" | "light"; tokens: Record<string, string> }) =>
     api<{ url: string }>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/code`, theme ? { theme } : undefined),
+  flow: (name: string) => api<FlowDef>("GET", `/api/flows/${encodeURIComponent(name)}`),
   runs: () => api<Run[]>("GET", "/api/runs"),
   run: (ref: string) => api<RunDetail>("GET", `/api/runs/${encodeURIComponent(ref)}`),
   runEvents: (ref: string, after = 0) => api<MantaEvent[]>("GET", `/api/runs/${encodeURIComponent(ref)}/events?after=${after}&limit=500`),

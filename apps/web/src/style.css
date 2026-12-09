@@ -150,3 +150,47 @@ details > summary { cursor: pointer; color: var(--muted); }
   .agent-pane { border-left: 0; }
   .project-bar code { display: none; }
 }
+
+/* The run graph: the Flow's nodes as cards, joined by edges that flow while work happens. Drawn in SVG (no inline styles). */
+.graph-scroll { overflow-x: auto; padding-bottom: 0.25rem; }
+.graph-svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+@media (max-width: 767px) { .graph-svg { max-width: none; margin: 0; } }
+.graph-svg text { font-family: var(--font); fill: var(--text); font-size: 13px; }
+.graph-svg .gtitle { font-weight: 600; font-size: 14px; }
+.graph-svg .gmuted { fill: var(--muted); }
+.graph-svg .gsmall { font-size: 11.5px; }
+.graph-svg .gmono { font-family: var(--mono); }
+.graph-svg .gright { text-anchor: end; }
+.graph-svg .gmid { text-anchor: middle; }
+.ggroup-box { fill: color-mix(in srgb, var(--accent) 4%, transparent); stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 5 5; }
+.gbox { fill: var(--bg); stroke: var(--line); stroke-width: 1.5; transition: stroke var(--ease), fill var(--ease); }
+.gnode { cursor: pointer; outline: none; }
+.gnode:hover .gbox { fill: var(--raised); }
+.gnode.picked .gbox { fill: var(--raised); stroke-width: 2.5; }
+.gnode:focus-visible .gbox { stroke: var(--accent); stroke-width: 3; }
+.gglyph { fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.gglyph circle[r="1"] { fill: var(--muted); stroke: none; }
+.gnode.tone-ok .gbox { stroke: var(--ok); } .gnode.tone-ok .gglyph, .gnode.tone-ok .gstatus { stroke: var(--ok); }
+.gnode.tone-active .gbox { stroke: var(--accent); animation: glow 1.8s ease-in-out infinite; } .gnode.tone-active .gglyph { stroke: var(--accent); }
+.gnode.tone-attention .gbox { stroke: var(--attention); } .gnode.tone-attention .gglyph { stroke: var(--attention); }
+.gnode.tone-danger .gbox { stroke: var(--danger); } .gnode.tone-danger .gglyph { stroke: var(--danger); }
+.graph-svg .gstatus { font-weight: 600; font-size: 12.5px; stroke: none; }
+.gnode.tone-ok .gstatus, .gend.tone-ok .gstatus { fill: var(--ok); }
+.gnode.tone-active .gstatus { fill: var(--accent); }
+.gnode.tone-attention .gstatus, .gend.tone-attention .gstatus { fill: var(--attention); }
+.gnode.tone-danger .gstatus, .gend.tone-danger .gstatus { fill: var(--danger); }
+.gnode.tone-muted .gstatus, .gend.tone-muted .gstatus { fill: var(--muted); }
+.gcircle { fill: var(--bg); stroke: var(--line); stroke-width: 2; }
+.gend.tone-ok .gcircle { stroke: var(--ok); } .gend.tone-danger .gcircle { stroke: var(--danger); } .gend.tone-attention .gcircle { stroke: var(--attention); }
+.gend-icon { font-size: 20px; font-weight: 700; }
+.gend.tone-ok .gend-icon { fill: var(--ok); } .gend.tone-danger .gend-icon { fill: var(--danger); } .gend.tone-muted .gend-icon { fill: var(--muted); } .gend.tone-attention .gend-icon { fill: var(--attention); }
+.gedge-line, .gedge-head { fill: none; stroke: var(--line); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.edge-loop .gedge-line { stroke-dasharray: 4 5; stroke-width: 1.5; }
+.edge-done .gedge-line, .edge-done .gedge-head { stroke: var(--ok); }
+.edge-active .gedge-line, .edge-active .gedge-head { stroke: var(--accent); }
+.edge-active .gedge-line { stroke-dasharray: 6 6; animation: flow 0.9s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -12; } }
+@keyframes glow { 50% { stroke-width: 3; stroke-opacity: 0.55; } }
+.graph-stats { margin: 0.5rem 0 0; }
+.graph-detail { margin-top: 0.75rem; border-top: 1px solid var(--line); padding-top: 0.5rem; }
+@media (prefers-reduced-motion: reduce) { .gnode .gbox, .gedge-line { animation: none !important; } }
