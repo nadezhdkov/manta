@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
 import { useRouter } from "vue-router";
+import { focusMode, resetLayout, toggleAgents, toggleSidebar } from "../layout.ts";
 import { recent } from "../lib/recent.ts";
 import { closePalette, palette } from "../palette.ts";
 import { signOut } from "../state.ts";
@@ -15,6 +16,10 @@ const input = ref<HTMLInputElement>();
 
 const commands = computed<Command[]>(() => [
   { id: "new", label: "New run", hint: "Start an agent on a project", run: () => router.push({ name: "home", query: { new: "1" } }) },
+  { id: "sidebar", label: "Toggle the sidebar", hint: "Layout · Ctrl B", run: toggleSidebar },
+  { id: "agents-panel", label: "Toggle the agents panel", hint: "Layout", run: toggleAgents },
+  { id: "focus", label: "Focus mode: hide or show the side panels", hint: "Layout", run: focusMode },
+  { id: "reset-layout", label: "Reset panel sizes and visibility", hint: "Layout", run: resetLayout },
   { id: "runs", label: "Go to Runs", hint: "Go", run: () => router.push({ name: "home" }) },
   { id: "workspaces", label: "Go to Workspaces", hint: "Go", run: () => router.push({ name: "workspaces" }) },
   { id: "agents", label: "Go to Agents", hint: "Go", run: () => router.push({ name: "agents" }) },

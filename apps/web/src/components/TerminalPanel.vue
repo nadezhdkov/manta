@@ -7,7 +7,9 @@ import { Api, tokenStore } from "../api/client.ts";
 import { followTerminal } from "../api/terminal-stream.ts";
 import type { TerminalInfo } from "../api/types.ts";
 import { adoptStyles } from "../lib/csp-styles.ts";
+import { LIMITS, layout, resetSize, setSize } from "../layout.ts";
 import { theme } from "../themes.ts";
+import Resizer from "./Resizer.vue";
 
 const props = defineProps<{ workspaceId: string }>();
 const tabs = ref<TerminalInfo[]>([]);
@@ -145,6 +147,7 @@ onUnmounted(() => {
 
 <template>
   <section class="term-dock" aria-label="Terminals">
+    <Resizer class="resize-dock" axis="y" :grow="-1" :value="layout.dockH" :min="LIMITS.dockH[0]" :max="LIMITS.dockH[1]" label="Resize the terminal" @size="setSize('dockH', $event)" @reset="resetSize('dockH')" />
     <div class="term-tabs" role="tablist">
       <button v-for="(t, i) in tabs" :key="t.id" type="button" role="tab" class="term-tab" :class="{ on: t.id === current }" :aria-selected="t.id === current" @click="current = t.id">
         Terminal {{ i + 1 }}

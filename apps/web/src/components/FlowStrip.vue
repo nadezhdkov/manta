@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { FlowDef, FlowNodeDef, Run, Task } from "../api/types.ts";
+import { layout, toggleFlow } from "../layout.ts";
 import { runStatusInfo, taskBadge, type StatusInfo } from "../lib/format.ts";
 
 const props = defineProps<{ flow: FlowDef; run: Run; tasks: Task[] }>();
@@ -29,8 +30,8 @@ const end = computed(() => runStatusInfo(props.run.status));
 
 <template>
   <section class="flow" aria-label="Flow">
-    <h2>Flow <span class="muted small">{{ flow.metadata.name }}</span></h2>
-    <ol class="flow-line">
+    <h2><button type="button" class="link flow-toggle" :aria-expanded="layout.flow" @click="toggleFlow"><span aria-hidden="true">{{ layout.flow ? "▾" : "▸" }}</span> Flow</button> <span class="muted small">{{ flow.metadata.name }}</span></h2>
+    <ol v-show="layout.flow" class="flow-line">
       <li class="flow-start"><img src="/manta-logo.svg" alt="" width="34" height="22" /></li>
       <li v-for="s in steps" :key="s.id" class="flow-step" :class="s.info ? `tone-${s.info.tone}` : 'tone-muted'">
         <span class="flow-arrow" aria-hidden="true">→</span>
