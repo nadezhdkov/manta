@@ -1,7 +1,7 @@
 // Adapted from Navarch (apps/daemon/src/events/schema.ts, MIT, same owner), trimmed to the v1 core.
 
 /** Bump when a projection table changes: the store rebuilds every projection from the log on the next open. */
-export const PROJECTION_VERSION = 5;
+export const PROJECTION_VERSION = 6;
 
 /** The append-only event log, with its hash chain. Always created with the hash column: Manta has no unhashed legacy. */
 export const eventsTable = `
@@ -105,7 +105,8 @@ CREATE TABLE IF NOT EXISTS devices (
   token_hash TEXT NOT NULL UNIQUE,
   paired_at TEXT NOT NULL,
   revoked_at TEXT,
-  terminal INTEGER NOT NULL DEFAULT 0
+  terminal INTEGER NOT NULL DEFAULT 0,
+  edit INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS push_subs (
   device_id TEXT PRIMARY KEY,

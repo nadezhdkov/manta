@@ -1,0 +1,114 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { AgentAdapter } from "@manta/contracts";
+import { afterEach, describe, expect, it } from "vitest";
+import { Daemon } from "../src/index.ts";
+
+const adapter: AgentAdapter = {
+  id: "fake",
+  capabilities: () => ({ streaming: true, ownTools: true, resumable: false, enforcement: "exact", billing: "metered" }),
+  healthcheck: async () => ({ ok: true, detail: "" }),
+  run: async () => ({ status: "succeeded", summary: "", artifacts: [], claims: [], usage: [] }),
+  cancel: async () => {},
+  stopAll: async () => {},
+};
+const daemons: Daemon[] = [];
+afterEach(async () => {
+  await Promise.all(daemons.splice(0).map((d) => d.stop()));
+});
+
+async function start() {
+  const daemon = new Daemon({ home: mkdtempSync(join(tmpdir(), "mantad-files-")), port: 0, adapters: [adapter] });
+  daemons.push(daemon);
+  await daemon.start();
+  const api = (path: string, init: RequestInit = {}, token = daemon.token) =>
+    fetch(`${daemon.url}${path}`, { ...init, headers: { authorization: `Bearer ${token}`, ...(init.body ? { "content-type": "application/json" } : {}) } });
+  const folder = mkdtempSync(join(tmpdir(), "mantad-filesws-"));
+  execFileSync("git", ["init", "-q", folder]);
+  mkdirSync(join(folder, "src"));
+  writeFileSync(join(folder, "src", "a.ts"), "export const a = 1;\n");
+  writeFileSync(join(folder, ".env"), "TOKEN=hunter2\n");
+  const project = (await (await api("/api/projects", { method: "POST", body: JSON.stringify({ path: folder }) })).json()) as { id: string };
+  const wsId = "ws_files1";
+  daemon.store.append([{ type: "workspace.created", run_id: null, task_id: null, actor: { kind: "system", component: "test" }, payload: { workspace_id: wsId, project_id: project.id, name: "main", kind: "folder", path: folder } }]);
+  const pair = (await (await api("/api/devices/pairing", { method: "POST" })).json()) as { code: string };
+  const phone = (await (await fetch(`${daemon.url}/api/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: pair.code, name: "phone" }) })).json()) as { token: string; device_id: string };
+  const grant = (body: object) => api(`/api/devices/${phone.device_id}/grants`, { method: "POST", body: JSON.stringify(body) });
+  const takeOver = () => daemon.store.append([{ type: "workspace.handoff", run_id: null, task_id: null, actor: { kind: "user", via: "cli" }, payload: { workspace_id: wsId, to: "human" } }]);
+  return { daemon, api, wsId, folder, phone, grant, takeOver };
+}
+
+describe("reading files over the API", () => {
+  it("lets a phone browse and read, hides secrets from it only, and refuses traversal", async () => {
+    const { api, wsId, phone } = await start();
+    const root = (await (await api(`/api/workspaces/${wsId}/files`, {}, phone.token)).json()) as { entries: { name: string; kind: string; hidden?: string }[] };
+    expect(root.entries.map((e) => e.name)).toEqual(["src", ".env"]);
+    expect(root.entries.find((e) => e.name === ".env")?.hidden).toBe("secret");
+    const file = (await (await api(`/api/workspaces/${wsId}/file?path=src/a.ts`, {}, phone.token)).json()) as { text: string; version: string };
+    expect(file.text).toBe("export const a = 1;\n");
+
+    const hidden = await api(`/api/workspaces/${wsId}/file?path=.env`, {}, phone.token);
+    expect(hidden.status).toBe(403);
+    expect(JSON.stringify(await hidden.json())).not.toContain("hunter2");
+    expect(((await (await api(`/api/workspaces/${wsId}/file?path=.env`)).json()) as { text: string }).text).toContain("hunter2"); // the owner's computer is not restricted
+
+    for (const bad of ["../x", "/etc/passwd", "src/../../x", ".git/config"]) expect((await api(`/api/workspaces/${wsId}/file?path=${encodeURIComponent(bad)}`, {}, phone.token)).status, bad).toBe(400);
+    expect((await api(`/api/workspaces/ws_nope/files`, {}, phone.token)).status).toBe(404);
+    expect((await api(`/api/workspaces/${wsId}/file?path=src/missing.ts`, {}, phone.token)).status).toBe(404);
+  });
+});
+
+describe("a phone and file edits (ADR 0008, proposed amendment)", () => {
+  const put = (api: Awaited<ReturnType<typeof start>>["api"], wsId: string, body: object, token?: string) => api(`/api/workspaces/${wsId}/file`, { method: "PUT", body: JSON.stringify(body) }, token);
+
+  it("edits only after the owner's grant and only in a workspace the owner holds, and records no content", async () => {
+    const { daemon, api, wsId, folder, phone, grant, takeOver } = await start();
+    const read = async () => (await (await api(`/api/workspaces/${wsId}/file?path=src/a.ts`, {}, phone.token)).json()) as { version: string };
+    const edit = async (text: string, version?: string) => put(api, wsId, { path: "src/a.ts", text, version: version ?? (await read()).version }, phone.token);
+
+    expect((await edit("secret-new-text\n")).status).toBe(403); // no grant
+    expect(readFileSync(join(folder, "src", "a.ts"), "utf8")).toBe("export const a = 1;\n");
+    expect((await api(`/api/devices/${phone.device_id}/grants`, { method: "POST", body: JSON.stringify({ edit: true }) }, phone.token)).status).toBe(403); // a phone cannot grant itself
+
+    expect((await grant({ edit: true })).status).toBe(200);
+    const device = daemon.store.getDevice(phone.device_id)!;
+    expect(device).toMatchObject({ edit: true, terminal: false }); // the other grant is left alone
+    expect(((await (await api("/api/me", {}, phone.token)).json()) as { device: { edit: boolean } }).device.edit).toBe(true);
+
+    const held = await edit("secret-new-text\n");
+    expect(held.status).toBe(409); // an agent holds the workspace
+    expect(((await held.json()) as { error: string }).error).toBe("not_held");
+
+    takeOver();
+    const ok = await edit("secret-new-text\n");
+    expect(ok.status).toBe(200);
+    expect(readFileSync(join(folder, "src", "a.ts"), "utf8")).toBe("secret-new-text\n");
+
+    const ev = daemon.store.events({ afterSeq: 0, limit: 500 }).filter((e) => e.type === "workspace.file_edited");
+    expect(ev).toHaveLength(1);
+    expect(ev[0]!.payload).toEqual({ workspace_id: wsId, path: "src/a.ts", bytes: 16, previous_bytes: 20 });
+    expect(ev[0]!.actor).toMatchObject({ kind: "user", via: "mobile", device_id: phone.device_id });
+    expect(JSON.stringify(daemon.store.events({ afterSeq: 0, limit: 500 }))).not.toContain("secret-new-text");
+
+    expect((await edit("stale\n", "0000000000000000")).status).toBe(409); // the version it read is not the file's
+    expect((await put(api, wsId, { path: ".env", text: "x", version: "v" }, phone.token)).status).toBe(403);
+    expect((await put(api, wsId, { path: "../x", text: "x", version: "v" }, phone.token)).status).toBe(400);
+    expect((await put(api, wsId, { path: "src/new.ts", text: "x", version: "v" }, phone.token)).status).toBe(404);
+
+    expect((await grant({ edit: false })).status).toBe(200);
+    expect((await edit("again\n")).status).toBe(403); // taken back
+    expect(daemon.store.events({ afterSeq: 0, limit: 500 }).filter((e) => e.type === "device.grants_changed").map((e) => (e.payload as { edit?: boolean }).edit)).toEqual([true, false]);
+  });
+
+  it("lets the owner's computer edit too, but still not under a running agent, and a bad grant body is refused", async () => {
+    const { api, wsId, grant, takeOver } = await start();
+    const v = (await (await api(`/api/workspaces/${wsId}/file?path=src/a.ts`)).json()) as { version: string };
+    expect((await put(api, wsId, { path: "src/a.ts", text: "x\n", version: v.version })).status).toBe(409);
+    takeOver();
+    expect((await put(api, wsId, { path: "src/a.ts", text: "x\n", version: v.version })).status).toBe(200);
+    expect((await grant({})).status).toBe(400);
+    expect((await grant({ edit: "yes" })).status).toBe(400);
+  });
+});

@@ -634,3 +634,27 @@ button, .button { border-radius: 8px; }
 .check { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; cursor: pointer; }
 .check input { width: 1.15rem; min-height: 0; height: 1.15rem; accent-color: var(--accent); }
 .banner.offline { background: color-mix(in srgb, var(--attention) 16%, var(--surface)); }
+
+/* ===== M3 #5: the phone's Files screen ===== */
+.files { display: grid; gap: 0.6rem; padding: 0.75rem; align-content: start; min-width: 0; }
+.files-path { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+.crumb { min-height: 44px; min-width: 44px; padding: 0 0.7rem; border-radius: 999px; border-color: transparent; background: var(--raised); color: var(--muted); font-family: var(--mono); font-size: 0.85rem; }
+.crumb.on, .crumb.here { color: var(--text); }
+.crumb.here { display: inline-flex; align-items: center; background: transparent; padding: 0 0.3rem; }
+.file-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; }
+.file-list li + li { border-top: 1px solid var(--line); }
+.file-row { display: flex; align-items: center; gap: 0.6rem; width: 100%; min-height: 44px; padding: 0.4rem 0.8rem; border: 0; border-radius: 0; background: transparent; text-align: left; }
+.file-row:disabled { opacity: 0.55; cursor: default; }
+.file-kind { color: var(--muted); font-family: var(--mono); width: 1ch; flex: none; }
+.file-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-family: var(--mono); font-size: 0.9rem; }
+.file-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+.file-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.code { display: flex; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--bg); overflow: auto; max-height: 60dvh; -webkit-overflow-scrolling: touch; }
+.code pre { margin: 0; padding: 0.6rem 0; font: 0.8rem/1.55 var(--mono); }
+.code-gutter { flex: none; padding-inline: 0.6rem; text-align: right; color: var(--muted); user-select: none; position: sticky; left: 0; background: var(--bg); border-right: 1px solid var(--line); }
+.code-src { padding-inline: 0.8rem; min-width: max-content; color: var(--text); }
+.file-draft { width: 100%; min-height: 50dvh; font: 0.85rem/1.5 var(--mono); white-space: pre; overflow: auto; resize: vertical; tab-size: 2; }
+@media (max-width: 767px) {
+  .project.phone-files .agent-pane, .project.phone-files .flow-area { display: none; }
+  .project.phone-files .work-card { min-height: calc(100dvh - var(--bar-h) * 2 - var(--switch-h) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 1rem); }
+}

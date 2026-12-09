@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { Api } from "../api/client.ts";
 import type { FlowDef, Run, RunDetail, Workspace } from "../api/types.ts";
 import AgentsPanel from "../components/AgentsPanel.vue";
+import FilesPanel from "../components/FilesPanel.vue";
 import NavIcon from "../components/NavIcon.vue";
 import Resizer from "../components/Resizer.vue";
 import { LIMITS, layout, resetSize, setSize, toggleAgents } from "../layout.ts";
@@ -46,7 +47,7 @@ function onSent(): void {
 const showReview = ref(false);
 const canTerminal = computed(() => session.terminal);
 /** On a phone the Project page shows one screen at a time, switched from a bar above the main one; without the terminal grant there is no Terminal screen. */
-const phonePanel = ref<"agents" | "review" | "terminal">("agents");
+const phonePanel = ref<"agents" | "review" | "files" | "terminal">("agents");
 const reviewOn = computed(() => (phone.value ? phonePanel.value === "review" : showReview.value));
 watch(canTerminal, (ok) => !ok && phonePanel.value === "terminal" && (phonePanel.value = "agents"));
 
@@ -159,6 +160,7 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
       <iframe v-else :src="editorUrl" title="VS Code" class="editor-frame" allow="clipboard-read; clipboard-write"></iframe>
       <TerminalPanel v-if="showTerminal && canTerminal" :workspace-id="props.workspaceId" />
     </section>
+    <section v-else-if="phone && phonePanel === 'files'" class="work-main phone-files" aria-label="Files"><FilesPanel :workspace-id="props.workspaceId" /></section>
     <section v-else-if="phone && phonePanel === 'terminal' && canTerminal" class="work-main phone-terminal" aria-label="Terminal"><TerminalPanel :workspace-id="props.workspaceId" phone /></section>
     <section v-else class="work-main" aria-label="Editor"><p class="muted pad">The code editor is for a computer; on a phone use Review changes, the terminal if this phone is allowed one, and the chat.</p></section>
     </div>
@@ -171,6 +173,7 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
     <nav v-if="phone" class="phone-switch" aria-label="Project screens">
       <button type="button" :class="{ on: phonePanel === 'agents' }" :aria-pressed="phonePanel === 'agents'" @click="phonePanel = 'agents'">Agents</button>
       <button type="button" :class="{ on: phonePanel === 'review' }" :aria-pressed="phonePanel === 'review'" @click="phonePanel = 'review'">Review</button>
+      <button type="button" :class="{ on: phonePanel === 'files' }" :aria-pressed="phonePanel === 'files'" @click="phonePanel = 'files'">Files</button>
       <button v-if="canTerminal" type="button" :class="{ on: phonePanel === 'terminal' }" :aria-pressed="phonePanel === 'terminal'" @click="phonePanel = 'terminal'">Terminal</button>
     </nav>
   </div>

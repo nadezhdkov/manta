@@ -3,7 +3,7 @@
 import { basename, isAbsolute } from "node:path";
 import { isTerminalRun, newId, type Actor, type MantaEvent } from "@manta/contracts";
 import { OrchestratorError } from "@manta/orchestrator";
-import { GitError, toplevel, workspaceDiff } from "@manta/runner";
+import { FileError, GitError, listDir, readText, toplevel, workspaceDiff, writeText } from "@manta/runner";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { z } from "zod";
 import { TerminalError } from "@manta/terminal";
@@ -253,10 +253,12 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     const actor = actorOf(req);
     const decision = daemon.policy.decide(actor, "device.grant", id, { autonomyLevel: 0 });
     if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
-    const { terminal } = z.object({ terminal: z.boolean() }).parse(req.body ?? {});
-    if (terminal !== device.terminal) {
-      store.append([{ type: "device.grants_changed", run_id: null, task_id: null, actor, payload: { device_id: id, terminal } }]);
-      if (!terminal) for (const [s, owner] of streams) if (owner === id) s.end(); // an open terminal stream or event stream ends with the grant
+    const grants = z.strictObject({ terminal: z.boolean().optional(), edit: z.boolean().optional() }).refine((g) => g.terminal !== undefined || g.edit !== undefined, "say which grant to change").parse(req.body ?? {});
+    const terminal = grants.terminal ?? device.terminal;
+    const edit = grants.edit ?? device.edit;
+    if (terminal !== device.terminal || edit !== device.edit) {
+      store.append([{ type: "device.grants_changed", run_id: null, task_id: null, actor, payload: { device_id: id, terminal, edit } }]);
+      if (!terminal && device.terminal) for (const [s, owner] of streams) if (owner === id) s.end(); // an open terminal stream or event stream ends with the grant
     }
     return store.getDevice(id);
   });
@@ -400,6 +402,49 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     return reply.code(202).send(run);
   });
 
+  // --- files of a workspace, for a phone's Files screen (M3 #5, ADR 0008) ---
+  const isPhone = (req: FastifyRequest): boolean => {
+    const a = actorOf(req);
+    return a.kind === "user" && a.via === "mobile";
+  };
+  const fileFailure = (err: unknown): never => {
+    if (!(err instanceof FileError)) throw err;
+    const status = { bad_path: 400, not_found: 404, not_a_file: 400, not_a_directory: 400, binary_file: 415, not_text: 415, hidden_file: 403, too_large: 413, changed: 409 }[err.code];
+    throw new HttpError(status, err.code, err.message);
+  };
+  app.get("/api/workspaces/:id/files", async (req) => {
+    const ws = workspaceOf(req);
+    allow(req, "workspace.file.read", ws.id);
+    try {
+      return await listDir(ws.path, (req.query as { dir?: string }).dir ?? "", { phone: isPhone(req) });
+    } catch (err) {
+      return fileFailure(err);
+    }
+  });
+  app.get("/api/workspaces/:id/file", async (req) => {
+    const ws = workspaceOf(req);
+    allow(req, "workspace.file.read", ws.id);
+    try {
+      return { ...readText(ws.path, (req.query as { path?: string }).path, { phone: isPhone(req) }), holder: ws.holder };
+    } catch (err) {
+      return fileFailure(err);
+    }
+  });
+  app.put("/api/workspaces/:id/file", async (req) => {
+    const ws = workspaceOf(req);
+    allow(req, "workspace.file.edit", ws.id);
+    // A workspace an agent holds is the agent's: the owner takes it over first, so a phone never edits under a running agent.
+    if (ws.holder !== "human") throw new HttpError(409, "not_held", "this workspace is held by an agent; take it over before editing");
+    const body = (req.body ?? {}) as { path?: unknown; text?: unknown; version?: unknown };
+    try {
+      const done = writeText(ws.path, body.path, body.text, body.version, { phone: isPhone(req) });
+      store.append([{ type: "workspace.file_edited", run_id: null, task_id: null, actor: actorOf(req), payload: { workspace_id: ws.id, path: done.path, bytes: done.bytes, previous_bytes: done.previous_bytes } }]);
+      return done;
+    } catch (err) {
+      return fileFailure(err);
+    }
+  });
+
   // --- terminals of a workspace (M2) ---
   const terminalOf = (req: FastifyRequest) => {
     const { tid } = req.params as { tid: string };
@@ -413,7 +458,7 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   const allow = (req: FastifyRequest, action: string, resource: string): void => {
     const actor = actorOf(req);
     const device = actor.kind === "user" && actor.device_id ? store.getDevice(actor.device_id) : undefined;
-    const decision = daemon.policy.decide(actor, action, resource, { autonomyLevel: 0, deviceTerminal: device?.terminal === true });
+    const decision = daemon.policy.decide(actor, action, resource, { autonomyLevel: 0, deviceTerminal: device?.terminal === true, deviceEdit: device?.edit === true });
     if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
   };
   app.get("/api/workspaces/:id/terminals", async (req) => {

@@ -29,23 +29,23 @@ async function open(phone: boolean, terminal: boolean) {
 beforeEach(() => vi.resetAllMocks());
 
 describe("the Project page on a phone", () => {
-  it("shows one screen at a time from the switch bar: Agents, Review, and Terminal only with the grant", async () => {
+  it("shows one screen at a time from the switch bar: Agents, Review, Files, and Terminal only with the grant", async () => {
     const w = await open(true, true);
-    expect(w.findAll(".phone-switch button").map((b) => b.text())).toEqual(["Agents", "Review", "Terminal"]);
+    expect(w.findAll(".phone-switch button").map((b) => b.text())).toEqual(["Agents", "Review", "Files", "Terminal"]);
     expect(w.find(".project").classes()).toContain("phone-agents");
     expect(w.find(".work-tabs").exists()).toBe(false); // the desktop tabs are not shown
     expect(w.find("iframe").exists()).toBe(false); // no editor on a phone
     await w.findAll(".phone-switch button")[1]!.trigger("click");
     expect(w.find(".project").classes()).toContain("phone-review");
     expect(w.find(".fake-review").exists()).toBe(true);
-    await w.findAll(".phone-switch button")[2]!.trigger("click");
+    await w.findAll(".phone-switch button")[3]!.trigger("click");
     expect(w.find(".project").classes()).toContain("phone-terminal");
     expect(w.find(".fake-terminal").attributes("data-phone")).toBeDefined();
   });
 
   it("offers no terminal to a phone without the grant, and drops the screen if the grant goes away", async () => {
     const w = await open(true, false);
-    expect(w.findAll(".phone-switch button").map((b) => b.text())).toEqual(["Agents", "Review"]);
+    expect(w.findAll(".phone-switch button").map((b) => b.text())).toEqual(["Agents", "Review", "Files"]);
     expect(w.find(".fake-terminal").exists()).toBe(false);
   });
 

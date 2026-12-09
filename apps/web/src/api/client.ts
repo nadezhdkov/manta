@@ -1,4 +1,4 @@
-import type { PushInfo, UsageOverview, Approval, ChatTurn, Device, FlowDef, Me, Project, Run, RunDetail, MantaEvent, Workspace, TerminalInfo, WorkspaceDiff } from "./types.ts";
+import type { FileListing, FileSaved, FileText, PushInfo, UsageOverview, Approval, ChatTurn, Device, FlowDef, Me, Project, Run, RunDetail, MantaEvent, Workspace, TerminalInfo, WorkspaceDiff } from "./types.ts";
 
 const KEY = "manta.token";
 
@@ -71,7 +71,7 @@ export const Api = {
   pair: (code: string, name: string) => api<{ device_id: string; token: string }>("POST", "/api/pair", { code, name }, null),
   startPairing: () => api<{ code: string; expires_at: string; link?: string }>("POST", "/api/devices/pairing"),
   devices: () => api<Device[]>("GET", "/api/devices"),
-  grantDevice: (id: string, grants: { terminal: boolean }) => api<Device>("POST", `/api/devices/${encodeURIComponent(id)}/grants`, grants),
+  grantDevice: (id: string, grants: { terminal?: boolean; edit?: boolean }) => api<Device>("POST", `/api/devices/${encodeURIComponent(id)}/grants`, grants),
   revokeDevice: (id: string) => api<{ revoked: boolean }>("DELETE", `/api/devices/${encodeURIComponent(id)}`),
   projects: () => api<Project[]>("GET", "/api/projects"),
   addProject: (path: string, name?: string) => api<Project>("POST", "/api/projects", { path, ...(name ? { name } : {}) }),
@@ -86,6 +86,9 @@ export const Api = {
   /** Sends review notes to the agent: a new run in the same workspace whose prompt is the notes. */
   sendReview: (workspaceId: string, notes: Array<{ file: string; side: "old" | "new"; line: number; text: string }>, message?: string) =>
     api<Run>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/review`, { notes, ...(message?.trim() ? { message: message.trim() } : {}) }),
+  files: (workspaceId: string, dir = "") => api<FileListing>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/files?dir=${encodeURIComponent(dir)}`),
+  file: (workspaceId: string, path: string) => api<FileText>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/file?path=${encodeURIComponent(path)}`),
+  saveFile: (workspaceId: string, body: { path: string; text: string; version: string }) => api<FileSaved>("PUT", `/api/workspaces/${encodeURIComponent(workspaceId)}/file`, body),
   terminals: (workspaceId: string) => api<TerminalInfo[]>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/terminals`),
   openTerminal: (workspaceId: string, cols: number, rows: number) => api<TerminalInfo>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/terminals`, { cols, rows }),
   terminalInput: (id: string, data: string) => api<{ ok: boolean }>("POST", `/api/terminals/${encodeURIComponent(id)}/input`, { data }),

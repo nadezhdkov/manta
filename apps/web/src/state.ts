@@ -3,7 +3,7 @@ import { Api, ApiError, tokenStore } from "./api/client.ts";
 import { followEvents } from "./api/events.ts";
 import type { Approval, MantaEvent, Me } from "./api/types.ts";
 
-export const session = reactive({ signedIn: tokenStore.get() !== null, role: null as "owner" | "device" | null, deviceId: null as string | null, /** May this session use terminals: the owner, or a phone the owner granted. */ terminal: false });
+export const session = reactive({ signedIn: tokenStore.get() !== null, role: null as "owner" | "device" | null, deviceId: null as string | null, /** May this session use terminals: the owner, or a phone the owner granted. */ terminal: false, /** May this session edit files from the Files screen: the owner, or a phone the owner granted. */ edit: false });
 /** Whether the browser has a network connection (it can be wrong, so the live connection is shown too). */
 export const network = reactive({ online: typeof navigator === "undefined" ? true : navigator.onLine });
 if (typeof window !== "undefined") {
@@ -59,6 +59,7 @@ function remember(me: Me): void {
   session.role = me.role;
   session.deviceId = me.role === "device" ? me.device.id : null;
   session.terminal = me.role === "owner" || me.device.terminal;
+  session.edit = me.role === "owner" || me.device.edit === true;
 }
 
 /** Asks the daemon whose token this tab holds (after a reload the tab only has the token). */
@@ -104,6 +105,7 @@ export async function signOut(): Promise<void> {
   session.role = null;
   session.deviceId = null;
   session.terminal = false;
+  session.edit = false;
 }
 
 /** Drops the token without asking the daemon (it has already refused it). */
@@ -114,4 +116,5 @@ export function forgetToken(): void {
   session.role = null;
   session.deviceId = null;
   session.terminal = false;
+  session.edit = false;
 }
