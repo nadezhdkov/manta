@@ -95,9 +95,10 @@ onUnmounted(() => (window.removeEventListener("keydown", onKey), stop(), clearTi
     <main class="page" :class="{ wide: route.meta.wide }"><RouterView /></main>
     <nav v-if="session.signedIn" class="tabbar" aria-label="Main">
       <RouterLink to="/" :class="{ here: route.name === 'run' }"><NavIcon name="runs" />Runs</RouterLink>
-      <RouterLink to="/workspaces" :class="{ here: route.name === 'project' }"><NavIcon name="workspaces" />Workspaces</RouterLink>
-      <RouterLink to="/devices"><NavIcon name="devices" />Devices</RouterLink>
-      <RouterLink to="/settings"><NavIcon name="settings" />Settings</RouterLink>
+      <RouterLink to="/workspaces" :class="{ here: route.name === 'project' }"><NavIcon name="workspaces" />Projects</RouterLink>
+      <RouterLink to="/agents"><NavIcon name="agents" />Agents</RouterLink>
+      <RouterLink to="/overview"><NavIcon name="overview" />Overview</RouterLink>
+      <RouterLink to="/more" :class="{ here: route.name === 'devices' || route.name === 'settings' }"><NavIcon name="more" />More</RouterLink>
     </nav>
     <CommandPalette v-if="session.signedIn" />
   </div>

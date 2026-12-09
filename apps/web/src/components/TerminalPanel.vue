@@ -9,9 +9,14 @@ import type { TerminalInfo } from "../api/types.ts";
 import { adoptStyles } from "../lib/csp-styles.ts";
 import { LIMITS, layout, resetSize, setSize } from "../layout.ts";
 import { theme } from "../themes.ts";
+import { applyCtrl } from "../lib/keys.ts";
+import { watchKeyboard } from "../lib/viewport.ts";
+import KeyRow from "./KeyRow.vue";
 import Resizer from "./Resizer.vue";
 
-const props = defineProps<{ workspaceId: string }>();
+const props = defineProps<{ workspaceId: string; /** On a phone: fills its screen and shows the key row. */ phone?: boolean }>();
+/** Ctrl is armed by the key row and applies to the next key typed or tapped. */
+const ctrl = ref(false);
 const tabs = ref<TerminalInfo[]>([]);
 const current = ref("");
 const problem = ref("");
@@ -44,12 +49,20 @@ function attach(info: TerminalInfo, el: HTMLElement): void {
   entry.observer.observe(el);
   live.set(info.id, entry);
   // Keystrokes go in order, one request at a time; a failure ends the terminal's tab rather than losing input silently.
-  term.onData((data) => {
-    entry.sending = entry.sending.then(() => Api.terminalInput(info.id, data)).catch(() => void ended(info.id));
-  });
+  term.onData((data) => send(info.id, data));
   void followTerminal({ id: info.id, token: tokenStore.get, signal: abort.signal, onOutput: (d) => term.write(d), onEnd: () => void ended(info.id) });
   refit(info.id);
 }
+
+/** One keystroke (or paste) to a terminal, with Ctrl applied when armed. */
+function send(id: string, raw: string): void {
+  const l = live.get(id);
+  if (!l) return;
+  const data = ctrl.value ? applyCtrl(raw) : raw;
+  ctrl.value = false;
+  l.sending = l.sending.then(() => Api.terminalInput(id, data)).catch(() => void ended(id));
+}
+const sendKey = (data: string): void => send(current.value, data);
 
 let resizeTimer: ReturnType<typeof setTimeout> | undefined;
 function refit(id: string): void {
@@ -130,7 +143,9 @@ watch(() => theme.active, () => {
   for (const l of live.values()) l.term.options.theme = p;
 });
 
+let unwatchKeyboard = (): void => {};
 onMounted(async () => {
+  if (props.phone) unwatchKeyboard = watchKeyboard();
   try {
     tabs.value = await Api.terminals(props.workspaceId); // a reload finds the shells it left
     current.value = tabs.value[0]?.id ?? "";
@@ -140,14 +155,15 @@ onMounted(async () => {
   }
 });
 onUnmounted(() => {
+  unwatchKeyboard();
   clearTimeout(resizeTimer);
   for (const id of [...live.keys()]) drop(id); // the shells stay in the daemon; only this view lets go
 });
 </script>
 
 <template>
-  <section class="term-dock" aria-label="Terminals">
-    <Resizer class="resize-dock" axis="y" :grow="-1" :value="layout.dockH" :min="LIMITS.dockH[0]" :max="LIMITS.dockH[1]" label="Resize the terminal" @size="setSize('dockH', $event)" @reset="resetSize('dockH')" />
+  <section class="term-dock" :class="{ phone }" aria-label="Terminals">
+    <Resizer v-if="!phone" class="resize-dock" axis="y" :grow="-1" :value="layout.dockH" :min="LIMITS.dockH[0]" :max="LIMITS.dockH[1]" label="Resize the terminal" @size="setSize('dockH', $event)" @reset="resetSize('dockH')" />
     <div class="term-tabs" role="tablist">
       <button v-for="(t, i) in tabs" :key="t.id" type="button" role="tab" class="term-tab" :class="{ on: t.id === current }" :aria-selected="t.id === current" @click="current = t.id">
         Terminal {{ i + 1 }}
@@ -157,5 +173,6 @@ onUnmounted(() => {
       <span v-if="problem" class="error small" role="alert">{{ problem }}</span>
     </div>
     <div ref="host" class="term-host"></div>
+    <KeyRow v-if="phone" :ctrl="ctrl" @key="sendKey" @ctrl="ctrl = !ctrl" />
   </section>
 </template>
