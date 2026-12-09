@@ -82,6 +82,21 @@ export async function signIn(token: string): Promise<void> {
   startLive();
 }
 
+/**
+ * `make start` opens the app with `#token=...` in the address. The fragment is never sent to a server; it is taken out of
+ * the address bar first thing, then used like a pasted token. A wrong one is ignored (the sign-in screen is shown).
+ */
+export async function signInFromAddress(): Promise<void> {
+  const m = /^#token=([^&]+)/.exec(window.location.hash);
+  if (!m) return;
+  history.replaceState(null, "", window.location.pathname + window.location.search);
+  try {
+    await signIn(decodeURIComponent(m[1]!));
+  } catch {
+    // Not the daemon's token: stay signed out.
+  }
+}
+
 /** Pairs this browser as a device with a code the owner made, then signs in with the token it gets. */
 export async function pairWithCode(code: string, name: string): Promise<void> {
   const clean = code.trim();

@@ -35,6 +35,16 @@ the code, the plan you approve, the review, the checks, and the machine where it
 > **Only the design exists so far (M0 done, M1 starting).** This repository is the [charter](CHARTER.md), the [research](docs/research/), the
 > [architecture](docs/architecture/overview.md) and the [decisions](docs/decisions/). Nothing runs yet.
 
+## Quick start
+
+```
+make start       # the first time it also installs and builds; then starts Manta and opens your browser, signed in
+```
+
+That is all on a computer (needs Node 24+ and pnpm). `make login` prints a sign-in link if the browser did not open. To use Manta from a phone, see
+[docs/guides/phone.md](docs/guides/phone.md) ("Using Manta from a phone": Tailscale and a pairing code); with
+`MANTA_PUBLIC_URL` set, `make start` also prints a pairing code for the phone.
+
 ## The idea
 
 **Every run is a workspace.** Follow it as a graph, step into its terminal or chat, open it in VS Code, hand it back to

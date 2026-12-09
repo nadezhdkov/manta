@@ -4,7 +4,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FlowDef, Run, Task } from "../src/api/types.ts";
 
-const Api = vi.hoisted(() => ({ runs: vi.fn(), workspaces: vi.fn(), approvals: vi.fn() }));
+const Api = vi.hoisted(() => ({ runs: vi.fn(), workspaces: vi.fn(), approvals: vi.fn(), check: vi.fn() }));
 vi.mock("../src/api/client.ts", async (original) => ({ ...(await original<typeof import("../src/api/client.ts")>()), Api }));
 
 import App from "../src/App.vue";
@@ -121,5 +121,25 @@ describe("the flow strip and the run summary", () => {
     expect(summary.text()).toContain("2 files");
     expect(summary.text()).toContain("1 round");
     expect(summary.text()).toContain("$0.00 / $5.00");
+  });
+});
+
+describe("signing in from the address (make start)", () => {
+  it("takes #token out of the address bar and signs in with it; a wrong one is ignored", async () => {
+    const { signInFromAddress } = await import("../src/state.ts");
+    const check = Api.check;
+    check.mockResolvedValue({ role: "owner" } as never);
+    window.history.replaceState(null, "", "/sign-in#token=abc%2B1");
+    await signInFromAddress();
+    expect(window.location.hash).toBe("");
+    expect(check).toHaveBeenCalledWith("abc+1");
+    check.mockRejectedValue(new Error("401"));
+    window.history.replaceState(null, "", "/#token=bad");
+    await signInFromAddress();
+    expect(window.location.hash).toBe("");
+    window.history.replaceState(null, "", "/");
+    check.mockClear();
+    await signInFromAddress();
+    expect(check).not.toHaveBeenCalled();
   });
 });

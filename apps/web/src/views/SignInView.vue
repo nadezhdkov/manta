@@ -50,6 +50,7 @@ async function pair(): Promise<void> {
 <template>
   <section class="card narrow">
     <h1>Sign in</h1>
+    <p class="muted">On the computer running Manta, the easy way in is <code>make start</code>: it opens this app already signed in. <code>make login</code> prints a link if it did not.</p>
     <div class="tabs" role="tablist" aria-label="How to sign in">
       <button type="button" role="tab" :aria-selected="mode === 'code'" :class="{ active: mode === 'code' }" @click="mode = 'code'; error = ''">Pair with a code</button>
       <button type="button" role="tab" :aria-selected="mode === 'token'" :class="{ active: mode === 'token' }" @click="mode = 'token'; error = ''">Use the token</button>
