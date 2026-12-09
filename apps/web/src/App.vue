@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { RouterLink, RouterView, useRouter } from "vue-router";
+import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
+import NavIcon from "./components/NavIcon.vue";
 import { live, pending, session, signOut } from "./state.ts";
 
 const router = useRouter();
+const route = useRoute();
 async function leave(): Promise<void> {
   await signOut();
   void router.replace({ name: "sign-in" });
@@ -16,9 +18,10 @@ async function leave(): Promise<void> {
       <span>manta</span>
     </RouterLink>
     <nav v-if="session.signedIn" class="nav" aria-label="Main">
-      <RouterLink to="/">Runs</RouterLink>
+      <RouterLink to="/" :class="{ here: route.name === 'run' }">Runs</RouterLink>
       <RouterLink to="/workspaces">Workspaces</RouterLink>
       <RouterLink to="/devices">Devices</RouterLink>
+      <RouterLink to="/settings">Settings</RouterLink>
     </nav>
     <div v-if="session.signedIn" class="bar-end">
       <RouterLink v-if="pending.length" :to="{ name: 'run', params: { runRef: pending[0]!.run_id } }" class="badge tone-attention" :title="pending[0]!.summary">
@@ -29,4 +32,10 @@ async function leave(): Promise<void> {
   </header>
   <p v-if="session.signedIn && live.state === 'reconnecting'" class="banner" role="status">Lost the live connection to the daemon; reconnecting…</p>
   <main class="page"><RouterView /></main>
+  <nav v-if="session.signedIn" class="tabbar" aria-label="Main">
+    <RouterLink to="/" :class="{ here: route.name === 'run' }"><NavIcon name="runs" />Runs</RouterLink>
+    <RouterLink to="/workspaces"><NavIcon name="workspaces" />Workspaces</RouterLink>
+    <RouterLink to="/devices"><NavIcon name="devices" />Devices</RouterLink>
+    <RouterLink to="/settings"><NavIcon name="settings" />Settings</RouterLink>
+  </nav>
 </template>

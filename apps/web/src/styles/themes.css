@@ -1,0 +1,59 @@
+/*
+ * Manta themes. Every colour in the UI is one of these tokens; a theme is one block, selected by
+ * <html data-theme="...">. Rules live here, not in JS, because the daemon's CSP forbids inline styles.
+ *
+ * Tokens: bg (window) · surface (panels, editor) · raised (hover, selected row) · line · text · muted · accent
+ * (links, focus, active) · accent-deep (pressed) · on-accent · attention (waiting for a human) · danger · ok ·
+ * syn-* (code colours, used by the theme previews now and by the editor theme later) · shadow (the one tier).
+ *
+ * Contrast: text on bg/surface and accent on surface are at least 4.5:1 in every theme; a colour that was too light
+ * to read as text (Everest's flame, Autumn's gold) has a darker `attention` and the original is kept as `--signal`.
+ */
+:root, [data-theme="manta-dark"] {
+  --bg: #0b1220; --surface: #111a2e; --raised: #17233b; --line: #1e2a44;
+  --text: #e6ecf5; --muted: #8a97ad;
+  --accent: #2dd4bf; --accent-deep: #14b8a6; --on-accent: #0b1220;
+  --attention: #f5b544; --danger: #f87171; --ok: #6ee7b7; --signal: #2dd4bf;
+  --syn-keyword: #2dd4bf; --syn-string: #f5b544; --syn-fn: #7dd3fc; --syn-var: #e6ecf5; --syn-type: #a5b4fc; --syn-comment: #8a97ad;
+  --shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+  color-scheme: dark;
+}
+[data-theme="manta-light"] {
+  --bg: #f7f9fc; --surface: #ffffff; --raised: #eef2f7; --line: #e3e8f0;
+  --text: #0f172a; --muted: #5b6678;
+  --accent: #0d9488; --accent-deep: #0f766e; --on-accent: #ffffff;
+  --attention: #b7791f; --danger: #dc2626; --ok: #047857; --signal: #0d9488;
+  --syn-keyword: #0f766e; --syn-string: #b45309; --syn-fn: #0369a1; --syn-var: #0f172a; --syn-type: #4f46e5; --syn-comment: #5b6678;
+  --shadow: 0 6px 24px rgb(15 23 42 / 0.1);
+  color-scheme: light;
+}
+/* Everest: snow, mist and mountain blue. Palette from the owner; text, line and muted are derived from it. */
+[data-theme="everest"] {
+  --bg: #e4ecef; --surface: #fdfeff; --raised: #eef4f6; --line: #c9d6dc;
+  --text: #17262f; --muted: #52697a;
+  --accent: #1a6d9f; --accent-deep: #005e79; --on-accent: #fdfeff;
+  --attention: #b8451f; --danger: #8f4446; --ok: #007a47; --signal: #ed7e5a;
+  --syn-keyword: #2e674f; --syn-string: #005e79; --syn-fn: #1a6d9f; --syn-var: #1a6d9f; --syn-type: #83529b; --syn-comment: #52697a;
+  --shadow: 0 6px 24px rgb(23 38 47 / 0.12);
+  color-scheme: light;
+}
+/* Autumn: parchment and maple. Palette from the owner; text, line and muted are derived from it. */
+[data-theme="autumn"] {
+  --bg: #f8f4f1; --surface: #fcfbfa; --raised: #f4d3bd; --line: #e6d9cf;
+  --text: #2b1d14; --muted: #7a6657;
+  --accent: #be553e; --accent-deep: #773918; --on-accent: #fcfbfa;
+  --attention: #8a6612; --danger: #9b2c2c; --ok: #1b591e; --signal: #a87f25;
+  --syn-keyword: #006e83; --syn-string: #1b591e; --syn-fn: #773918; --syn-var: #0e8113; --syn-type: #a87f25; --syn-comment: #7a6657;
+  --shadow: 0 6px 24px rgb(43 29 20 / 0.12);
+  color-scheme: light;
+}
+/* Tokyo Purple: night violet. Approximated from a screenshot of the JetBrains theme, not its published values. */
+[data-theme="tokyo-purple"] {
+  --bg: #0d0423; --surface: #14082c; --raised: #271b49; --line: #2c2152;
+  --text: #e4e0f4; --muted: #9a92bf;
+  --accent: #bb9af7; --accent-deep: #9d7cd8; --on-accent: #0d0423;
+  --attention: #ff9e64; --danger: #f7768e; --ok: #9ece6a; --signal: #ff4fa3;
+  --syn-keyword: #bb9af7; --syn-string: #9ece6a; --syn-fn: #7aa2f7; --syn-var: #c0caf5; --syn-type: #2ac3de; --syn-comment: #6f679b;
+  --shadow: 0 6px 24px rgb(0 0 0 / 0.45);
+  color-scheme: dark;
+}

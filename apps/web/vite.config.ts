@@ -7,5 +7,6 @@ const daemon = process.env.MANTA_URL ?? "http://127.0.0.1:7777";
 export default defineConfig({
   plugins: [vue()],
   server: { host: "127.0.0.1", proxy: { "/api": { target: daemon } } },
-  build: { outDir: "dist", emptyOutDir: true, sourcemap: false },
+  // assetsInlineLimit 0: nothing is inlined as a data: URI (small font files would be), which the daemon's CSP refuses.
+  build: { outDir: "dist", emptyOutDir: true, sourcemap: false, assetsInlineLimit: 0 },
 });

@@ -1,0 +1,64 @@
+import { reactive } from "vue";
+
+export type ThemeId = "manta-dark" | "manta-light" | "everest" | "autumn" | "tokyo-purple";
+/** What the user picks: a theme, or "system" (Manta dark or light, following the device). */
+export type ThemeChoice = ThemeId | "system";
+
+export const THEMES: ReadonlyArray<{ id: ThemeId; name: string; scheme: "dark" | "light"; blurb: string }> = [
+  { id: "manta-dark", name: "Manta Dark", scheme: "dark", blurb: "Deep water and turquoise. The default." },
+  { id: "manta-light", name: "Manta Light", scheme: "light", blurb: "The same palette on white." },
+  { id: "everest", name: "Everest", scheme: "light", blurb: "Snow, mist and mountain blue." },
+  { id: "autumn", name: "Autumn", scheme: "light", blurb: "Parchment, maple and evergreen." },
+  { id: "tokyo-purple", name: "Tokyo Purple", scheme: "dark", blurb: "Night violet, in the JetBrains style." },
+];
+
+const KEY = "manta.theme";
+const IDS = new Set<string>(THEMES.map((t) => t.id));
+
+export const theme = reactive<{ choice: ThemeChoice }>({ choice: stored() });
+
+function prefersDark(): boolean {
+  return typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)").matches : true;
+}
+
+/** The saved choice; anything unknown (an old or edited value) is "system". */
+export function stored(): ThemeChoice {
+  try {
+    const v = localStorage.getItem(KEY);
+    return v && IDS.has(v) ? (v as ThemeId) : "system";
+  } catch {
+    return "system";
+  }
+}
+
+/** The theme that is actually shown for a choice. */
+export function resolveTheme(choice: ThemeChoice, dark: boolean = prefersDark()): ThemeId {
+  return choice === "system" ? (dark ? "manta-dark" : "manta-light") : choice;
+}
+
+/** Puts a choice on the page: the `data-theme` attribute and the browser's address-bar colour. */
+export function applyTheme(choice: ThemeChoice = theme.choice): void {
+  const id = resolveTheme(choice);
+  const root = document.documentElement;
+  root.dataset.theme = id;
+  const bg = getComputedStyle(root).getPropertyValue("--bg").trim();
+  if (bg) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg);
+}
+
+export function setTheme(choice: ThemeChoice): void {
+  theme.choice = choice;
+  try {
+    if (choice === "system") localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, choice);
+  } catch {
+    // Storage may be blocked; the choice then lasts until the tab closes.
+  }
+  applyTheme(choice);
+}
+
+/** Applies the saved choice and follows the device while the choice is "system". */
+export function startThemes(): void {
+  theme.choice = stored();
+  applyTheme();
+  if (typeof matchMedia === "function") matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => theme.choice === "system" && applyTheme());
+}

@@ -16,25 +16,45 @@ its left.
 
 ## Color
 
-Deep water, one lavender accent taken from the logo. Dark is the default; light follows the system.
+Status: changed by the owner on 2026-12-09 (brand sheet "Manta IDE"): the accent is turquoise, not lavender. The mark's
+file in `docs/assets/` and the README banners still have the lavender fills; the web app's copy is turquoise.
 
-| Token | Dark | Light | Role |
+Deep water and one turquoise accent. Dark is the default. Colors are **tokens**, one block per theme in
+[`apps/web/src/styles/themes.css`](../apps/web/src/styles/themes.css); nothing in the UI hard-codes a color.
+
+| Token | Manta Dark | Manta Light | Role |
 |---|---|---|---|
-| `bg` | `#0B1220` | `#F7F9FC` | page |
-| `surface` | `#111A2E` | `#FFFFFF` | panels, cards |
+| `bg` | `#0B1220` | `#F7F9FC` | window |
+| `surface` | `#111A2E` | `#FFFFFF` | panels, cards, editor |
+| `raised` | `#17233B` | `#EEF2F7` | hover, selected row |
 | `line` | `#1E2A44` | `#E3E8F0` | borders, dividers |
 | `text` | `#E6ECF5` | `#0F172A` | primary text |
 | `muted` | `#8A97AD` | `#5B6678` | secondary text |
-| `accent` | `#A89AF5` | `#6354C0` | the one brand color (from the logo): links, focus, active state |
-| `accent-deep` | `#7364CB` | `#4F42A3` | pressed state, the logo's shaded wing |
+| `accent` | `#2DD4BF` | `#0D9488` | the one brand color: links, focus, active state |
+| `accent-deep` | `#14B8A6` | `#0F766E` | pressed state |
 | `attention` | `#F5B544` | `#B7791F` | waiting for a human (approval gates, questions) |
 | `danger` | `#F87171` | `#DC2626` | failures, stop |
 
 States are never color alone: always an icon and a word too (Navarch's rule).
 
+### Themes
+
+The user picks a theme in Settings (saved on that device only); "System" is Manta Dark or Light by the device.
+
+| Theme | Scheme | Source |
+|---|---|---|
+| Manta Dark, Manta Light | dark, light | the brand sheet |
+| Everest | light | palette from the owner (Summit Snow, Morning Mist, Mountain Blue...); text, line and muted derived |
+| Autumn | light | palette from the owner (Parchment, Pale Birch, Maple Rust...); text, line and muted derived |
+| Tokyo Purple | dark | **approximated** from a screenshot of the JetBrains theme, not its published values |
+
+Where an owner-given color is too light to read as text (Everest's Sunrise Flame, Autumn's Harvest Gold) the `attention`
+token is a darker derivative and the original stays as `--signal`. Each theme also has `--syn-*` code colors, ready for
+the editor theme. A new theme is one more block in `themes.css`, one entry in `themes.ts` and a test.
+
 ## Type and shape
 
-- UI: Inter (or the system UI font); code and terminals: JetBrains Mono.
+- UI: Inter; code and terminals: JetBrains Mono. Both are bundled (OFL, see `THIRD_PARTY.md`), variable fonts, no network request to a font service.
 - One radius (8 px), one shadow tier, generous spacing. Motion is short and eased, like gliding: 150–200 ms, no bounce.
 
 ## Assets
