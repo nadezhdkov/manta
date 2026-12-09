@@ -6,8 +6,8 @@ Milestones are in [CHARTER.md](../CHARTER.md), section 5. Status:
 |---|---|---|
 | M0 | Documentation: charter, research, architecture, first decisions | done |
 | M1 | Spike: three surfaces, one daemon | **done** (2026-12-09) |
-| M2 | Workbench | in progress |
-| M3 | Mobile | not started |
+| M2 | Workbench | **done in code** (2026-12-09): all six pull requests merged and the flow run once with a real agent through the API; not tried by the owner in the browser |
+| M3 | Mobile | plan proposed below, nothing started |
 | M4 | Flows everywhere | not started |
 | M5 | v1.0 | not started |
 
@@ -60,3 +60,19 @@ Exit: start a run, open its terminal, review the diff on a line, send a note, wa
 
 **Real-agent run of the M2 flow (2026-12-09, by Claude through the API of a throwaway daemon with its own `MANTA_HOME` and port, not by the owner in a browser):** `claude-code` on a throwaway Node repo. (1) A run added a `--upper` flag and a test; verification passed; the diff listed both files with the right lines. (2) A terminal opened in the workspace, ran a command and streamed its output. (3) A review note on a line of `cli.js` became a follow-up run in the same workspace; the agent added `--lower` and a test and the run ended `done`. (4) A chat turn resumed the newest session (it answered from the review run's context) and changed nothing. (5) A chat turn asking for a change was paused after about 6 s (task and run `paused`, holder `human`), a line was added by hand in the workspace, and "hand back" resumed the session (attempt 2): the agent read the diff, saw the human's edit, finished and ran the tests; the run ended `done` and the human's line was kept. Plan billing, so no cost was recorded. **Not covered:** the browser UI against a real agent, a phone, Codex, the progress lines in the chat panel, a pause during verification. Calling `pause`/`resume` with a JSON content type and no body is refused by the server (the web client sends neither).
 
+## M3 plan
+
+Goal ([CHARTER.md](../CHARTER.md) §5): the phone as a first-class client. **Proposed; nothing here is decided beyond what is
+marked done, and #1 needs the owner's decision before any code.** The order can change.
+
+| # | Pull request | Notes |
+|---|---|---|
+| 1 | What a paired phone may do (ADR) | Today the policy keeps a phone from the terminal, the chat, review notes, take-over and the editor, on purpose. Proposal: allow chat, review notes, approvals and take-over (they act through the agent or on a run, and are recorded); keep the terminal behind a per-device grant that is off by default and given from a computer (a shell runs as the owner). Owner to decide, and whether a phone may hold a workspace (`holder`) while taken over |
+| 2 | Phone layouts, screen by screen | Audit every screen at 390 px (Home, Run, Project with chat and review, Workspaces, Devices, Settings), fix what overflows or cannot be tapped (44 px targets), and record screenshots. The Project tab on a phone has the agents column and review, no editor (ADR 0003) |
+| 3 | Terminal on a phone | Accessory key row (Esc, Tab, Ctrl, arrows, pipe, tilde), soft-keyboard handling, behind the grant from #1 |
+| 4 | Web Push and the offline shell | A service worker (the app needs the connection today), Web Push with VAPID keys kept in `<home>` for "needs your approval", "run done" and "run failed"; token expiry for paired devices. Needs a decision on the push library (or Node `crypto` alone) before any dependency |
+| 5 | Phone code viewer with quick edits | A read view of the workspace's files and a small edit-and-save, in place of the VS Code editor on a phone (ADR 0003). A code-viewer dependency, if any, is asked first |
+| 6 | Relay as an alternative to Tailscale | End-to-end encrypted, sees only encrypted frames. Largest item: an ADR first (pairing, key exchange, where the relay runs); may move to M4 |
+
+Exit: from a real phone, get a notification that a run needs approval, open it, read the diff, send a note, chat with the agent,
+and (with the grant) run a command in the terminal using the key row.
