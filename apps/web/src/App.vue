@@ -7,7 +7,7 @@ import Resizer from "./components/Resizer.vue";
 import { LIMITS, focusMode, layout, resetSize, setSize, toggleAgents, toggleSidebar } from "./layout.ts";
 import { recent, refreshRecent } from "./lib/recent.ts";
 import { openPalette, togglePalette } from "./palette.ts";
-import { live, onLiveEvent, pending, session, signOut } from "./state.ts";
+import { live, network, onLiveEvent, pending, session, signOut } from "./state.ts";
 
 const router = useRouter();
 const route = useRoute();
@@ -91,7 +91,8 @@ onUnmounted(() => (window.removeEventListener("keydown", onKey), stop(), clearTi
       </ul>
     </aside>
 
-    <p v-if="session.signedIn && live.state === 'reconnecting'" class="banner" role="status">Lost the live connection to the daemon; reconnecting…</p>
+    <p v-if="!network.online" class="banner offline" role="status">You are offline. This is the last screen Manta loaded; nothing will change or send until the connection is back.</p>
+    <p v-else-if="session.signedIn && live.state === 'reconnecting'" class="banner" role="status">Lost the live connection to the daemon; reconnecting…</p>
     <main class="page" :class="{ wide: route.meta.wide }"><RouterView /></main>
     <nav v-if="session.signedIn" class="tabbar" aria-label="Main">
       <RouterLink to="/" :class="{ here: route.name === 'run' }"><NavIcon name="runs" />Runs</RouterLink>

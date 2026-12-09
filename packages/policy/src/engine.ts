@@ -96,6 +96,9 @@ export const defaultRules: PolicyRule[] = [
   { match: (r) => r.action === "device.revoke", effect: "deny", reason: "only the owner may revoke another device" },
   ...ownerOnly(["session.open"], "the user opens an agent session in a workspace"),
 
+  // Notifications are opt-in per phone (ADR 0012): only the phone itself turns them on or off, for itself.
+  { match: (r) => r.action === "push.subscribe" && r.actor.kind === "user" && r.actor.via === "mobile" && r.actor.device_id === r.resource, effect: "allow", reason: "a paired phone turns its own notifications on or off" },
+  { match: (r) => r.action === "push.subscribe", effect: "deny", reason: "only a paired phone sets up its own notifications" },
   { match: (r) => r.action === "notification.send" && isSystem(r), effect: "allow", reason: "the daemon notifies the owner's paired devices" },
   { match: (r) => r.action === "notification.send", effect: "deny", reason: "only the daemon sends notifications" },
 

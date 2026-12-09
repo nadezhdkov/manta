@@ -626,3 +626,11 @@ button, .button { border-radius: 8px; }
 
 /* R5 + R6: the agents panel's controls are touch targets on a phone */
 @media (max-width: 767px) { .agent-tab, .plan-step, button.flow-node, .flow-node.round { min-height: 44px; } .flow-node.round { min-width: 44px; } }
+
+/* Settings: notifications; and the offline banner */
+.notify { border: 0; padding: 0; margin: 1.2rem 0 0; display: grid; gap: 0.5rem; }
+.notify legend { padding: 0; font-weight: 600; margin-bottom: 0.3rem; }
+.notify-kinds { display: grid; gap: 0.2rem; margin-left: 1.6rem; }
+.check { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; cursor: pointer; }
+.check input { width: 1.15rem; min-height: 0; height: 1.15rem; accent-color: var(--accent); }
+.banner.offline { background: color-mix(in srgb, var(--attention) 16%, var(--surface)); }

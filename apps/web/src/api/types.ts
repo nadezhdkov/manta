@@ -94,3 +94,5 @@ export type UsageOverview = {
   models: { model: string; calls: number; tokens: number; billed: number; plan: number }[];
   totals: { calls: number; tokens_in: number; tokens_out: number; cached_tokens: number; billed: number; plan: number };
 };
+
+export type PushInfo = { https: boolean; public_key: string | null; subscribed: boolean; approval?: boolean; done?: boolean; failed?: boolean };

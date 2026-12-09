@@ -4,6 +4,12 @@ import { followEvents } from "./api/events.ts";
 import type { Approval, MantaEvent, Me } from "./api/types.ts";
 
 export const session = reactive({ signedIn: tokenStore.get() !== null, role: null as "owner" | "device" | null, deviceId: null as string | null, /** May this session use terminals: the owner, or a phone the owner granted. */ terminal: false });
+/** Whether the browser has a network connection (it can be wrong, so the live connection is shown too). */
+export const network = reactive({ online: typeof navigator === "undefined" ? true : navigator.onLine });
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => (network.online = true));
+  window.addEventListener("offline", () => (network.online = false));
+}
 export const live = reactive({ state: "idle" as "idle" | "connected" | "reconnecting" | "unauthorized" });
 /** Approvals waiting for a human, for the badge in the header. */
 export const pending = ref<Approval[]>([]);

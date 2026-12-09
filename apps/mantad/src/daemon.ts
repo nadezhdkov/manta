@@ -15,6 +15,8 @@ import type { FastifyInstance } from "fastify";
 import { TerminalHost } from "@manta/terminal";
 import { CodeHost } from "./code-host.ts";
 import { PairingCodes } from "./pairing.ts";
+import { PushNotifier } from "./push-notifier.ts";
+import { loadVapid, type Vapid } from "./webpush.ts";
 import { Edge, type EdgeConfig } from "./nginx.ts";
 import { buildServer } from "./server.ts";
 import { loadToken } from "./token.ts";
@@ -77,6 +79,8 @@ export type DaemonOptions = {
    */
   /** The code editor (VS Code server). Default: installed in `<home>/vscode`, stopped after 30 idle minutes. */
   code?: { serverDir?: string; keymap?: "intellij" | "vscode"; idleMs?: number; binary?: string; startTimeoutMs?: number };
+  /** Web Push: extra exact `host[:port]` endpoints the daemon may post to, beyond the known push services (tests). */
+  push?: { allowHosts?: readonly string[] };
   edge?: { nginx: string; hosts?: readonly string[]; webRoot?: string };
   orchestrator?: Partial<Pick<OrchestratorDeps, "defaultAutonomy" | "defaultBudget" | "taskTimeoutMs" | "verifyTimeoutMs">>;
 };
@@ -93,6 +97,13 @@ export class Daemon {
   readonly webRoot: string | undefined;
   /** `MANTA_PUBLIC_URL`, normalised to an origin, if set. */
   readonly publicUrl: string | undefined;
+  /** Whether the owner reaches the daemon over HTTPS (`MANTA_HTTPS`): Web Push needs it. */
+  readonly https: boolean;
+  /** Push endpoints allowed besides the known services. */
+  readonly pushAllowHosts: readonly string[];
+  /** Opt-in notifications to paired phones (ADR 0012). */
+  readonly notifier: PushNotifier;
+  private vapidKeys: Vapid | undefined;
   /** One-time codes that pair a phone. In memory only. */
   readonly pairing = new PairingCodes();
   /** The VS Code servers, one per open workspace. */
@@ -116,6 +127,8 @@ export class Daemon {
     this.token = loadToken(this.paths.home);
     this.webRoot = options.edge ? undefined : options.webRoot;
     this.store = new EventStore(this.paths.database);
+    this.https = options.https === true;
+    this.pushAllowHosts = options.push?.allowHosts ?? [];
     this.publicUrl = options.publicUrl === undefined ? undefined : parsePublicUrl(options.publicUrl);
     this.extraHosts = new Set((options.hosts ?? options.edge?.hosts ?? []).map((h) => h.toLowerCase()));
     this.terminals = new TerminalHost({
@@ -132,6 +145,7 @@ export class Daemon {
       ...(options.code?.startTimeoutMs !== undefined ? { startTimeoutMs: options.code.startTimeoutMs } : {}),
       publish: (type, payload) => void this.store.append([{ type, run_id: null, task_id: null, actor: { kind: "system", component: "code-host" }, payload } as never]),
     });
+    this.notifier = new PushNotifier({ store: this.store, policy: this.policy, vapid: () => this.vapid(), allowHosts: this.pushAllowHosts });
     this.adapters = options.adapters ?? [new ClaudeCodeAdapter(), new CodexAdapter()];
     if (!this.adapters.length) throw new Error("the daemon needs at least one adapter");
     this.port = options.port ?? DEFAULT_PORT;
@@ -153,6 +167,12 @@ export class Daemon {
     });
   }
 
+  /** The VAPID key pair, made on first use and kept in `<home>/vapid.json`. */
+  vapid(): Vapid {
+    this.vapidKeys ??= loadVapid(this.paths.home);
+    return this.vapidKeys;
+  }
+
   /** What clients use: nginx's address when there is one, else the gateway's: `http://127.0.0.1:<port>`. */
   get url(): string {
     if (!this.listening) throw new Error("the daemon is not started");
@@ -160,6 +180,7 @@ export class Daemon {
   }
 
   async start(): Promise<void> {
+    this.notifier.start();
     this.app = await buildServer(this, { behindProxy: !!this.edgeOptions });
     await this.app.listen({ host: HOST, port: this.edgeOptions ? 0 : this.port });
     const address = this.app.server.address();
@@ -210,6 +231,7 @@ export class Daemon {
 
   async stop(): Promise<void> {
     await this.edge?.stop();
+    await this.notifier.stop();
     await this.code.stopAll(); // before the gateway: its sockets end with the editors
     await this.terminals.closeAll(); // their closing events need the store, still open here
     await this.app?.close(); // also ends event streams
