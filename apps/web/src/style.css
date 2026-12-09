@@ -25,7 +25,6 @@ a { color: var(--accent); }
 .nav a { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--muted); text-decoration: none; padding: 0.45rem 0.8rem; border-radius: var(--radius); transition: background var(--ease), color var(--ease); }
 .nav a:hover { background: var(--raised); color: var(--text); }
 .nav a.router-link-exact-active, .nav a.here { color: var(--text); background: var(--raised); box-shadow: inset 0 -2px 0 var(--accent); }
-.nav .nav-icon { display: none; }
 .bar-end { margin-left: auto; display: flex; align-items: center; gap: 0.75rem; }
 .tabbar { display: none; }
 .banner { margin: 0; padding: 0.5rem 1rem; background: var(--surface); border-bottom: 1px solid var(--attention); color: var(--attention); font-size: 0.875rem; }
@@ -239,3 +238,34 @@ details > summary { cursor: pointer; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .gspark { display: none; } .gnode.tone-active .gbox, .hub-live .ghub-halo, .mesh-live { animation: none; } }
 @keyframes pulse { 50% { opacity: 0.45; } }
 @keyframes glow { 50% { stroke-width: 3; stroke-opacity: 0.55; } }
+
+/* A quieter, more modern surface (2026-12-09): hairline borders instead of shadows, small mono eyebrows for section titles,
+   tinted status chips instead of outlined pills, and on a desktop a sidebar instead of a top bar. */
+.card { box-shadow: none; border-radius: 10px; }
+h2 { font-family: var(--mono); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin: 0 0 0.6rem; }
+.badge { border: 0; background: color-mix(in srgb, currentColor 14%, transparent); font-weight: 500; }
+.badge .badge-icon { font-size: 0.75em; }
+button, .button { border-radius: 8px; }
+.nav .nav-icon { width: 18px; height: 18px; flex: none; }
+@media (hover: hover) and (pointer: fine) {
+  button, .button, input, select { min-height: 38px; }
+  textarea { min-height: 96px; }
+}
+@media (min-width: 768px) {
+  #app:has(.nav) { display: grid; grid-template-columns: 14.5rem minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "side banner" "side main"; min-height: 100dvh; }
+  #app:has(.nav) > .bar { grid-area: side; position: sticky; top: 0; height: 100dvh; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 1.25rem; padding: 1.1rem 0.8rem; border-bottom: 0; border-right: 1px solid var(--line); background: var(--surface); overflow-y: auto; }
+  #app:has(.nav) > .banner { grid-area: banner; }
+  #app:has(.nav) > .page { grid-area: main; width: 100%; max-width: 64rem; }
+  #app:has(.nav) > .page.wide { max-width: none; }
+  #app:has(.nav) { height: auto; }
+  #app:has(.nav):has(.page.wide) { height: 100dvh; }
+  #app:has(.nav) .brand { padding: 0 0.5rem; }
+  #app:has(.nav) .nav { flex-direction: column; gap: 0.15rem; }
+  #app:has(.nav) .nav a { padding: 0.5rem 0.65rem; font-size: 0.9rem; }
+  #app:has(.nav) .nav a.router-link-exact-active, #app:has(.nav) .nav a.here { box-shadow: none; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); }
+  #app:has(.nav) .nav a.router-link-exact-active .nav-icon, #app:has(.nav) .nav a.here .nav-icon { color: var(--accent); }
+  #app:has(.nav) .bar-end { margin: auto 0 0; flex-direction: column; align-items: stretch; gap: 0.5rem; }
+  #app:has(.nav) .bar-end .link { text-align: left; padding: 0.4rem 0.65rem; text-decoration: none; }
+}
+@media (max-width: 767px) { #app:has(.nav) .nav-icon { display: none; } .tabbar .nav-icon { display: block; } }
+.project-bar-end, .project-bar-end .link { white-space: nowrap; }

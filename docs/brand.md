@@ -73,3 +73,10 @@ by role (agent violet, action teal, approval amber), edges that carry sparks whi
 summary tiles and a terminal-style log of the latest events. Inspired by the owner's references, drawn from scratch. Not done: a
 graph of many parallel agents (Flows are one chain, ADR 0002); the shape is ready for it, the layout is not.
 
+## The shell (2026-12-09)
+
+Less "generic AI app": on a desktop the top bar became a **sidebar** (icons, the active page tinted with the accent, Sign out
+at the bottom); cards lost their shadows for hairline borders; section titles are small uppercase mono eyebrows; status chips
+are tinted instead of outlined; controls are 38 px with a mouse and stay 44 px on touch. Phones keep the top bar and the
+bottom tab bar. The Project tab keeps the whole window. Not done: a command palette, a denser run list.
+

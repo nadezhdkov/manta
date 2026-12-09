@@ -18,10 +18,10 @@ async function leave(): Promise<void> {
       <span>manta</span>
     </RouterLink>
     <nav v-if="session.signedIn" class="nav" aria-label="Main">
-      <RouterLink to="/" :class="{ here: route.name === 'run' }">Runs</RouterLink>
-      <RouterLink to="/workspaces" :class="{ here: route.name === 'project' }">Workspaces</RouterLink>
-      <RouterLink to="/devices">Devices</RouterLink>
-      <RouterLink to="/settings">Settings</RouterLink>
+      <RouterLink to="/" :class="{ here: route.name === 'run' }"><NavIcon name="runs" />Runs</RouterLink>
+      <RouterLink to="/workspaces" :class="{ here: route.name === 'project' }"><NavIcon name="workspaces" />Workspaces</RouterLink>
+      <RouterLink to="/devices"><NavIcon name="devices" />Devices</RouterLink>
+      <RouterLink to="/settings"><NavIcon name="settings" />Settings</RouterLink>
     </nav>
     <div v-if="session.signedIn" class="bar-end">
       <RouterLink v-if="pending.length" :to="{ name: 'run', params: { runRef: pending[0]!.run_id } }" class="badge tone-attention" :title="pending[0]!.summary">
