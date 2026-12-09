@@ -84,12 +84,12 @@ async function login(): Promise<void> {
 async function start(): Promise<void> {
   if (!existsSync(join(root, "node_modules"))) {
     console.log("Installing dependencies (first time only)...");
-    const installed = spawnSync("pnpm", ["install", "--frozen-lockfile"], { cwd: root, stdio: "inherit" });
+    const installed = spawnSync("pnpm", ["install", "--frozen-lockfile"], { cwd: root, stdio: "inherit", shell: process.platform === "win32" });
     if (installed.status !== 0) process.exit(installed.status ?? 1);
   }
   if (!existsSync(join(process.env.MANTA_WEB_DIR ?? WEB_DIR, "index.html"))) {
     console.log("Building the interface (first time, about a minute)...");
-    const built = spawnSync("pnpm", ["web:build"], { cwd: root, stdio: "inherit" });
+    const built = spawnSync("pnpm", ["web:build"], { cwd: root, stdio: "inherit", shell: process.platform === "win32" });
     if (built.status !== 0) process.exit(built.status ?? 1);
   }
   const port = process.env.MANTA_PORT ?? String(DEFAULT_PORT);
