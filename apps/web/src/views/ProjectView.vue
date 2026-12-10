@@ -9,11 +9,9 @@ import Resizer from "../components/Resizer.vue";
 import { LIMITS, layout, resetSize, setSize, toggleAgents } from "../layout.ts";
 import DiffReview from "../components/DiffReview.vue";
 import FlowStrip from "../components/FlowStrip.vue";
-import OpenEditorButton from "../components/OpenEditorButton.vue";
 import TerminalPanel from "../components/TerminalPanel.vue";
 import { isTerminalRun } from "../lib/format.ts";
 import { onLiveEvent, refreshMe, session } from "../state.ts";
-import { editorTheme, theme } from "../themes.ts";
 // CodeMirror is large: its code is fetched when the Manta editor is first shown.
 const EditorPane = defineAsyncComponent(() => import("../components/EditorPane.vue"));
 
@@ -34,11 +32,8 @@ function pick(id: string): void {
 const flows = new Map<string, FlowDef>();
 const busy = ref(false);
 const actionError = ref("");
-/** The editor's address once the daemon has started it; empty while starting. */
-const editorUrl = ref("");
-const editorProblem = ref("");
-/** The terminal dock: for the owner at a keyboard (the daemon refuses phones and agents, so they do not see the button). */
 const showTerminal = ref(false);
+
 /** Notes sent: a new run started in this workspace; show the agents panel's latest run and go back to the editor. */
 function onSent(): void {
   showReview.value = false;
@@ -92,41 +87,6 @@ async function loadFlow(name: string | null): Promise<void> {
   }
 }
 
-// Which editor: Manta's own, VS Code in the browser, or "auto" (VS Code, and Manta's own where VS Code cannot start, as on Windows).
-type EditorKind = "auto" | "manta" | "vscode";
-const KIND_KEY = "manta.editor";
-const readKind = (): EditorKind => {
-  try {
-    const v = localStorage.getItem(KIND_KEY);
-    return v === "manta" || v === "vscode" ? v : "auto";
-  } catch {
-    return "auto";
-  }
-};
-const editorKind = ref<EditorKind>(readKind());
-const ownEditor = computed(() => editorKind.value === "manta" || (editorKind.value === "auto" && !!editorProblem.value));
-function chooseEditor(kind: EditorKind): void {
-  editorKind.value = kind;
-  try {
-    localStorage.setItem(KIND_KEY, kind);
-  } catch {
-    /* the choice just is not remembered */
-  }
-  if (kind === "vscode" && !editorUrl.value) void startEditor();
-}
-
-/** Starts the workspace's VS Code (a few seconds the first time) and points the frame at it. */
-async function startEditor(): Promise<void> {
-  editorUrl.value = "";
-  editorProblem.value = "";
-  if (editorKind.value === "manta") return;
-  try {
-    editorUrl.value = (await Api.openCode(props.workspaceId, editorTheme())).url;
-  } catch (e) {
-    editorProblem.value = e instanceof Error ? e.message : "could not open the editor";
-  }
-}
-
 async function act(fn: () => Promise<unknown>): Promise<void> {
   busy.value = true;
   actionError.value = "";
@@ -155,15 +115,11 @@ const wide = typeof matchMedia === "function" ? matchMedia("(min-width: 768px)")
 const showEditor = ref(wide?.matches ?? true);
 const phone = computed(() => !showEditor.value);
 const onResize = () => (showEditor.value = wide?.matches ?? true);
-// A new theme in Settings repaints the open editor: the daemon rewrites its settings, VS Code picks them up.
-watch(() => theme.active, () => editorUrl.value && void Api.openCode(props.workspaceId, editorTheme()).catch(() => {}));
-watch(showEditor, (on) => on && !editorUrl.value && !editorProblem.value && void startEditor());
-watch(() => props.workspaceId, () => ((detail.value = undefined), (picked.value = null), (node.value = null), (editorUrl.value = ""), void load(), showEditor.value && void startEditor()));
+watch(() => props.workspaceId, () => ((detail.value = undefined), (picked.value = null), (node.value = null), void load()));
 onMounted(() => {
   void load();
   void refreshMe(); // a phone the owner just allowed to use terminals
   wide?.addEventListener("change", onResize);
-  if (showEditor.value) void startEditor();
 });
 onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("change", onResize)));
 </script>
@@ -178,23 +134,13 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
       <span class="work-title muted small" :title="workspace?.path">{{ workspace?.branch ?? workspace?.name ?? "" }}</span>
       <span class="work-tabs-end">
         <button v-if="canTerminal && showEditor" type="button" class="link" :aria-pressed="showTerminal" @click="showTerminal = !showTerminal">{{ showTerminal ? "Hide terminal" : "Terminal" }}</button>
-        <button type="button" class="link" :title="ownEditor ? 'Switch to VS Code in the browser' : 'Switch to the Manta editor'" @click="chooseEditor(ownEditor ? 'vscode' : 'manta')">{{ ownEditor ? "Use VS Code" : "Use Manta editor" }}</button>
-        <OpenEditorButton v-if="workspace && !ownEditor" :workspace-id="workspace.id" />
         <button type="button" class="icon-btn panel-toggle" :aria-pressed="layout.agents" :aria-label="layout.agents ? 'Hide the agents panel' : 'Show the agents panel'" title="Agents panel" @click="toggleAgents"><NavIcon name="panel-right" /></button>
       </span>
     </div>
 
     <section v-if="reviewOn" class="work-main" aria-label="Review"><DiffReview :workspace-id="props.workspaceId" :file="reviewFile" :busy="active" @sent="onSent" /></section>
     <section v-if="showEditor" v-show="!reviewOn" class="work-main editor-pane" aria-label="Code editor">
-      <template v-if="ownEditor">
-        <p v-if="editorKind === 'auto'" class="muted small notice" role="status">VS Code could not start here ({{ editorProblem }}), so this is Manta's own editor. <button type="button" class="link" @click="startEditor">Try VS Code again</button></p>
-        <EditorPane :workspace-id="props.workspaceId" @review="openReview" />
-      </template>
-      <p v-else-if="editorProblem" class="error pad" role="alert">
-        {{ editorProblem }} <button type="button" class="link" @click="startEditor">Try again</button>
-      </p>
-      <p v-else-if="!editorUrl" class="muted pad" role="status">Starting VS Code… (a few seconds the first time)</p>
-      <iframe v-else :src="editorUrl" title="VS Code" class="editor-frame" allow="clipboard-read; clipboard-write"></iframe>
+      <EditorPane :workspace-id="props.workspaceId" @review="openReview" />
       <TerminalPanel v-if="showTerminal && canTerminal" :workspace-id="props.workspaceId" />
     </section>
     <section v-else-if="!reviewOn && phone && phonePanel === 'files'" class="work-main phone-files" aria-label="Files"><FilesPanel :workspace-id="props.workspaceId" /></section>

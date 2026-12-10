@@ -1,7 +1,7 @@
 # Single entry point for project commands. Node >= 24 runs the TypeScript sources directly.
 
 .DEFAULT_GOAL := help
-.PHONY: help start login install typecheck test verify ci web-build web-dev vscode-install
+.PHONY: help start login install typecheck test verify ci web-build web-dev
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  make %-10s %s\n", $$1, $$2}'
@@ -41,5 +41,3 @@ desktop-build: ## Build the desktop app's installer for this OS (needs Rust; the
 	node apps/desktop/scripts/stage-daemon.mjs
 	pnpm --filter @manta/desktop build
 
-vscode-install: ## Download the pinned OpenVSCode Server (checked by SHA-256) into $$MANTA_VSCODE_DIR or ~/.manta/vscode
-	node apps/mantad/src/install-vscode.ts

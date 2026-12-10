@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { KEYS, applyCtrl } from "../src/lib/keys.ts";
 import { watchKeyboard } from "../src/lib/viewport.ts";
 
-const Api = vi.hoisted(() => ({ runs: vi.fn(), workspaces: vi.fn(), approvals: vi.fn(), terminals: vi.fn(), openTerminal: vi.fn(), terminalInput: vi.fn(), terminalResize: vi.fn(), closeTerminal: vi.fn(), openCode: vi.fn(), run: vi.fn(), flow: vi.fn(), chat: vi.fn() }));
+const Api = vi.hoisted(() => ({ runs: vi.fn(), workspaces: vi.fn(), approvals: vi.fn(), terminals: vi.fn(), openTerminal: vi.fn(), terminalInput: vi.fn(), terminalResize: vi.fn(), closeTerminal: vi.fn(), run: vi.fn(), flow: vi.fn(), chat: vi.fn() }));
 vi.mock("../src/api/client.ts", async (original) => ({ ...(await original<typeof import("../src/api/client.ts")>()), Api }));
 
 import App from "../src/App.vue";

@@ -28,20 +28,6 @@ describe("renderNginxConfig with a web UI", () => {
   });
 });
 
-describe("renderNginxConfig for the editor", () => {
-  it("passes /code/ through with the client's Host, WebSocket upgrades, no buffering and no token check", () => {
-    const conf = renderNginxConfig(base);
-    const from = conf.indexOf("location /code/");
-    const block = conf.slice(from, conf.indexOf("}", from));
-    expect(block).toContain("proxy_set_header Host $http_host;");
-    expect(block).toContain("proxy_set_header Upgrade $http_upgrade;");
-    expect(block).toContain("proxy_set_header Connection $connection_upgrade;");
-    expect(block).toContain("proxy_buffering off;");
-    expect(block).not.toContain("$authorized"); // the daemon checks the editor's cookie
-    expect(block).not.toContain("X-Frame-Options"); // the workbench frames its own webviews
-  });
-});
-
 describe("renderNginxConfig", () => {
   it("names the token, the ports and the hosts, and nothing else of the caller's", () => {
     const conf = renderNginxConfig({ ...base, hosts: ["pc.tail1234.ts.net"] });

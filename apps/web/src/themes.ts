@@ -70,16 +70,3 @@ export function startThemes(): void {
   applyTheme();
   if (typeof matchMedia === "function") matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => theme.choice === "system" && applyTheme());
 }
-
-const EDITOR_TOKENS = ["bg", "surface", "raised", "line", "text", "muted", "accent", "accent-deep", "on-accent", "attention", "danger", "ok", "syn-keyword", "syn-string", "syn-fn", "syn-var", "syn-type", "syn-comment"] as const;
-
-/** The CSS minifier writes #ffffff as #fff; the daemon wants the six-digit form. */
-export const longHex = (v: string): string => (/^#[0-9a-f]{3}$/i.test(v) ? `#${[...v.slice(1)].map((c) => c + c).join("")}` : v);
-
-/** The active theme as the daemon wants it for the editor: its scheme and the colour tokens, read from the page's CSS. */
-export function editorTheme(): { scheme: "dark" | "light"; tokens: Record<string, string> } {
-  const style = getComputedStyle(document.documentElement);
-  const tokens: Record<string, string> = {};
-  for (const name of EDITOR_TOKENS) tokens[name] = longHex(style.getPropertyValue(`--${name}`).trim());
-  return { scheme: THEMES.find((t) => t.id === theme.active)?.scheme ?? "dark", tokens };
-}

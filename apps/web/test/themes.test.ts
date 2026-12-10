@@ -69,21 +69,6 @@ describe("the settings screen", () => {
   });
 });
 
-describe("editorTheme", () => {
-  it("names the active theme's scheme and every token the daemon needs", async () => {
-    const { editorTheme } = await import("../src/themes.ts");
-    setTheme("tokyo-purple");
-    document.documentElement.style.setProperty("--accent", "#bb9af7"); // happy-dom does not load themes.css; the page's tokens are read from CSS
-    const t = editorTheme();
-    expect(t.scheme).toBe("dark");
-    expect(t.tokens.accent).toBe("#bb9af7");
-    expect(Object.keys(t.tokens)).toHaveLength(18);
-    setTheme("everest");
-    expect(editorTheme().scheme).toBe("light");
-    document.documentElement.style.removeProperty("--accent");
-  });
-});
-
 describe("themes.css", () => {
   const css = readFileSync(join(process.cwd(), "src/styles/themes.css"), "utf8");
   const TOKENS = ["bg", "surface", "raised", "line", "text", "muted", "accent", "accent-deep", "on-accent", "attention", "danger", "ok", "signal", "syn-keyword", "syn-string", "syn-fn", "syn-var", "syn-type", "syn-comment", "shadow"];

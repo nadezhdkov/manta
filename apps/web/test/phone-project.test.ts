@@ -3,7 +3,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const Api = vi.hoisted(() => ({ runs: vi.fn(), workspaces: vi.fn(), run: vi.fn(), flow: vi.fn(), me: vi.fn(), openCode: vi.fn(), diff: vi.fn(), chat: vi.fn() }));
+const Api = vi.hoisted(() => ({ runs: vi.fn(), workspaces: vi.fn(), run: vi.fn(), flow: vi.fn(), me: vi.fn(), diff: vi.fn(), chat: vi.fn() }));
 vi.mock("../src/api/client.ts", async (original) => ({ ...(await original<typeof import("../src/api/client.ts")>()), Api }));
 vi.mock("../src/components/TerminalPanel.vue", () => ({ default: { props: ["phone", "workspaceId"], template: '<div class="fake-terminal" :data-phone="phone"></div>' } }));
 vi.mock("../src/components/DiffReview.vue", () => ({ default: { template: '<div class="fake-review"></div>' } }));
@@ -20,7 +20,6 @@ async function open(phone: boolean, terminal: boolean) {
   Api.workspaces.mockResolvedValue([ws]);
   Api.runs.mockResolvedValue([]);
   Api.me.mockResolvedValue({ role: terminal ? "owner" : "device", device: { terminal } });
-  Api.openCode.mockResolvedValue({ url: "/code/ws_1/" });
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/", component: { template: "<div/>" } }, { path: "/workspaces", name: "workspaces", component: { template: "<div/>" } }, { path: "/runs/:runRef", name: "run", component: { template: "<div/>" } }] });
   const w = mount(ProjectView, { props: { workspaceId: "ws_1" }, global: { plugins: [router] } });
   await flushPromises();

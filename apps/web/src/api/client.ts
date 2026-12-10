@@ -80,13 +80,7 @@ export const Api = {
   connectInfo: (refresh = false) => api<ConnectInfo>("GET", `/api/setup/connect${refresh ? "?refresh=1" : ""}`),
   addProject: (path: string, name?: string) => api<Project>("POST", "/api/projects", { path, ...(name ? { name } : {}) }),
   workspaces: () => api<Workspace[]>("GET", "/api/workspaces"),
-  /**
-   * Starts the workspace's VS Code (if it is not running) and returns where to open it; sets the cookie that path needs.
-   * With a theme, the editor is painted with it (a running editor changes colour within a second).
-   */
-  openCode: (workspaceId: string, theme?: { scheme: "dark" | "light"; tokens: Record<string, string> }) =>
-    api<{ url: string }>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/code`, theme ? { theme } : undefined),
-  diff: (workspaceId: string) => api<WorkspaceDiff>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/diff`),
+    diff: (workspaceId: string) => api<WorkspaceDiff>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/diff`),
   /** Sends review notes to the agent: a new run in the same workspace whose prompt is the notes. */
   sendReview: (workspaceId: string, notes: Array<{ file: string; side: "old" | "new"; line: number; text: string }>, message?: string) =>
     api<Run>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/review`, { notes, ...(message?.trim() ? { message: message.trim() } : {}) }),

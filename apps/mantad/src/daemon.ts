@@ -14,7 +14,6 @@ import { Orchestrator, type OrchestratorDeps } from "@manta/orchestrator";
 import { PolicyEngine } from "@manta/policy";
 import type { FastifyInstance } from "fastify";
 import { TerminalHost } from "@manta/terminal";
-import { CodeHost } from "./code-host.ts";
 import { detectTailscale, type TailscaleInfo } from "./tailscale.ts";
 import { PairingCodes } from "./pairing.ts";
 import { PushNotifier } from "./push-notifier.ts";
@@ -79,8 +78,6 @@ export type DaemonOptions = {
    * Put nginx in front: it listens on `port` and the daemon moves to a random loopback port behind it. Without it the
    * daemon listens on `port` itself and does its own rate limiting.
    */
-  /** The code editor (VS Code server). Default: installed in `<home>/vscode`, stopped after 30 idle minutes. */
-  code?: { serverDir?: string; keymap?: "intellij" | "vscode"; idleMs?: number; binary?: string; startTimeoutMs?: number };
   /** The owner's home folder, where the Welcome screen's folder picker starts and stays inside. Default: the user's home. */
   userHome?: string;
   /** Looking for Tailscale to build the phone link (`bin`: the program, default `tailscale` on PATH; `off`: do not look). */
@@ -122,8 +119,6 @@ export class Daemon {
   private vapidKeys: Vapid | undefined;
   /** One-time codes that pair a phone. In memory only. */
   readonly pairing = new PairingCodes();
-  /** The VS Code servers, one per open workspace. */
-  readonly code: CodeHost;
   /** Shells of workspaces (M2): they outlive the page that opened them, not the daemon. */
   readonly terminals: TerminalHost;
   /** Host names the owner added (MANTA_HOSTS, e.g. a tailnet name), and the tailnet name found by looking, on top of loopback. */
@@ -154,17 +149,6 @@ export class Daemon {
     this.configuredHosts = new Set((options.hosts ?? options.edge?.hosts ?? []).map((h) => h.toLowerCase()));
     this.terminals = new TerminalHost({
       onClosed: (info, reason) => void this.store.append([{ type: "terminal.closed", run_id: null, task_id: null, actor: { kind: "system", component: "terminal-host" }, payload: { workspace_id: info.workspace_id, terminal_id: info.id, reason } }]),
-    });
-    this.code = new CodeHost({
-      serverDir: options.code?.serverDir ?? join(this.paths.home, "vscode"),
-      ...(options.code?.keymap ? { keymap: options.code.keymap } : {}),
-      home: this.paths.home,
-      token: this.token,
-      secure: options.https === true,
-      ...(options.code?.idleMs !== undefined ? { idleMs: options.code.idleMs } : {}),
-      ...(options.code?.binary ? { binary: options.code.binary } : {}),
-      ...(options.code?.startTimeoutMs !== undefined ? { startTimeoutMs: options.code.startTimeoutMs } : {}),
-      publish: (type, payload) => void this.store.append([{ type, run_id: null, task_id: null, actor: { kind: "system", component: "code-host" }, payload } as never]),
     });
     this.notifier = new PushNotifier({ store: this.store, policy: this.policy, vapid: () => this.vapid(), allowHosts: this.pushAllowHosts });
     this.adapters = options.adapters ?? [new ClaudeCodeAdapter(), new CodexAdapter()];
@@ -241,7 +225,6 @@ export class Daemon {
     if (!this.edgeOptions) {
       this.listening = `http://${HOST}:${address.port}`;
       await this.connectInfo(true);
-      await this.reapEditors();
       this.resumeRuns();
       return;
     }
@@ -257,18 +240,7 @@ export class Daemon {
       throw err;
     }
     this.listening = this.edge.url;
-    await this.reapEditors();
     this.resumeRuns();
-  }
-
-  /** Editors a killed daemon left running are stopped; the log says so. */
-  private async reapEditors(): Promise<void> {
-    try {
-      const stopped = await this.code.reapOrphans();
-      if (stopped.length) console.warn(`mantad: stopped ${stopped.length} editor(s) left running by an earlier daemon: ${stopped.join(", ")}`);
-    } catch (err) {
-      console.error(`mantad: could not look for left-over editors: ${redact(err instanceof Error ? err.message : String(err))}`);
-    }
   }
 
   /** What a stop or a crash left unfinished goes on, from where the event log says it was. */
@@ -288,7 +260,6 @@ export class Daemon {
   async stop(): Promise<void> {
     await this.edge?.stop();
     await this.notifier.stop();
-    await this.code.stopAll(); // before the gateway: its sockets end with the editors
     await this.terminals.closeAll(); // their closing events need the store, still open here
     await this.app?.close(); // also ends event streams
     await this.orchestrator.stop();

@@ -18,7 +18,6 @@ const Api = vi.hoisted(() => ({
   resume: vi.fn(),
   approvals: vi.fn(),
   decide: vi.fn(),
-  openCode: vi.fn(),
   flow: vi.fn(),
   me: vi.fn(),
   pair: vi.fn(),
@@ -35,7 +34,6 @@ import HomeView from "../src/views/HomeView.vue";
 import RunView from "../src/views/RunView.vue";
 import DevicesView from "../src/views/DevicesView.vue";
 import SignInView from "../src/views/SignInView.vue";
-import OpenEditorButton from "../src/components/OpenEditorButton.vue";
 
 const run = (over: Partial<Run> = {}): Run => ({ id: "run_1", name: "calm-manta", status: "executing", workspace_id: "ws_1", prompt: "add a flag", budget: 5, cost_total: 0.5, plan_cost: 0, adapter: "claude-code", profile: "implementer", flow_name: "task", autonomy_level: 2, created_at: "2026-12-08T12:00:00Z", updated_at: "2026-12-08T12:00:00Z", ended_at: null, ...over });
 const task = (over: Partial<Task> = {}): Task => ({ id: "t1", run_id: "run_1", node_id: "implement", type: "agent", status: "succeeded", attempt: 1, max_attempts: 2, profile: "implementer", adapter: "claude-code", cost: 0, summary: "Added the flag", error: null, iteration: 1, stage: "executing", uses: null, last_activity: null, inputs: null, outputs: { changed_files: ["src/cli.ts"] }, updated_at: "", ...over });
@@ -298,38 +296,6 @@ describe("RunView", () => {
     const wrapper = mount(RunView, { props: { runRef: "nope" } });
     await flushPromises();
     expect(wrapper.find('[role="alert"]').text()).toBe("no run nope");
-  });
-});
-
-describe("the pop-out button", () => {
-  const ws = { id: "ws_1", project_id: "prj_1", name: "main", kind: "worktree", path: "/wt", branch: "manta/x", base_commit: null, holder: "agent", created_at: "2026-12-08T10:00:00Z", deleted_at: null } as const;
-  
-  it("opens the editor in a tab made inside the click, then points it at the editor", async () => {
-    Api.openCode.mockResolvedValue({ url: "/code/ws_1/" });
-    const tab = { opener: "x" as unknown, location: { href: "" }, close: vi.fn() };
-    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
-    const wrapper = mount(OpenEditorButton, { props: { workspaceId: ws.id } });
-    await flushPromises();
-    await wrapper.findAll("button").find((b) => b.text() === "Pop out")!.trigger("click");
-    await flushPromises();
-    expect(open).toHaveBeenCalledWith("about:blank", "_blank"); // before the request: browsers block a tab opened after an await
-    expect(Api.openCode).toHaveBeenCalledWith("ws_1", expect.objectContaining({ scheme: expect.any(String) }));
-    expect(tab.opener).toBeNull(); // the editor's tab cannot reach back into the app
-    expect(tab.location.href).toBe("/code/ws_1/");
-    open.mockRestore();
-  });
-
-  it("closes the blank tab and says why when the editor cannot start", async () => {
-    Api.openCode.mockRejectedValue(new ApiError(503, "editor_not_installed", "the VS Code server is not installed; run `make vscode-install`"));
-    const tab = { opener: null as unknown, location: { href: "" }, close: vi.fn() };
-    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
-    const wrapper = mount(OpenEditorButton, { props: { workspaceId: ws.id } });
-    await flushPromises();
-    await wrapper.findAll("button").find((b) => b.text() === "Pop out")!.trigger("click");
-    await flushPromises();
-    expect(tab.close).toHaveBeenCalled();
-    expect(wrapper.text()).toContain("make vscode-install");
-    open.mockRestore();
   });
 });
 

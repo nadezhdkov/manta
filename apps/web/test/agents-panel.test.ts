@@ -93,10 +93,3 @@ describe("FlowStrip steps are clickable", () => {
     expect(w.emitted("select")![0]).toEqual(["verify"]);
   });
 });
-
-import { longHex } from "../src/themes.ts";
-describe("longHex", () => {
-  it("expands the minifier's #fff so the daemon accepts the theme (Studio Light's surface)", () => {
-    expect([longHex("#fff"), longHex("#0d9"), longHex("#ffffff"), longHex("red")]).toEqual(["#ffffff", "#00dd99", "#ffffff", "red"]);
-  });
-});

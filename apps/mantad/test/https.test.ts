@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { request } from "node:http";
@@ -34,10 +34,7 @@ const withHost = (daemon: Daemon, host: string, path = "/health") =>
 
 async function start(hosts: string[], https?: boolean) {
   const home = mkdtempSync(join(tmpdir(), "mantad-https-"));
-  const serverDir = join(home, "vscode");
-  mkdirSync(join(serverDir, "bin"), { recursive: true });
-  writeFileSync(join(serverDir, "bin", "openvscode-server"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-  const daemon = new Daemon({ home, port: 0, adapters: [adapter], hosts, ...(https !== undefined ? { https } : {}), code: { serverDir } });
+  const daemon = new Daemon({ home, port: 0, adapters: [adapter], hosts, ...(https !== undefined ? { https } : {}) });
   daemons.push(daemon);
   await daemon.start();
   return daemon;
@@ -55,17 +52,5 @@ describe("the tailnet name without nginx (direct mode)", () => {
   it("refuses the tailnet name when it is not configured", async () => {
     const d = await start([]);
     expect(await withHost(d, "arkhe.tail1234.ts.net")).toBe(403);
-  });
-});
-
-describe("cookies over HTTPS", () => {
-  it("marks the editor's cookie Secure only when the owner reaches Manta over HTTPS", async () => {
-    for (const [https, secure] of [[true, true], [false, false], [undefined, false]] as const) {
-      const d = await start([], https);
-      const cookie = d.code.setCookie("ws_x");
-      expect(cookie.includes("; Secure"), `https=${https}`).toBe(secure);
-      expect(cookie).toContain("HttpOnly");
-      expect(cookie).toContain("SameSite=Strict");
-    }
   });
 });

@@ -19,8 +19,8 @@ the app opens without an editor; on a phone the editor is deliberately not shown
 - Add **Manta's own editor**: a file tree, tabs and CodeMirror 6, on the workspace files through the Core API (the routes the
   phone's Files screen already uses, so the same rules apply: 256 KiB per file, no files that look like secrets, nothing while an
   agent holds the workspace, the owner's grant for a phone). It is a surface: it holds no logic of its own (architecture rule 1).
-- **Which editor is shown:** a switch on the Project page, remembered in the browser: *auto* (the default: VS Code, and Manta's
-  own where VS Code cannot start, as on Windows), *Manta editor*, *VS Code*. VS Code stays; nothing is removed.
+- **Which editor is shown:** a switch on the Project page, remembered in the browser: *auto* (VS Code, and Manta's
+  own where VS Code cannot start), *Manta editor*, *VS Code*. (Superseded below: the switch and VS Code were removed.)
 - The phone's Files screen uses the same CodeMirror component (read; edit with the owner's grant), replacing a plain textarea.
 - **New dependencies** (allowed by the owner for this): `@codemirror/{state,view,commands,language,search,autocomplete}`,
   `@codemirror/lang-{javascript,json,css,html,markdown,python,yaml}`, `@lezer/highlight`, exact versions, MIT. Each language is its
@@ -31,24 +31,18 @@ the app opens without an editor; on a phone the editor is deliberately not shown
   therefore lives in a **shadow root**, where its styles are a constructable stylesheet (allowed). One thing remains refused and is
   harmless: CodeMirror's `style="tab-size: …"` attribute (the tab width is set in the theme instead), which logs one CSP message.
 
-## Update, 2026-12-09 (later, owner): the own editor becomes the main one
+## Update, 2026-12-09 (later, owner): the own editor is the only editor
 
 The owner saw that the VS Code server package we install is **Linux x64 only** (so macOS and Linux ARM have no editor either, not
 only Windows) and that building our own VS Code server for each OS is a pipeline of days per OS plus a monthly upkeep. Decision:
-**the own editor is the way forward on every OS; VS Code stays as an option where it runs.** The default becomes the own editor
-once the first stages below are in; until then *auto* stays as described. The target look and layout is the one of a reference
+**the own editor is the way forward on every OS**, and, once E1 to E3 covered editing, creating files, search and the agent's
+changes, **VS Code was removed** (the owner: keeping two editors only doubles the work). What went: the code host and its
+`/code/<workspace>/` gateway route and nginx block, `make vscode-install`, the editor skin and IntelliJ keymap, the theme
+generator, the Pop out button and the editor switch, the `code.open` / `code.close` policy actions. What stays: the events
+`code.opened` / `code.closed` in the contract and projections, so old event logs still read. ADR 0003 is superseded and kept as the
+record. The target look and layout is the one of a reference
 the owner shared (an agent IDE: explorer with an *Opened editors* section, tabs with file icons, breadcrumb, the agent's changes
 drawn inside the code, terminal below, agents panel on the right). Only the layout and ideas are taken, with our own icons and themes.
-
-Stages (each its own pull request, in this order):
-
-- **E1, in this pull request:** polish. Tabs, file badges, breadcrumb, *Opened editors*, a search panel in the theme, no font ligatures.
-- **E2 (done in its own pull request):** the agent's changes inside the code: lines added and removed drawn in the editor from the workspace diff, a gutter mark,
-  "view diff". The most valuable piece, because it joins the editor to the Review screen.
-- **E3 (done in its own pull request):** new file / folder, rename and move, delete (the owner at a computer only, in a workspace the owner holds; policy action `workspace.file.manage`, one event each, paths never content; nothing is overwritten, nothing leaves the workspace, symlinks are never followed), search across files (plain text through `git grep`, secrets hidden from a phone), go to file (Ctrl P, fuzzy), and the sidebar's Search (Ctrl Shift F).
-- **E4:** Outline (symbols of the open file) and Timeline (the file's git history).
-- **E5:** language servers (completion, errors, go to definition) and the *Problems* tab.
-- **Not planned yet:** inline "Tab to accept" suggestions and `@file` context chips in the chat; both need a model in the loop.
 
 ## What it does not do yet (honest list; this is the work to come)
 

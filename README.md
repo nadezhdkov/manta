@@ -28,8 +28,8 @@ the code, the plan you approve, the review, the checks, and the machine where it
   draft PR, with a policy, budgets and a full event log.
 - **The workbench** from [Orca](https://github.com/stablyai/orca): every task in its own worktree, with terminals,
   agent chat and diff review.
-- **The editor** from [VS Code](https://github.com/microsoft/vscode): any workspace opens in a real VS Code in the
-  browser, where you watch the agent edit live.
+- **The editor** is Manta's own, on CodeMirror 6 ([ADR 0013](docs/decisions/0013-own-code-editor.md)): any workspace
+  opens in the browser, with the agent's changes drawn in the code as they happen.
 
 > [!NOTE]
 > **Only the design exists so far (M0 done, M1 starting).** This repository is the [charter](CHARTER.md), the [research](docs/research/), the
@@ -47,7 +47,7 @@ That is all on a computer (needs Node 24+ and pnpm). `make login` prints a sign-
 
 ## The idea
 
-**Every run is a workspace.** Follow it as a graph, step into its terminal or chat, open it in VS Code, hand it back to
+**Every run is a workspace.** Follow it as a graph, step into its terminal or chat, open it in the editor, hand it back to
 the agent, from any device. One daemon, `mantad`, owns the work on your machine or your server; every screen (desktop
 browser, phone app, CLI, VS Code) is a client of it.
 
@@ -68,7 +68,7 @@ adds a full IDE. Details in [docs/research/comparison.md](docs/research/comparis
 | Charter, architecture, decisions 0001–0007 | accepted |
 | Visual identity | accepted ([docs/brand.md](docs/brand.md)) |
 | Code | M1 starting ([roadmap](docs/roadmap.md)) |
-| VS Code build | decided by the M1 spike ([ADR 0003](docs/decisions/0003-vscode-in-the-browser.md)) |
+| Editor | Manta's own (CodeMirror 6); VS Code was removed ([ADR 0013](docs/decisions/0013-own-code-editor.md)) |
 
 ## License
 
