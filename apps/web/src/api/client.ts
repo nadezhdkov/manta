@@ -96,7 +96,8 @@ export const Api = {
   commitPatch: (workspaceId: string, path: string, rev: string) => api<{ patch: string; truncated: boolean }>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/history?path=${encodeURIComponent(path)}&rev=${encodeURIComponent(rev)}`),
   /** One operation on the TypeScript language server of a workspace (owner at a computer only; the daemon starts it on the first call). */
   lsp: <T = Record<string, never>>(workspaceId: string, body: { op: string; path: string; text?: string; line?: number; character?: number }) => api<T>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/lsp`, body),
-  search: (workspaceId: string, q: string, caseSensitive: boolean) => api<SearchResult>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/search?q=${encodeURIComponent(q)}${caseSensitive ? "&case=1" : ""}`),
+  commitText: (workspaceId: string, path: string, rev: string) => api<{ text: string }>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/history?path=${encodeURIComponent(path)}&rev=${encodeURIComponent(rev)}&content=1`),
+  search: (workspaceId: string, q: string, o: { caseSensitive?: boolean; regex?: boolean; word?: boolean } = {}) => api<SearchResult>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/search?q=${encodeURIComponent(q)}${o.caseSensitive ? "&case=1" : ""}${o.regex ? "&regex=1" : ""}${o.word ? "&word=1" : ""}`),
   terminals: (workspaceId: string) => api<TerminalInfo[]>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/terminals`),
   openTerminal: (workspaceId: string, cols: number, rows: number) => api<TerminalInfo>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/terminals`, { cols, rows }),
   terminalInput: (id: string, data: string) => api<{ ok: boolean }>("POST", `/api/terminals/${encodeURIComponent(id)}/input`, { data }),

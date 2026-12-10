@@ -11,6 +11,8 @@ const emit = defineEmits<{ open: [path: string, line: number] }>();
 
 const q = ref("");
 const caseSensitive = ref(false);
+const regex = ref(false);
+const word = ref(false);
 const hits = ref<SearchHit[]>([]);
 const truncated = ref(false);
 const busy = ref(false);
@@ -38,7 +40,7 @@ async function run(): Promise<void> {
   const mine = ++ticket;
   busy.value = true;
   try {
-    const out = await Api.search(props.workspaceId, term, caseSensitive.value);
+    const out = await Api.search(props.workspaceId, term, { caseSensitive: caseSensitive.value, regex: regex.value, word: word.value });
     if (mine !== ticket) return; // a newer search has started
     hits.value = out.hits;
     truncated.value = out.truncated;
@@ -51,7 +53,7 @@ async function run(): Promise<void> {
   }
 }
 
-watch([q, caseSensitive], () => {
+watch([q, caseSensitive, regex, word], () => {
   clearTimeout(timer);
   timer = setTimeout(() => void run(), 300);
 });
@@ -64,6 +66,8 @@ onBeforeUnmount(() => clearTimeout(timer));
     <form role="search" class="oe-search-form" @submit.prevent="run">
       <input v-model="q" type="search" class="oe-search-input" placeholder="Search in files" aria-label="Search in files" autocomplete="off" spellcheck="false" />
       <button type="button" class="oe-case" :aria-pressed="caseSensitive" title="Match case" aria-label="Match case" @click="caseSensitive = !caseSensitive">Aa</button>
+      <button type="button" class="oe-case" :aria-pressed="word" title="Whole word" aria-label="Whole word" @click="word = !word"><u>ab</u></button>
+      <button type="button" class="oe-case" :aria-pressed="regex" title="Regular expression (POSIX extended)" aria-label="Regular expression" @click="regex = !regex">.*</button>
     </form>
     <p v-if="problem" class="error oe-msg" role="alert">{{ problem }}</p>
     <p v-else-if="busy" class="muted small oe-msg" role="status">Searching…</p>
@@ -73,7 +77,7 @@ onBeforeUnmount(() => clearTimeout(timer));
       <li v-for="g in groups" :key="g.path">
         <div class="oe-hit-file" :title="g.path">{{ baseName(g.path) }} <span class="muted">{{ g.path }}</span></div>
         <button v-for="h in g.list" :key="`${h.path}:${h.line}`" type="button" class="oe-hit" @click="emit('open', h.path, h.line)">
-          <span class="oe-hit-line">{{ h.line }}</span><span class="oe-hit-text"><template v-for="(p, i) in splitMatches(h.text.trim(), shown, caseSensitive)" :key="i"><mark v-if="p.hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></span>
+          <span class="oe-hit-line">{{ h.line }}</span><span class="oe-hit-text"><template v-for="(p, i) in splitMatches(h.text.trim(), regex ? '' : shown, caseSensitive)" :key="i"><mark v-if="p.hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></span>
         </button>
       </li>
     </ul>

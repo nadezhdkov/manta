@@ -797,3 +797,6 @@ button, .button { border-radius: 8px; }
 /* The status bar gives way in its text, never in the Save button. */
 .oe-status > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .oe-status .primary { flex: none; margin-left: auto; }
+.oe-line.drop-on > .oe-row, .oe-section.drop-on { outline: 1px dashed var(--accent); background: var(--raised); }
+.oe-line[draggable="true"] { cursor: grab; }
+.oe-patch-acts { display: inline-flex; gap: 0.75rem; }

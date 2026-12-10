@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, join, sep } from "node:path";
-import { git, gitStatus } from "./git.ts";
+import { GitError, git, gitStatus } from "./git.ts";
 
 /**
  * Reading and editing the files of a workspace from the daemon, for the phone's Files screen (M3 #5, ADR 0008). Everything
@@ -78,6 +78,10 @@ export async function listDir(root: string, dir: unknown, opts: { phone?: boolea
       if (!p || !p.startsWith(prefix)) continue;
       const name = p.slice(prefix.length).split("/")[0]!;
       if (name) names.add(name);
+    }
+    // Git knows files, not folders: a folder with nothing in it (a new one, or one a file was just moved out of) is listed too.
+    for (const d of readdirSync(real, { withFileTypes: true })) {
+      if (d.isDirectory() && !NEVER_LISTED.has(d.name) && readdirSync(join(real, d.name)).length === 0) names.add(d.name);
     }
   } catch {
     for (const d of readdirSync(real)) names.add(d); // not a git checkout (a plain folder workspace)
@@ -268,8 +272,12 @@ export async function listPaths(root: string, opts: { phone?: boolean } = {}): P
 
 export type SearchHit = { path: string; line: number; text: string };
 
-/** Lines that contain `query` (plain text, not a pattern) in the text files of the workspace. */
-export async function searchText(root: string, query: unknown, opts: { caseSensitive?: boolean; phone?: boolean } = {}): Promise<{ hits: SearchHit[]; truncated: boolean }> {
+/**
+ * Lines that contain `query` in the text files of the workspace: plain text by default; with `regex`, a POSIX extended regular
+ * expression run by `git grep -E` (which does not backtrack, so a pattern cannot hang the daemon; it needs a git workspace);
+ * with `word`, only whole words.
+ */
+export async function searchText(root: string, query: unknown, opts: { caseSensitive?: boolean; regex?: boolean; word?: boolean; phone?: boolean } = {}): Promise<{ hits: SearchHit[]; truncated: boolean }> {
   if (typeof query !== "string" || query.length < 1 || query.length > 200 || /[\0\n\r]/.test(query)) throw new FileError("bad_query", "search for 1 to 200 characters on one line");
   const rootReal = realpathSync(root);
   const clip = (t: string): string => (t.length > 240 ? `${t.slice(0, 240)}…` : t);
@@ -277,15 +285,26 @@ export async function searchText(root: string, query: unknown, opts: { caseSensi
   const keep = (path: string): boolean => !path.split("/").some((part) => NEVER_LISTED.has(part)) && !(opts.phone === true && looksSecret(basename(path)));
   const inGit = (await gitStatus(rootReal, ["rev-parse", "--is-inside-work-tree"])).code === 0;
   if (inGit) {
-    const args = ["grep", "-n", "-I", "-F", "-z", "--no-color", "--untracked", ...(opts.caseSensitive ? [] : ["-i"]), "-e", query, "--", "."];
-    for (const row of (await gitStatus(rootReal, args)).stdout.split("\n")) {
+    const args = ["grep", "-n", "-I", opts.regex ? "-E" : "-F", "-z", "--no-color", "--untracked", ...(opts.caseSensitive ? [] : ["-i"]), ...(opts.word ? ["-w"] : []), "-e", query, "--", "."];
+    let out = "";
+    try {
+      out = await git(rootReal, args);
+    } catch (err) {
+      // git grep exits 1 with nothing on stderr when there is no match; a message on stderr means the query was refused.
+      if (!(err instanceof GitError)) throw err;
+      if (err.stderr) throw new FileError("bad_query", opts.regex ? "that is not a valid regular expression" : "the search failed");
+    }
+    for (const row of out.split("\n")) {
       const [path, line, ...rest] = row.split("\0");
       if (!path || !line || !keep(path)) continue;
       hits.push({ path, line: Number(line), text: clip(rest.join("\0")) });
       if (hits.length > MAX_HITS) break;
     }
   } else {
+    if (opts.regex) throw new FileError("bad_query", "regular expressions need a git workspace");
     const needle = opts.caseSensitive ? query : query.toLowerCase();
+    // A literal wrapped so that it must sit between non-word characters (the query is escaped: it is never a pattern here).
+    const whole = opts.word ? new RegExp(`(?<![\\w])${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w])`, opts.caseSensitive ? "" : "i") : null;
     for (const path of walk(rootReal, MAX_PATHS)) {
       if (hits.length > MAX_HITS) break;
       if (!keep(path)) continue;
@@ -299,7 +318,7 @@ export async function searchText(root: string, query: unknown, opts: { caseSensi
       }
       if (buf.subarray(0, 8192).includes(0)) continue;
       buf.toString("utf8").split("\n").forEach((text, i) => {
-        if ((opts.caseSensitive ? text : text.toLowerCase()).includes(needle)) hits.push({ path, line: i + 1, text: clip(text) });
+        if (whole ? whole.test(text) : (opts.caseSensitive ? text : text.toLowerCase()).includes(needle)) hits.push({ path, line: i + 1, text: clip(text) });
       });
     }
   }
@@ -336,4 +355,21 @@ export async function fileCommitPatch(root: string, path: unknown, rev: unknown,
   if (out.code !== 0) throw new FileError("not_found", "no such commit");
   const truncated = out.stdout.length > MAX_READ_BYTES;
   return { patch: truncated ? out.stdout.slice(0, MAX_READ_BYTES) : out.stdout, truncated };
+}
+
+/** The text of a file as one commit had it (to put back in the editor, never written by this call). */
+export async function fileAtCommit(root: string, path: unknown, rev: unknown, opts: { phone?: boolean } = {}): Promise<{ text: string }> {
+  const rel = cleanPath(path);
+  if (typeof rev !== "string" || !REV.test(rev)) throw new FileError("bad_query", "that is not a commit id");
+  if (opts.phone && looksSecret(basename(rel))) throw new FileError("hidden_file", "this file looks like it holds a secret, so it is not shown on a phone");
+  const rootReal = realpathSync(root);
+  let buf: string;
+  try {
+    buf = await git(rootReal, ["show", "--no-textconv", `${rev}:${rel}`]);
+  } catch {
+    throw new FileError("not_found", "the file did not exist under this name in that commit");
+  }
+  if (Buffer.byteLength(buf) > MAX_READ_BYTES) throw new FileError("too_large", "that version is too large to bring back here");
+  if (buf.includes("\0")) throw new FileError("binary_file", "that version is not text");
+  return { text: buf };
 }

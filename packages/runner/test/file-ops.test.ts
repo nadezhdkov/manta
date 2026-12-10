@@ -32,6 +32,16 @@ const code = (fn: () => unknown): string | undefined => {
   }
 };
 
+describe("listing", () => {
+  it("lists a folder with nothing in it, as the tree needs it to drop files there", async () => {
+    const { listDir } = await import("../src/files.ts");
+    mkdirSync(join(dir, "emptied"));
+    const names = (await listDir(dir, "")).entries.map((e) => `${e.kind}:${e.name}`);
+    expect(names).toContain("dir:emptied");
+    expect(names).not.toContain("dir:node_modules");
+  });
+});
+
 describe("create", () => {
   it("makes an empty file and a folder, with the folders on the way", () => {
     expect(createEntry(dir, "src/new/deep/c.ts", "file")).toEqual({ path: "src/new/deep/c.ts", kind: "file" });
@@ -123,6 +133,32 @@ describe("paths and search", () => {
     expect((await searchText(dir, "--help")).hits.map((h) => h.path)).toEqual(["src/p.ts"]);
     expect((await searchText(dir, "alpha-secret", { phone: true })).hits).toEqual([]);
     expect((await searchText(dir, "alpha-secret")).hits.length).toBe(1);
+  });
+  it("searches by regular expression and by whole word, refuses a bad pattern, and never treats an option as one", async () => {
+    writeFileSync(join(dir, "src", "w.ts"), "foo foobar\nbarfoo\nfoo-1\n");
+    const at = async (q: string, o = {}) => (await searchText(dir, q, o)).hits.filter((h) => h.path === "src/w.ts").map((h) => h.line);
+    expect(await at("foo")).toEqual([1, 2, 3]);
+    expect(await at("foo", { word: true })).toEqual([1, 3]); // "foobar" and "barfoo" are other words
+    expect(await at("^foo[a-z]+$", { regex: true })).toEqual([]); // the line is "foo foobar"
+    expect(await at("foo[a-z]+", { regex: true })).toEqual([1]);
+    expect(await at("foo[0-9]", { regex: true })).toEqual([]);
+    expect(await at("foo-[0-9]", { regex: true })).toEqual([3]);
+    expect(await searchText(dir, "(unclosed", { regex: true }).catch((e: { code: string }) => e.code)).toBe("bad_query");
+    expect(await searchText(dir, "[", { regex: true }).catch((e: { code: string }) => e.code)).toBe("bad_query");
+    expect(await searchText(dir, "no-such-thing-xyz", { regex: true })).toMatchObject({ hits: [] }); // no match is an answer, not an error
+    expect((await searchText(dir, "--help", { regex: true })).hits).toEqual([]); // still an argument to -e
+    // a pattern that would hang a backtracking engine returns at once
+    writeFileSync(join(dir, "src", "evil.txt"), `${"a".repeat(40)}!\n`);
+    const t = Date.now();
+    await searchText(dir, "(a+)+$", { regex: true });
+    expect(Date.now() - t).toBeLessThan(5000);
+  });
+  it("refuses a regular expression in a plain folder, and does whole-word search there", async () => {
+    const plain = mkdtempSync(join(tmpdir(), "manta-plain3-"));
+    writeFileSync(join(plain, "a.txt"), "foo foobar\nbarfoo\n");
+    expect(await searchText(plain, "fo+", { regex: true }).catch((e: { code: string }) => e.code)).toBe("bad_query");
+    expect((await searchText(plain, "foo", { word: true })).hits.map((h) => h.line)).toEqual([1]);
+    rmSync(plain, { recursive: true, force: true });
   });
   it("refuses an empty, long or multi-line query, and caps the number of hits", async () => {
     for (const bad of ["", "x".repeat(201), "a\nb", 5]) expect(await searchText(dir, bad).catch((e: { code: string }) => e.code)).toBe("bad_query");
