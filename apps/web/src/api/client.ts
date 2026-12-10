@@ -1,4 +1,4 @@
-import type { AgentHealth, ConnectInfo, DirListing, RepoSuggestion, FileListing, FileSaved, FileText, PushInfo, UsageOverview, Approval, ChatTurn, Device, FlowDef, Me, Project, Run, RunDetail, MantaEvent, Workspace, TerminalInfo, WorkspaceDiff } from "./types.ts";
+import type { AgentHealth, ConnectInfo, DirListing, RepoSuggestion, FileListing, FileSaved, FileText, SearchResult, PushInfo, UsageOverview, Approval, ChatTurn, Device, FlowDef, Me, Project, Run, RunDetail, MantaEvent, Workspace, TerminalInfo, WorkspaceDiff } from "./types.ts";
 
 const KEY = "manta.token";
 
@@ -93,6 +93,12 @@ export const Api = {
   files: (workspaceId: string, dir = "") => api<FileListing>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/files?dir=${encodeURIComponent(dir)}`),
   file: (workspaceId: string, path: string) => api<FileText>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/file?path=${encodeURIComponent(path)}`),
   saveFile: (workspaceId: string, body: { path: string; text: string; version: string }) => api<FileSaved>("PUT", `/api/workspaces/${encodeURIComponent(workspaceId)}/file`, body),
+  /** The owner's: new file or folder, move, delete (they are events, and never a phone's). */
+  createFile: (workspaceId: string, path: string, kind: "file" | "dir") => api<{ path: string; kind: "file" | "dir" }>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/files`, { path, kind }),
+  moveFile: (workspaceId: string, from: string, to: string) => api<{ from: string; to: string }>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/files/move`, { from, to }),
+  deleteFile: (workspaceId: string, path: string) => api<{ path: string; kind: "file" | "dir" }>("DELETE", `/api/workspaces/${encodeURIComponent(workspaceId)}/file?path=${encodeURIComponent(path)}`),
+  paths: (workspaceId: string) => api<{ paths: string[]; truncated: boolean }>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/paths`),
+  search: (workspaceId: string, q: string, caseSensitive: boolean) => api<SearchResult>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/search?q=${encodeURIComponent(q)}${caseSensitive ? "&case=1" : ""}`),
   terminals: (workspaceId: string) => api<TerminalInfo[]>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/terminals`),
   openTerminal: (workspaceId: string, cols: number, rows: number) => api<TerminalInfo>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/terminals`, { cols, rows }),
   terminalInput: (id: string, data: string) => api<{ ok: boolean }>("POST", `/api/terminals/${encodeURIComponent(id)}/input`, { data }),

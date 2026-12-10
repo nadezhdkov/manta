@@ -3,7 +3,7 @@
 import { basename, isAbsolute } from "node:path";
 import { isTerminalRun, newId, type Actor, type MantaEvent } from "@manta/contracts";
 import { OrchestratorError } from "@manta/orchestrator";
-import { FileError, GitError, listDir, readText, toplevel, workspaceDiff, writeText } from "@manta/runner";
+import { FileError, GitError, createEntry, deleteEntry, listDir, listPaths, readText, renameEntry, searchText, toplevel, workspaceDiff, writeText } from "@manta/runner";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { z } from "zod";
 import { TerminalError } from "@manta/terminal";
@@ -439,7 +439,7 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   };
   const fileFailure = (err: unknown): never => {
     if (!(err instanceof FileError)) throw err;
-    const status = { bad_path: 400, not_found: 404, not_a_file: 400, not_a_directory: 400, binary_file: 415, not_text: 415, hidden_file: 403, too_large: 413, changed: 409 }[err.code];
+    const status = { bad_path: 400, not_found: 404, not_a_file: 400, not_a_directory: 400, binary_file: 415, not_text: 415, hidden_file: 403, too_large: 413, changed: 409, exists: 409, bad_query: 400 }[err.code];
     throw new HttpError(status, err.code, err.message);
   };
   app.get("/api/workspaces/:id/files", async (req) => {
@@ -470,6 +470,62 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
       const done = writeText(ws.path, body.path, body.text, body.version, { phone: isPhone(req) });
       store.append([{ type: "workspace.file_edited", run_id: null, task_id: null, actor: actorOf(req), payload: { workspace_id: ws.id, path: done.path, bytes: done.bytes, previous_bytes: done.previous_bytes } }]);
       return done;
+    } catch (err) {
+      return fileFailure(err);
+    }
+  });
+
+  // Creating, moving and deleting (E3 of the own editor, ADR 0013): the owner at a computer; a workspace an agent holds is the agent's.
+  const manageable = (req: FastifyRequest) => {
+    const ws = workspaceOf(req);
+    allow(req, "workspace.file.manage", ws.id);
+    if (ws.holder !== "human") throw new HttpError(409, "not_held", "this workspace is held by an agent; take it over before changing its files");
+    return ws;
+  };
+  app.post("/api/workspaces/:id/files", async (req, reply) => {
+    const ws = manageable(req);
+    const body = (req.body ?? {}) as { path?: unknown; kind?: unknown };
+    try {
+      const made = createEntry(ws.path, body.path, body.kind);
+      store.append([{ type: "workspace.file_created", run_id: null, task_id: null, actor: actorOf(req), payload: { workspace_id: ws.id, path: made.path, kind: made.kind } }]);
+      return reply.code(201).send(made);
+    } catch (err) {
+      return fileFailure(err);
+    }
+  });
+  app.post("/api/workspaces/:id/files/move", async (req) => {
+    const ws = manageable(req);
+    const body = (req.body ?? {}) as { from?: unknown; to?: unknown };
+    try {
+      const moved = renameEntry(ws.path, body.from, body.to);
+      store.append([{ type: "workspace.file_renamed", run_id: null, task_id: null, actor: actorOf(req), payload: { workspace_id: ws.id, from: moved.from, to: moved.to } }]);
+      return moved;
+    } catch (err) {
+      return fileFailure(err);
+    }
+  });
+  app.delete("/api/workspaces/:id/file", async (req) => {
+    const ws = manageable(req);
+    try {
+      const gone = deleteEntry(ws.path, (req.query as { path?: string }).path);
+      store.append([{ type: "workspace.file_deleted", run_id: null, task_id: null, actor: actorOf(req), payload: { workspace_id: ws.id, path: gone.path, kind: gone.kind } }]);
+      return gone;
+    } catch (err) {
+      return fileFailure(err);
+    }
+  });
+  // Finding things: every path (the client filters them as you type) and a text search.
+  app.get("/api/workspaces/:id/paths", async (req) => {
+    const ws = workspaceOf(req);
+    allow(req, "workspace.file.read", ws.id);
+    return await listPaths(ws.path, { phone: isPhone(req) });
+  });
+  app.get("/api/workspaces/:id/search", async (req) => {
+    const ws = workspaceOf(req);
+    allow(req, "workspace.file.read", ws.id);
+    const q = req.query as { q?: string; case?: string };
+    try {
+      return await searchText(ws.path, q.q, { caseSensitive: q.case === "1", phone: isPhone(req) });
     } catch (err) {
       return fileFailure(err);
     }

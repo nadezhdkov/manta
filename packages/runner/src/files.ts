@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, join, sep } from "node:path";
-import { git } from "./git.ts";
+import { git, gitStatus } from "./git.ts";
 
 /**
  * Reading and editing the files of a workspace from the daemon, for the phone's Files screen (M3 #5, ADR 0008). Everything
@@ -13,7 +13,7 @@ export const MAX_LIST_ENTRIES = 1000;
 export const MAX_READ_BYTES = 256 * 1024;
 export const MAX_EDIT_BYTES = 256 * 1024;
 
-export type FileErrorCode = "bad_path" | "not_found" | "not_a_file" | "not_a_directory" | "binary_file" | "not_text" | "hidden_file" | "too_large" | "changed";
+export type FileErrorCode = "bad_path" | "not_found" | "not_a_file" | "not_a_directory" | "binary_file" | "not_text" | "hidden_file" | "too_large" | "changed" | "exists" | "bad_query";
 
 export class FileError extends Error {
   readonly code: FileErrorCode;
@@ -143,4 +143,165 @@ export function writeText(root: string, path: unknown, text: unknown, version: u
   if (typeof version !== "string" || version !== versionOf(current)) throw new FileError("changed", "the file changed since you opened it; open it again");
   writeFileSync(real, bytes); // in place: keeps the mode, and `real` is a checked regular file inside the workspace
   return { path: rel, bytes: bytes.length, previous_bytes: current.length, version: versionOf(bytes) };
+}
+
+// --- creating, renaming and deleting (the owner at a computer; never a phone), and finding things ---
+
+/** The real directory that holds `rel`, created as needed, never through a symlink and never outside the root. */
+function parentDir(root: string, rel: string, create: boolean): { dir: string; name: string; rootReal: string } {
+  const rootReal = realpathSync(root);
+  const parts = rel.split("/");
+  const name = parts.pop()!;
+  let dir = rootReal;
+  for (const part of parts) {
+    const next = join(dir, part);
+    let st;
+    try {
+      st = lstatSync(next);
+    } catch {
+      if (!create) throw new FileError("not_found", `no such folder: ${rel}`);
+      mkdirSync(next);
+      dir = next;
+      continue;
+    }
+    if (st.isSymbolicLink() || !st.isDirectory()) throw new FileError("bad_path", `${part} is not a plain folder`);
+    dir = next;
+  }
+  return { dir, name, rootReal };
+}
+
+const exists = (p: string): boolean => {
+  try {
+    lstatSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** A new empty file or folder (missing folders on the way are made). It never replaces anything: an existing path is an error. */
+export function createEntry(root: string, path: unknown, kind: unknown): { path: string; kind: "file" | "dir" } {
+  const rel = cleanPath(path);
+  if (kind !== "file" && kind !== "dir") throw new FileError("bad_path", "say whether to create a file or a folder");
+  const { dir, name } = parentDir(root, rel, true);
+  const target = join(dir, name);
+  if (exists(target)) throw new FileError("exists", `${rel} already exists`);
+  if (kind === "dir") mkdirSync(target);
+  else writeFileSync(target, "", { flag: "wx" });
+  return { path: rel, kind };
+}
+
+/** Moves a file or folder to a new path (missing folders on the way are made). It never overwrites, and a folder cannot move into itself. */
+export function renameEntry(root: string, from: unknown, to: unknown): { from: string; to: string } {
+  const src = cleanPath(from);
+  const dst = cleanPath(to);
+  if (src === dst) throw new FileError("bad_path", "that is already its name");
+  if (dst.startsWith(`${src}/`)) throw new FileError("bad_path", "a folder cannot move into itself");
+  const a = parentDir(root, src, false);
+  const source = join(a.dir, a.name);
+  if (!exists(source)) throw new FileError("not_found", `no such file: ${src}`);
+  const b = parentDir(root, dst, true);
+  const target = join(b.dir, b.name);
+  if (exists(target)) throw new FileError("exists", `${dst} already exists`);
+  renameSync(source, target);
+  return { from: src, to: dst };
+}
+
+/** Deletes a file, a link (the link, not what it points to) or a folder with everything in it. The workspace root itself cannot be deleted. */
+export function deleteEntry(root: string, path: unknown): { path: string; kind: "file" | "dir" } {
+  const rel = cleanPath(path);
+  const { dir, name } = parentDir(root, rel, false);
+  const target = join(dir, name);
+  let st;
+  try {
+    st = lstatSync(target);
+  } catch {
+    throw new FileError("not_found", `no such file: ${rel}`);
+  }
+  if (st.isDirectory()) {
+    rmSync(target, { recursive: true });
+    return { path: rel, kind: "dir" };
+  }
+  unlinkSync(target);
+  return { path: rel, kind: "file" };
+}
+
+export const MAX_PATHS = 20000;
+export const MAX_HITS = 200;
+const MAX_SEARCH_FILE = 1024 * 1024;
+
+/** A plain-folder fallback for what git would list: files only, depth first, stops at `limit`. */
+function walk(root: string, limit: number): string[] {
+  const out: string[] = [];
+  const visit = (dir: string, prefix: string): void => {
+    for (const d of readdirSync(dir, { withFileTypes: true })) {
+      if (out.length >= limit) return;
+      if (NEVER_LISTED.has(d.name)) continue;
+      if (d.isDirectory()) visit(join(dir, d.name), `${prefix}${d.name}/`);
+      else if (d.isFile()) out.push(`${prefix}${d.name}`);
+    }
+  };
+  visit(root, "");
+  return out;
+}
+
+/** Every file path of the workspace (tracked and untracked, minus what .gitignore hides), for "go to file". */
+export async function listPaths(root: string, opts: { phone?: boolean } = {}): Promise<{ paths: string[]; truncated: boolean }> {
+  const rootReal = realpathSync(root);
+  let all: string[];
+  try {
+    all = (await git(rootReal, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--full-name"])).split("\0").filter(Boolean);
+  } catch {
+    all = walk(rootReal, MAX_PATHS + 1);
+  }
+  const seen = new Set<string>();
+  const paths: string[] = [];
+  for (const p of all) {
+    if (seen.has(p) || p.split("/").some((part) => NEVER_LISTED.has(part))) continue;
+    if (opts.phone === true && looksSecret(basename(p))) continue;
+    seen.add(p);
+    paths.push(p);
+  }
+  paths.sort((a, b) => a.localeCompare(b));
+  return { paths: paths.slice(0, MAX_PATHS), truncated: paths.length > MAX_PATHS };
+}
+
+export type SearchHit = { path: string; line: number; text: string };
+
+/** Lines that contain `query` (plain text, not a pattern) in the text files of the workspace. */
+export async function searchText(root: string, query: unknown, opts: { caseSensitive?: boolean; phone?: boolean } = {}): Promise<{ hits: SearchHit[]; truncated: boolean }> {
+  if (typeof query !== "string" || query.length < 1 || query.length > 200 || /[\0\n\r]/.test(query)) throw new FileError("bad_query", "search for 1 to 200 characters on one line");
+  const rootReal = realpathSync(root);
+  const clip = (t: string): string => (t.length > 240 ? `${t.slice(0, 240)}…` : t);
+  const hits: SearchHit[] = [];
+  const keep = (path: string): boolean => !path.split("/").some((part) => NEVER_LISTED.has(part)) && !(opts.phone === true && looksSecret(basename(path)));
+  const inGit = (await gitStatus(rootReal, ["rev-parse", "--is-inside-work-tree"])).code === 0;
+  if (inGit) {
+    const args = ["grep", "-n", "-I", "-F", "-z", "--no-color", "--untracked", ...(opts.caseSensitive ? [] : ["-i"]), "-e", query, "--", "."];
+    for (const row of (await gitStatus(rootReal, args)).stdout.split("\n")) {
+      const [path, line, ...rest] = row.split("\0");
+      if (!path || !line || !keep(path)) continue;
+      hits.push({ path, line: Number(line), text: clip(rest.join("\0")) });
+      if (hits.length > MAX_HITS) break;
+    }
+  } else {
+    const needle = opts.caseSensitive ? query : query.toLowerCase();
+    for (const path of walk(rootReal, MAX_PATHS)) {
+      if (hits.length > MAX_HITS) break;
+      if (!keep(path)) continue;
+      const full = join(rootReal, ...path.split("/"));
+      let buf: Buffer;
+      try {
+        if (statSync(full).size > MAX_SEARCH_FILE) continue;
+        buf = readFileSync(full);
+      } catch {
+        continue;
+      }
+      if (buf.subarray(0, 8192).includes(0)) continue;
+      buf.toString("utf8").split("\n").forEach((text, i) => {
+        if ((opts.caseSensitive ? text : text.toLowerCase()).includes(needle)) hits.push({ path, line: i + 1, text: clip(text) });
+      });
+    }
+  }
+  return { hits: hits.slice(0, MAX_HITS), truncated: hits.length > MAX_HITS };
 }

@@ -119,6 +119,10 @@ export const EventPayloads = {
   "device.grants_changed": z.object({ device_id: z.string(), terminal: z.boolean(), edit: z.boolean().optional() }),
   /** A file of a workspace was replaced from a phone's Files screen (M3 #5). The path and sizes, never the content. */
   "workspace.file_edited": z.object({ workspace_id: z.string(), path: z.string(), bytes: z.number().int().nonnegative(), previous_bytes: z.number().int().nonnegative() }),
+  /** The owner, at a computer, created, moved or deleted a file or folder of a workspace from the editor. Paths only, never content. */
+  "workspace.file_created": z.object({ workspace_id: z.string(), path: z.string(), kind: z.enum(["file", "dir"]) }),
+  "workspace.file_renamed": z.object({ workspace_id: z.string(), from: z.string(), to: z.string() }),
+  "workspace.file_deleted": z.object({ workspace_id: z.string(), path: z.string(), kind: z.enum(["file", "dir"]) }),
   "run.created": z.object({
     /** The run's codename, e.g. "calm-manta"; derived from the id when absent. */
     name: z.string().optional(),

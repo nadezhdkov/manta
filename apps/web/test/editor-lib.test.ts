@@ -92,3 +92,38 @@ describe("changes of a file as marks", () => {
     expect(t.files.get("README.md")).toBe("added");
   });
 });
+
+import { fuzzy } from "../src/lib/editor-find.ts";
+import { dropTabs, moveTabs } from "../src/lib/editor-tabs.ts";
+
+describe("go to file", () => {
+  const paths = ["src/components/AgentPanel.tsx", "src/app/agent.ts", "docs/agents.md", "src/lib/utils.ts", "README.md", "src/a/b/c/deep-file.ts"];
+  it("matches letters in order and ranks the file's own name first", () => {
+    expect(fuzzy(paths, "agent")[0]).toBe("src/app/agent.ts");
+    expect(fuzzy(paths, "agent")).toContain("docs/agents.md");
+    expect(fuzzy(paths, "ap")[0]).toBe("src/components/AgentPanel.tsx");
+    expect(fuzzy(paths, "zzz")).toEqual([]);
+    expect(fuzzy(paths, "READ")).toEqual(["README.md"]);
+  });
+  it("shows the first paths for an empty query, and respects the limit", () => {
+    expect(fuzzy(paths, "", 2)).toEqual(paths.slice(0, 2));
+    expect(fuzzy(paths, "s", 3)).toHaveLength(3);
+    expect(fuzzy(paths, "src\\lib")[0]).toBe("src/lib/utils.ts");
+  });
+});
+
+describe("tabs after a move or a delete", () => {
+  const tabs = [tab("src/a.ts", { text: "edited", saved: "a" }), tab("src/ui/b.ts"), tab("README.md")];
+  it("follows a renamed file or folder with its text kept", () => {
+    const r = moveTabs(tabs, "src", "lib", "src/ui/b.ts");
+    expect(r.tabs.map((t) => t.path)).toEqual(["lib/a.ts", "lib/ui/b.ts", "README.md"]);
+    expect(r.tabs[0]!.text).toBe("edited");
+    expect(r.current).toBe("lib/ui/b.ts");
+    expect(moveTabs(tabs, "src/a", "x", null).tabs.map((t) => t.path)).toEqual(["src/a.ts", "src/ui/b.ts", "README.md"]); // "src/a" is not "src/a.ts"
+  });
+  it("closes the tabs of a deleted file or folder and picks a neighbour", () => {
+    expect(dropTabs(tabs, "src", "src/ui/b.ts")).toEqual({ tabs: [tabs[2]], current: "README.md" });
+    expect(dropTabs(tabs, "README.md", "src/a.ts")).toEqual({ tabs: [tabs[0], tabs[1]], current: "src/a.ts" });
+    expect(dropTabs(tabs, "nope", null)).toEqual({ tabs, current: null });
+  });
+});
