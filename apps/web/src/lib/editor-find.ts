@@ -47,3 +47,21 @@ function walkLetters(lower: string, q: string, from: number, nameStart: number):
   }
   return score;
 }
+
+/** A line cut into the parts that match `query` and the parts around them, for highlighting. Plain text: a match is never a pattern. */
+export function splitMatches(text: string, query: string, caseSensitive: boolean): Array<{ text: string; hit: boolean }> {
+  if (!query) return [{ text, hit: false }];
+  const hay = caseSensitive ? text : text.toLowerCase();
+  const needle = caseSensitive ? query : query.toLowerCase();
+  const parts: Array<{ text: string; hit: boolean }> = [];
+  let at = 0;
+  for (;;) {
+    const i = hay.indexOf(needle, at);
+    if (i < 0) break;
+    if (i > at) parts.push({ text: text.slice(at, i), hit: false });
+    parts.push({ text: text.slice(i, i + needle.length), hit: true });
+    at = i + needle.length;
+  }
+  if (at < text.length) parts.push({ text: text.slice(at), hit: false });
+  return parts.length ? parts : [{ text, hit: false }];
+}

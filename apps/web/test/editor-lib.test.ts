@@ -93,7 +93,7 @@ describe("changes of a file as marks", () => {
   });
 });
 
-import { fuzzy } from "../src/lib/editor-find.ts";
+import { fuzzy, splitMatches } from "../src/lib/editor-find.ts";
 import { dropTabs, moveTabs } from "../src/lib/editor-tabs.ts";
 
 describe("go to file", () => {
@@ -125,5 +125,14 @@ describe("tabs after a move or a delete", () => {
     expect(dropTabs(tabs, "src", "src/ui/b.ts")).toEqual({ tabs: [tabs[2]], current: "README.md" });
     expect(dropTabs(tabs, "README.md", "src/a.ts")).toEqual({ tabs: [tabs[0], tabs[1]], current: "src/a.ts" });
     expect(dropTabs(tabs, "nope", null)).toEqual({ tabs, current: null });
+  });
+});
+
+describe("highlighting a search hit", () => {
+  it("cuts a line around every match, as text", () => {
+    expect(splitMatches("a.b a.b!", "a.b", false)).toEqual([{ text: "a.b", hit: true }, { text: " ", hit: false }, { text: "a.b", hit: true }, { text: "!", hit: false }]);
+    expect(splitMatches("Find ME", "me", false).map((p) => p.hit)).toEqual([false, true]);
+    expect(splitMatches("Find ME", "me", true)).toEqual([{ text: "Find ME", hit: false }]);
+    expect(splitMatches("x", "", false)).toEqual([{ text: "x", hit: false }]);
   });
 });

@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Api, ApiError } from "../api/client.ts";
 import type { FileDiff, FileEntry } from "../api/types.ts";
 import { changedTree, hasMarks, marksOf, NO_MARKS, type ChangeMarks } from "../lib/editor-diff.ts";
 import { badgeOf, crumbsOf } from "../lib/file-badge.ts";
-import { baseName, closeTab, isDirty, labels, openTab, saveProblem, tabFrom, type Tab } from "../lib/editor-tabs.ts";
+import { baseName, closeTab, dropTabs, isDirty, labels, moveTabs, openTab, saveProblem, tabFrom, type Tab } from "../lib/editor-tabs.ts";
 import { treeRows } from "../lib/editor-tree.ts";
 import { languageOf } from "../lib/editor-lang.ts";
 import { onLiveEvent, session } from "../state.ts";
 import CodeEditor from "./CodeEditor.vue";
+import EditorSearch from "./EditorSearch.vue";
+import QuickOpen from "./QuickOpen.vue";
 
 /**
  * Manta's own editor: a file tree, tabs and CodeMirror, on the workspace's files through the Core API (the same routes as the
@@ -26,6 +28,16 @@ const problem = ref("");
 const note = ref("");
 const saving = ref(false);
 const treeOn = ref(true);
+/** The sidebar shows the explorer or the search. */
+const side = ref<"files" | "search">("files");
+const quick = ref(false);
+const reveal = ref<{ path: string; line: number; n: number } | undefined>();
+/** Creating, moving and deleting files is the owner's at a computer; the daemon decides, this only hides what would be refused. */
+const canManage = computed(() => session.role === "owner");
+/** A name being typed: a new file or folder, or the new path of a renamed one. */
+const naming = ref<{ mode: "file" | "dir" | "rename"; value: string; from?: string } | null>(null);
+/** The folder last clicked in the tree: where a new file goes. */
+const focusDir = ref("");
 /** The workspace's changes against where it started (the agent's work), drawn inside the code and marked in the tree. */
 const diffFiles = ref<FileDiff[]>([]);
 const showChanges = ref(true);
@@ -86,8 +98,28 @@ async function openFile(path: string): Promise<void> {
   }
 }
 
+/** Opens the folders above `path` in the tree, so the file can be seen there. */
+async function expandTo(path: string): Promise<void> {
+  const next = new Set(open.value);
+  const parts = path.split("/").slice(0, -1);
+  for (let i = 1; i <= parts.length; i++) {
+    const dir = parts.slice(0, i).join("/");
+    next.add(dir);
+    if (!listings.value.has(dir)) await list(dir);
+  }
+  open.value = next;
+}
+
+async function openAt(path: string, line: number): Promise<void> {
+  quick.value = false;
+  await expandTo(path);
+  await openFile(path);
+  if (current.value === path) reveal.value = { path, line, n: (reveal.value?.n ?? 0) + 1 };
+}
+
 async function pick(r: { path: string; kind: FileEntry["kind"]; hidden: boolean }): Promise<void> {
-  if (r.kind === "dir") return void (await toggle(r.path));
+  if (r.kind === "dir") return void ((focusDir.value = r.path), await toggle(r.path));
+  focusDir.value = r.path.includes("/") ? r.path.slice(0, r.path.lastIndexOf("/")) : "";
   if (r.kind === "file" && !r.hidden) await openFile(r.path);
 }
 
@@ -139,6 +171,69 @@ function close(path: string): void {
   problem.value = "";
 }
 
+function startNew(mode: "file" | "dir"): void {
+  const dir = focusDir.value || (current.value?.includes("/") ? current.value.slice(0, current.value.lastIndexOf("/")) : "");
+  side.value = "files";
+  treeOn.value = true;
+  naming.value = { mode, value: dir ? `${dir}/` : "" };
+}
+function startRename(path: string): void {
+  naming.value = { mode: "rename", value: path, from: path };
+}
+async function submitName(): Promise<void> {
+  const n = naming.value;
+  if (!n) return;
+  const value = n.value.trim().replace(/^\/+/, "");
+  if (!value || value.endsWith("/") && n.mode !== "dir") return void (problem.value = "Type a name for the file.");
+  problem.value = "";
+  try {
+    if (n.mode === "rename" && n.from) {
+      const moved = await Api.moveFile(props.workspaceId, n.from, value);
+      const next = moveTabs(tabs.value, moved.from, moved.to, current.value);
+      tabs.value = next.tabs;
+      current.value = next.current;
+      open.value = new Set([...open.value].map((p) => (p === moved.from || p.startsWith(`${moved.from}/`) ? moved.to + p.slice(moved.from.length) : p)));
+      note.value = `Moved to ${moved.to}.`;
+    } else {
+      const made = await Api.createFile(props.workspaceId, value.replace(/\/+$/, ""), n.mode === "dir" ? "dir" : "file");
+      note.value = `Created ${made.path}.`;
+      naming.value = null;
+      await refreshTree();
+      void loadChanges();
+      await expandTo(made.kind === "file" ? made.path : `${made.path}/x`);
+      if (made.kind === "file") await openFile(made.path);
+      return;
+    }
+    naming.value = null;
+    await refreshTree();
+    void loadChanges();
+  } catch (e) {
+    problem.value = failure(e);
+  }
+}
+async function remove(path: string, kind: FileEntry["kind"]): Promise<void> {
+  const what = kind === "dir" ? `the folder ${path} and everything in it` : path;
+  if (!window.confirm(`Delete ${what}? This cannot be undone from Manta.`)) return;
+  try {
+    await Api.deleteFile(props.workspaceId, path);
+    const next = dropTabs(tabs.value, path, current.value);
+    tabs.value = next.tabs;
+    current.value = next.current;
+    note.value = `Deleted ${path}.`;
+    problem.value = "";
+    await refreshTree();
+    void loadChanges();
+  } catch (e) {
+    problem.value = failure(e);
+  }
+}
+
+function paneKey(e: KeyboardEvent): void {
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && !e.shiftKey && e.key.toLowerCase() === "p") return void (e.preventDefault(), (quick.value = true));
+  if (mod && e.shiftKey && e.key.toLowerCase() === "f") return void (e.preventDefault(), (treeOn.value = true), (side.value = "search"));
+}
+
 async function refreshTree(): Promise<void> {
   for (const dir of ["", ...open.value]) await list(dir);
 }
@@ -182,7 +277,7 @@ watch(() => props.workspaceId, () => {
 </script>
 
 <template>
-  <div class="own-editor" :class="{ 'tree-off': !treeOn }">
+  <div class="own-editor" :class="{ 'tree-off': !treeOn }" @keydown="paneKey">
     <aside v-if="treeOn" class="oe-tree" aria-label="Files">
       <details v-if="tabs.length" class="oe-opened" open>
         <summary class="oe-section">Opened editors</summary>
@@ -193,17 +288,41 @@ watch(() => props.workspaceId, () => {
           </li>
         </ul>
       </details>
-      <div class="oe-tree-head">
-        <span class="oe-section">Explorer</span>
-        <button type="button" class="link" title="Read the folders again" @click="refreshTree">Refresh</button>
+      <div class="oe-sides" role="tablist" aria-label="Sidebar">
+        <button type="button" role="tab" :aria-selected="side === 'files'" :class="{ on: side === 'files' }" @click="side = 'files'">Explorer</button>
+        <button type="button" role="tab" :aria-selected="side === 'search'" :class="{ on: side === 'search' }" title="Search in files (Ctrl Shift F)" @click="side = 'search'">Search</button>
+        <button type="button" class="oe-goto" title="Go to file (Ctrl P)" aria-label="Go to file" @click="quick = true">⌕</button>
       </div>
+      <EditorSearch v-if="side === 'search'" :workspace-id="props.workspaceId" @open="openAt" />
+      <template v-else>
+      <div class="oe-tree-head">
+        <span class="oe-section">Files</span>
+        <span class="oe-tree-actions">
+          <template v-if="canManage">
+            <button type="button" class="link" title="New file" aria-label="New file" @click="startNew('file')">+ File</button>
+            <button type="button" class="link" title="New folder" aria-label="New folder" @click="startNew('dir')">+ Folder</button>
+          </template>
+          <button type="button" class="link" title="Read the folders again" @click="refreshTree">Refresh</button>
+        </span>
+      </div>
+      <form v-if="naming" class="oe-name-form" @submit.prevent="submitName" @keydown.esc.stop="naming = null">
+        <label class="sr" for="oe-name">{{ naming.mode === "rename" ? "New path" : naming.mode === "dir" ? "New folder path" : "New file path" }}</label>
+        <input id="oe-name" v-model="naming.value" class="oe-name-input" type="text" :placeholder="naming.mode === 'dir' ? 'folder/name' : 'folder/name.ts'" autocomplete="off" spellcheck="false" autofocus />
+        <button type="submit" class="primary">{{ naming.mode === "rename" ? "Move" : "Create" }}</button>
+        <button type="button" @click="naming = null">Cancel</button>
+      </form>
       <ul role="tree">
-        <li v-for="r in rows" :key="r.path" role="treeitem" :aria-expanded="r.kind === 'dir' ? r.open : undefined">
-          <button type="button" class="oe-row" :class="{ on: r.path === current, dim: r.hidden || r.kind === 'link' }" :data-depth="Math.min(r.depth, 8)" :disabled="r.kind === 'link' || r.hidden" :title="r.hidden ? 'Hidden: looks like a secret' : r.path" @click="pick(r)">
+        <li v-for="r in rows" :key="r.path" class="oe-line" role="treeitem" :aria-expanded="r.kind === 'dir' ? r.open : undefined">
+          <button type="button" class="oe-row" :class="{ on: r.path === current, dim: r.hidden || r.kind === 'link' }" :data-depth="Math.min(r.depth, 8)" :disabled="r.kind === 'link' || r.hidden" :title="r.hidden ? 'Hidden: looks like a secret' : r.path" @click="pick(r)" @keydown.f2.prevent="canManage && startRename(r.path)" @keydown.delete.prevent="canManage && remove(r.path, r.kind)">
             <span class="oe-twist" aria-hidden="true">{{ r.kind === "dir" ? (r.open ? "▾" : "▸") : "" }}</span><svg v-if="r.kind === 'dir'" class="oe-folder" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.5 3.5h4l1.5 1.5h7v7.5h-12.5z" fill="currentColor" opacity="0.85" /></svg><span v-else class="oe-badge" :class="`tone-${badgeOf(r.name).tone}`" aria-hidden="true">{{ badgeOf(r.name).text }}</span><span class="oe-name">{{ r.name }}</span><span v-if="r.kind === 'file' && changed.files.has(r.path)" class="oe-chg" :class="`chg-${changed.files.get(r.path)}`" :title="`${changed.files.get(r.path)} by the agent`" role="img" :aria-label="changed.files.get(r.path)">{{ changed.files.get(r.path) === "added" ? "A" : changed.files.get(r.path) === "deleted" ? "D" : "M" }}</span><span v-else-if="r.kind === 'dir' && changed.dirs.has(r.path)" class="oe-chg chg-dir" title="Contains changes" role="img" aria-label="contains changes">●</span>
           </button>
+          <span v-if="canManage && !r.hidden && r.kind !== 'link'" class="oe-acts">
+            <button type="button" :aria-label="`Rename ${r.name}`" title="Rename or move (F2)" @click="startRename(r.path)">✎</button>
+            <button type="button" :aria-label="`Delete ${r.name}`" title="Delete (Delete key)" @click="remove(r.path, r.kind)">🗑</button>
+          </span>
         </li>
       </ul>
+      </template>
     </aside>
 
     <section class="oe-main" aria-label="Editor">
@@ -219,7 +338,7 @@ watch(() => props.workspaceId, () => {
       </nav>
       <p v-if="problem" class="error oe-msg" role="alert">{{ problem }} <button v-if="tab && problem.startsWith('This file changed')" type="button" class="link" @click="reload">Reload from disk</button></p>
       <div class="oe-body">
-        <CodeEditor v-if="tab" :model-value="tab.text" :path="tab.path" :readonly="readonly" :label="`Editing ${tab.path}`" :changes="drawn" @update:model-value="edited" @save="save" />
+        <CodeEditor v-if="tab" :model-value="tab.text" :path="tab.path" :readonly="readonly" :label="`Editing ${tab.path}`" :changes="drawn" :reveal="reveal" @update:model-value="edited" @save="save" />
         <p v-else class="muted pad" role="status">Pick a file on the left to open it.</p>
       </div>
       <div v-if="tab" class="oe-status muted small">
@@ -231,5 +350,6 @@ watch(() => props.workspaceId, () => {
         <button v-if="!readonly" type="button" class="primary" :disabled="saving || !isDirty(tab)" @click="save">{{ saving ? "Saving…" : "Save" }} <kbd>Ctrl S</kbd></button>
       </div>
     </section>
+    <QuickOpen v-if="quick" :workspace-id="props.workspaceId" @pick="openAt($event, 1)" @close="quick = false" />
   </div>
 </template>
