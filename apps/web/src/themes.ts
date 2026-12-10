@@ -1,6 +1,6 @@
 import { reactive } from "vue";
 
-export type ThemeId = "studio-dark" | "studio-light" | "manta-dark" | "manta-light" | "glass" | "acrylic" | "terminal-grid" | "everest" | "autumn" | "tokyo-purple";
+export type ThemeId = "studio-dark" | "studio-light" | "manta-dark" | "manta-light" | "glass" | "acrylic" | "terminal-grid" | "everest" | "autumn" | "tokyo-purple" | "obsidian";
 /** What the user picks: a theme, or "system" (Studio dark or light, following the device). */
 export type ThemeChoice = ThemeId | "system";
 
@@ -15,6 +15,7 @@ export const THEMES: ReadonlyArray<{ id: ThemeId; name: string; scheme: "dark" |
   { id: "everest", name: "Everest", scheme: "light", blurb: "Snow, mist and mountain blue." },
   { id: "autumn", name: "Autumn", scheme: "light", blurb: "Parchment, maple and evergreen." },
   { id: "tokyo-purple", name: "Tokyo Purple", scheme: "dark", blurb: "Night violet, in the JetBrains style." },
+  { id: "obsidian", name: "Obsidian", scheme: "dark", blurb: "All black, with a blue accent and an orange signal. The darkest one." },
 ];
 
 const KEY = "manta.theme";
