@@ -23,6 +23,10 @@ export const mantaTheme: Extension = [
     ".cm-matchingBracket, .cm-nonmatchingBracket": { outline: "1px solid var(--accent)", backgroundColor: "transparent" },
     ".cm-searchMatch": { backgroundColor: "var(--raised)", outline: "1px solid var(--attention)" },
     ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "var(--raised)", outline: "1px solid var(--accent)" },
+    // Problems: the squiggle and the gutter dot in the theme's danger colour; the tooltip like the other floating panels.
+    ".cm-lintRange-error": { backgroundImage: "none", textDecoration: "underline wavy var(--danger)", textUnderlineOffset: "2px" },
+    ".cm-lintRange-warning": { backgroundImage: "none", textDecoration: "underline wavy var(--attention)", textUnderlineOffset: "2px" },
+    ".cm-diagnostic": { padding: "3px 6px" },
     ".cm-panels": { backgroundColor: "var(--surface)", color: "var(--text)", borderColor: "var(--line)" },
     ".cm-panels-bottom": { borderTop: "1px solid var(--line)" },
     ".cm-panels-top": { borderBottom: "1px solid var(--line)" },

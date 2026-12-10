@@ -13,7 +13,7 @@ import { session } from "../src/state.ts";
 /** CodeMirror needs a real layout engine (it is tried in a real browser); the pane is tested against a stand-in with the same props and events. */
 const CodeEditor = defineComponent({
   props: { modelValue: String, readonly: Boolean, path: String, changes: Object, reveal: Object },
-  emits: ["update:modelValue", "save", "outline"],
+  emits: ["update:modelValue", "save", "outline", "problems"],
   setup: (props, { emit }) => () => h("textarea", { class: "stub", disabled: props.readonly, value: props.modelValue, onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLTextAreaElement).value) }),
 });
 const file = (path: string, over = {}) => ({ path, size: 5, text: `text of ${path}`, truncated: false, version: `v-${path}`, holder: "human" as const, ...over });
@@ -226,6 +226,19 @@ describe("EditorPane", () => {
     expect(w.findComponent(CodeEditor).props("reveal")).toMatchObject({ path: "README.md", line: 9 });
   });
 
+  it("lists the problems the editor sends, counts them, and jumps to one", async () => {
+    const w = await mountPane();
+    expect(w.find(".oe-problems").exists()).toBe(false);
+    await row(w, "README.md").trigger("click");
+    await flushPromises();
+    w.findComponent(CodeEditor).vm.$emit("problems", [{ from: 4, to: 5, line: 2, col: 3, severity: "error", message: "Syntax error: this is not valid here" }]);
+    await flushPromises();
+    expect(w.find(".oe-problems").text()).toContain("Syntax error");
+    expect(w.find(".oe-prob-count").text()).toBe("1 problem");
+    await w.find(".oe-problems button").trigger("click");
+    expect(w.findComponent(CodeEditor).props("reveal")).toMatchObject({ path: "README.md", line: 2 });
+  });
+
   it("shows the file's timeline when opened and a commit's patch in place of the file", async () => {
     const c = { hash: "a".repeat(40), short: "aaaaaaaa", author: "Ana", date: "2026-12-01T10:00:00Z", subject: "fix the greeting" };
     Api.history.mockResolvedValue({ commits: [c], truncated: false });
@@ -234,7 +247,7 @@ describe("EditorPane", () => {
     await row(w, "README.md").trigger("click");
     await flushPromises();
     expect(Api.history).not.toHaveBeenCalled(); // only when the section is opened
-    const d = w.findAll("details.oe-fold")[1]!;
+    const d = w.findAll("details.oe-fold")[2]!;
     (d.element as HTMLDetailsElement).open = true;
     await d.trigger("toggle");
     await flushPromises();

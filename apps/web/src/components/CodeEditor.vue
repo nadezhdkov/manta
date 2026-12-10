@@ -2,6 +2,7 @@
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from "@codemirror/language";
+import { linter, lintGutter } from "@codemirror/lint";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
@@ -10,6 +11,7 @@ import { changesExtension, setChanges } from "../lib/editor-changes.ts";
 import type { ChangeMarks } from "../lib/editor-diff.ts";
 import { loadLanguage } from "../lib/editor-lang.ts";
 import { outlineOf, type OutlineItem } from "../lib/editor-outline.ts";
+import { problemsOf, toDiagnostic, type Problem } from "../lib/editor-problems.ts";
 import { mantaTheme } from "../lib/editor-theme.ts";
 
 /**
@@ -18,7 +20,7 @@ import { mantaTheme } from "../lib/editor-theme.ts";
  * Written in the app's theme tokens (lib/editor-theme.ts), so a new theme repaints it with nothing to do here.
  */
 const props = defineProps<{ modelValue: string; path: string; readonly?: boolean; wrap?: boolean; label?: string; /** Go to a line of this file (a new `n` goes again). */ reveal?: { path: string; line: number; n: number }; /** Lines to draw as changed; leave out to keep what is drawn (moved along with the text). */ changes?: ChangeMarks }>();
-const emit = defineEmits<{ "update:modelValue": [string]; save: []; outline: [OutlineItem[]] }>();
+const emit = defineEmits<{ "update:modelValue": [string]; save: []; outline: [OutlineItem[]]; problems: [Problem[]] }>();
 
 const host = ref<HTMLElement | null>(null);
 let view: EditorView | null = null;
@@ -32,7 +34,7 @@ let known = "";
 let outlineTimer: ReturnType<typeof setTimeout> | undefined;
 const sendOutline = (): void => {
   clearTimeout(outlineTimer);
-  outlineTimer = setTimeout(() => view && emit("outline", outlineOf(view.state)), 250);
+  outlineTimer = setTimeout(() => view && (emit("outline", outlineOf(view.state)), emit("problems", problemsOf(view.state, shown))), 250);
 };
 
 const lockedFor = (ro: boolean | undefined): Extension => [EditorState.readOnly.of(!!ro), EditorView.editable.of(!ro)];
@@ -65,6 +67,8 @@ function create(path: string, doc: string): EditorState {
         sendOutline();
       }),
       changesExtension,
+      lintGutter(),
+      linter((v) => problemsOf(v.state, path).map(toDiagnostic), { delay: 400 }),
       EditorState.tabSize.of(2),
       mantaTheme,
       lang.of([]),

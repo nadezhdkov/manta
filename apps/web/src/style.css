@@ -787,3 +787,13 @@ button, .button { border-radius: 8px; }
 .oe-outline .muted { margin-left: auto; }
 .oe-timeline button { flex-direction: column; gap: 0.05rem; align-items: flex-start; }
 .oe-patch-bar { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.3rem 0.75rem; border-bottom: 1px solid var(--line); font-size: 0.8rem; }
+.oe-count { margin-left: 0.3rem; padding: 0 0.4rem; border-radius: 999px; background: var(--danger); color: var(--on-accent); font-size: 0.68rem; }
+.oe-problems { list-style: none; margin: 0; padding: 0 0 0.3rem; max-height: 12rem; overflow: auto; }
+.oe-problems button { display: flex; align-items: baseline; gap: 0.4rem; width: 100%; text-align: left; border: 0; border-radius: 0; background: transparent; color: var(--text); min-height: 0; padding: 0.15rem 0.75rem; font-size: 0.8rem; }
+.oe-problems button:hover { background: var(--raised); }
+.oe-problems .sev-error .oe-kind { color: var(--danger); } .oe-problems .sev-warning .oe-kind { color: var(--attention); }
+.oe-problems .muted { margin-left: auto; }
+.oe-prob-count { color: var(--danger); }
+/* The status bar gives way in its text, never in the Save button. */
+.oe-status > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.oe-status .primary { flex: none; margin-left: auto; }

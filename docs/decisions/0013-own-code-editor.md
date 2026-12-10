@@ -76,3 +76,14 @@ Python, headings of Markdown; other languages list nothing yet. **Timeline** lis
 route `GET /api/workspaces/:id/history` needs the same read permission as a file, accepts only a hex commit id (never an option),
 and keeps a secret-looking file's history from a phone. Not done: restoring a file from a commit, a diff against the working copy
 per commit, outlines for more languages, Problems and language servers (E5).
+
+## Update, 2026-12-09: E5 (first part), Problems from the grammar, not from a language server
+
+The owner allowed `@codemirror/lint` 6.9.8 (MIT, exact version). Done: squiggles and a gutter dot in the code, and a **Problems**
+section under the tree with a count in the status bar, for the **open file** only. What is reported is what the editor can know
+alone: JSON that does not parse (the parser's message, at its position) and, for every other language, the places where its grammar
+could not read the text ("Syntax error"). It is **not** type checking and **not** lint rules, and the panel says so.
+**Not done, and still the next step:** language servers (TypeScript first: completion, hover, go to definition, real diagnostics),
+which need a server per workspace, a new dependency (`typescript-language-server` or the `typescript` package) and a policy and
+resource decision; problems for the whole workspace rather than the open file.
+
