@@ -6,6 +6,8 @@ import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { changesExtension, setChanges } from "../lib/editor-changes.ts";
+import type { ChangeMarks } from "../lib/editor-diff.ts";
 import { loadLanguage } from "../lib/editor-lang.ts";
 import { mantaTheme } from "../lib/editor-theme.ts";
 
@@ -14,7 +16,7 @@ import { mantaTheme } from "../lib/editor-theme.ts";
  * so going back to a tab keeps its undo history and cursor. The parent owns the text (`modelValue`) and the saving.
  * Written in the app's theme tokens (lib/editor-theme.ts), so a new theme repaints it with nothing to do here.
  */
-const props = defineProps<{ modelValue: string; path: string; readonly?: boolean; wrap?: boolean; label?: string }>();
+const props = defineProps<{ modelValue: string; path: string; readonly?: boolean; wrap?: boolean; label?: string; /** Lines to draw as changed; leave out to keep what is drawn (moved along with the text). */ changes?: ChangeMarks }>();
 const emit = defineEmits<{ "update:modelValue": [string]; save: [] }>();
 
 const host = ref<HTMLElement | null>(null);
@@ -54,6 +56,7 @@ function create(path: string, doc: string): EditorState {
         known = u.state.doc.toString();
         emit("update:modelValue", known);
       }),
+      changesExtension,
       EditorState.tabSize.of(2),
       mantaTheme,
       lang.of([]),
@@ -76,7 +79,7 @@ function show(path: string): void {
   const state = stored && stored.doc.toString() === props.modelValue ? stored : create(path, props.modelValue);
   view.setState(state);
   // A kept state may have been made before the lock or the wrapping changed.
-  view.dispatch({ effects: [locked.reconfigure(lockedFor(props.readonly)), wrapping.reconfigure(wrapFor(props.wrap))] });
+  view.dispatch({ effects: [locked.reconfigure(lockedFor(props.readonly)), wrapping.reconfigure(wrapFor(props.wrap)), ...(props.changes ? [setChanges.of(props.changes)] : [])] });
   known = props.modelValue;
 }
 
@@ -108,6 +111,7 @@ watch(() => props.modelValue, (text) => {
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
   known = text;
 });
+watch(() => props.changes, (marks) => marks && view?.dispatch({ effects: setChanges.of(marks) }));
 watch(() => props.readonly, (ro) => view?.dispatch({ effects: locked.reconfigure(lockedFor(ro)) }));
 watch(() => props.wrap, (on) => view?.dispatch({ effects: wrapping.reconfigure(wrapFor(on)) }));
 

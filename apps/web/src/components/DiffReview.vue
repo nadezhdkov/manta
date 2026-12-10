@@ -5,7 +5,7 @@ import type { DiffLine, FileDiff, WorkspaceDiff } from "../api/types.ts";
 import { commentsAt, loadComments, makeComment, saveComments, type ReviewComment } from "../lib/review.ts";
 import { onLiveEvent } from "../state.ts";
 
-const props = defineProps<{ workspaceId: string; /** An agent is working in this workspace: notes wait until it stops. */ busy?: boolean }>();
+const props = defineProps<{ workspaceId: string; /** A file to show first (the editor's "View diff"). */ file?: string; /** An agent is working in this workspace: notes wait until it stops. */ busy?: boolean }>();
 const emit = defineEmits<{ sent: [runName: string] }>();
 const diff = ref<WorkspaceDiff>();
 const problem = ref("");
@@ -14,6 +14,8 @@ const selected = ref("");
 const comments = ref<ReviewComment[]>(loadComments(props.workspaceId));
 /** Where the open comment box is, and what is typed in it. */
 const composing = reactive<{ file: string; side: "old" | "new"; line: number; text: string } | { file: ""; side: "new"; line: 0; text: "" }>({ file: "", side: "new", line: 0, text: "" });
+
+watch(() => props.file, (f) => f && (selected.value = f));
 
 const files = computed(() => diff.value?.files ?? []);
 const current = computed<FileDiff | undefined>(() => files.value.find((f) => f.path === selected.value) ?? files.value[0]);
@@ -25,7 +27,8 @@ async function load(): Promise<void> {
   try {
     diff.value = await Api.diff(props.workspaceId);
     problem.value = "";
-    if (!files.value.some((f) => f.path === selected.value)) selected.value = files.value[0]?.path ?? "";
+    if (props.file && files.value.some((f) => f.path === props.file)) selected.value = props.file;
+    else if (!files.value.some((f) => f.path === selected.value)) selected.value = files.value[0]?.path ?? "";
   } catch (e) {
     problem.value = e instanceof Error ? e.message : "could not load the changes";
   } finally {

@@ -43,7 +43,7 @@ drawn inside the code, terminal below, agents panel on the right). Only the layo
 Stages (each its own pull request, in this order):
 
 - **E1, in this pull request:** polish. Tabs, file badges, breadcrumb, *Opened editors*, a search panel in the theme, no font ligatures.
-- **E2:** the agent's changes inside the code: lines added and removed drawn in the editor from the workspace diff, a gutter mark,
+- **E2 (done in its own pull request):** the agent's changes inside the code: lines added and removed drawn in the editor from the workspace diff, a gutter mark,
   "view diff". The most valuable piece, because it joins the editor to the Review screen.
 - **E3:** file operations (new, rename, delete, move; policy and events for each), search across files, quick open (Ctrl P).
 - **E4:** Outline (symbols of the open file) and Timeline (the file's git history).
