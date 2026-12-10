@@ -305,3 +305,35 @@ export async function searchText(root: string, query: unknown, opts: { caseSensi
   }
   return { hits: hits.slice(0, MAX_HITS), truncated: hits.length > MAX_HITS };
 }
+
+export type FileCommit = { hash: string; short: string; author: string; date: string; subject: string };
+export const MAX_HISTORY = 50;
+const REV = /^[0-9a-f]{7,40}$/;
+
+/** The commits that touched a file, newest first (renames followed). Empty for a file git does not know. */
+export async function fileHistory(root: string, path: unknown, opts: { phone?: boolean } = {}): Promise<{ commits: FileCommit[]; truncated: boolean }> {
+  const rel = cleanPath(path);
+  if (opts.phone && looksSecret(basename(rel))) throw new FileError("hidden_file", "this file looks like it holds a secret, so it is not shown on a phone");
+  const rootReal = realpathSync(root);
+  // %x1f / %x1e separate fields and records, so a subject can hold anything.
+  const out = await gitStatus(rootReal, ["log", "--follow", `-n${MAX_HISTORY + 1}`, "--no-color", "--format=%H%x1f%an%x1f%aI%x1f%s%x1e", "--", rel]);
+  if (out.code !== 0) return { commits: [], truncated: false };
+  const rows = out.stdout.split("\x1e").map((r) => r.trim()).filter(Boolean);
+  const commits = rows.slice(0, MAX_HISTORY).map((r) => {
+    const [hash = "", author = "", date = "", subject = ""] = r.split("\x1f");
+    return { hash, short: hash.slice(0, 8), author, date, subject: subject.slice(0, 200) };
+  });
+  return { commits, truncated: rows.length > MAX_HISTORY };
+}
+
+/** What one commit did to one file, as a unified diff text (capped like a file read). */
+export async function fileCommitPatch(root: string, path: unknown, rev: unknown, opts: { phone?: boolean } = {}): Promise<{ patch: string; truncated: boolean }> {
+  const rel = cleanPath(path);
+  if (typeof rev !== "string" || !REV.test(rev)) throw new FileError("bad_query", "that is not a commit id");
+  if (opts.phone && looksSecret(basename(rel))) throw new FileError("hidden_file", "this file looks like it holds a secret, so it is not shown on a phone");
+  const rootReal = realpathSync(root);
+  const out = await gitStatus(rootReal, ["show", "--no-color", "--format=", "--no-ext-diff", "--no-textconv", rev, "--", rel]);
+  if (out.code !== 0) throw new FileError("not_found", "no such commit");
+  const truncated = out.stdout.length > MAX_READ_BYTES;
+  return { patch: truncated ? out.stdout.slice(0, MAX_READ_BYTES) : out.stdout, truncated };
+}

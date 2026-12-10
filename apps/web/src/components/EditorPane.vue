@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Api, ApiError } from "../api/client.ts";
-import type { FileDiff, FileEntry } from "../api/types.ts";
+import type { FileCommit, FileDiff, FileEntry } from "../api/types.ts";
+import type { OutlineItem } from "../lib/editor-outline.ts";
 import { changedTree, hasMarks, marksOf, NO_MARKS, type ChangeMarks } from "../lib/editor-diff.ts";
 import { badgeOf, crumbsOf } from "../lib/file-badge.ts";
 import { baseName, closeTab, dropTabs, isDirty, labels, moveTabs, openTab, saveProblem, tabFrom, type Tab } from "../lib/editor-tabs.ts";
@@ -49,6 +50,43 @@ const drawn = computed<ChangeMarks | undefined>(() => (!showChanges.value ? NO_M
 
 const rows = computed(() => treeRows(listings.value, open.value));
 const tab = computed(() => tabs.value.find((t) => t.path === current.value) ?? null);
+
+// Outline (sent by the editor once the text settles) and Timeline (the file's commits), the two sections under the tree.
+const outlineAll = ref<OutlineItem[]>([]);
+const outline = computed(() => (tab.value ? outlineAll.value : []));
+const goToLine = (line: number): void => void (current.value && (reveal.value = { path: current.value, line, n: (reveal.value?.n ?? 0) + 1 }));
+const timelineOn = ref(false);
+const commits = ref<FileCommit[]>([]);
+const commitsMore = ref(false);
+const timelineProblem = ref("");
+/** A commit's patch for the open file, shown in place of the file until closed. */
+const patch = ref<{ path: string; commit: FileCommit; text: string; truncated: boolean } | null>(null);
+async function loadTimeline(): Promise<void> {
+  const path = current.value;
+  commits.value = [];
+  timelineProblem.value = "";
+  if (!timelineOn.value || !path) return;
+  try {
+    const out = await Api.history(props.workspaceId, path);
+    if (current.value !== path) return;
+    commits.value = out.commits;
+    commitsMore.value = out.truncated;
+  } catch (e) {
+    timelineProblem.value = failure(e);
+  }
+}
+async function showCommit(c: FileCommit): Promise<void> {
+  const path = current.value;
+  if (!path) return;
+  try {
+    const out = await Api.commitPatch(props.workspaceId, path, c.hash);
+    patch.value = { path, commit: c, text: out.patch || "(this commit did not change the text of the file)", truncated: out.truncated };
+  } catch (e) {
+    timelineProblem.value = failure(e);
+  }
+}
+watch(current, () => ((patch.value = null), void loadTimeline()));
+watch(timelineOn, () => void loadTimeline());
 const names = computed(() => labels(tabs.value));
 const readonly = computed(() => !session.edit || !tab.value || tab.value.truncated || tab.value.holder === "agent");
 const why = computed(() =>
@@ -322,6 +360,22 @@ watch(() => props.workspaceId, () => {
           </span>
         </li>
       </ul>
+      <details class="oe-fold" open>
+        <summary>Outline</summary>
+        <p v-if="!outline.length" class="muted small oe-msg">{{ tab ? "Nothing to list for this file." : "Open a file." }}</p>
+        <ul v-else class="oe-outline">
+          <li v-for="(o, i) in outline" :key="i"><button type="button" :class="`k-${o.kind}`" :data-depth="o.depth" @click="goToLine(o.line)"><span class="oe-kind" aria-hidden="true">{{ o.kind === "class" ? "C" : o.kind === "heading" ? "#" : o.kind === "type" ? "T" : o.kind === "method" ? "m" : "ƒ" }}</span>{{ o.name }}<span class="muted small">{{ o.line }}</span></button></li>
+        </ul>
+      </details>
+      <details class="oe-fold" :open="timelineOn" @toggle="timelineOn = ($event.target as HTMLDetailsElement).open">
+        <summary>Timeline</summary>
+        <p v-if="timelineProblem" class="error oe-msg" role="alert">{{ timelineProblem }}</p>
+        <p v-else-if="!commits.length" class="muted small oe-msg">{{ tab ? "No commits touch this file yet." : "Open a file." }}</p>
+        <ul v-else class="oe-timeline">
+          <li v-for="c in commits" :key="c.hash"><button type="button" :aria-pressed="patch?.commit.hash === c.hash" :title="`${c.hash}\n${c.author}, ${c.date}`" @click="showCommit(c)">{{ c.subject }}<span class="muted small">{{ c.short }} · {{ c.author }} · {{ c.date.slice(0, 10) }}</span></button></li>
+        </ul>
+        <p v-if="commitsMore" class="muted small oe-msg">Only the latest commits are listed.</p>
+      </details>
       </template>
     </aside>
 
@@ -338,7 +392,12 @@ watch(() => props.workspaceId, () => {
       </nav>
       <p v-if="problem" class="error oe-msg" role="alert">{{ problem }} <button v-if="tab && problem.startsWith('This file changed')" type="button" class="link" @click="reload">Reload from disk</button></p>
       <div class="oe-body">
-        <CodeEditor v-if="tab" :model-value="tab.text" :path="tab.path" :readonly="readonly" :label="`Editing ${tab.path}`" :changes="drawn" :reveal="reveal" @update:model-value="edited" @save="save" />
+        <template v-if="patch">
+          <div class="oe-patch-bar"><span>{{ patch.commit.short }} · {{ patch.commit.subject }}</span><button type="button" class="link" @click="patch = null">Back to the file</button></div>
+          <CodeEditor :model-value="patch.text" :path="`${patch.path}@${patch.commit.short}.diff`" readonly :label="`Changes in ${patch.commit.short}`" />
+          <p v-if="patch.truncated" class="muted small oe-msg">The patch is cut at 256 KiB.</p>
+        </template>
+        <CodeEditor v-else-if="tab" :model-value="tab.text" :path="tab.path" :readonly="readonly" :label="`Editing ${tab.path}`" :changes="drawn" :reveal="reveal" @update:model-value="edited" @save="save" @outline="outlineAll = $event" />
         <p v-else class="muted pad" role="status">Pick a file on the left to open it.</p>
       </div>
       <div v-if="tab" class="oe-status muted small">

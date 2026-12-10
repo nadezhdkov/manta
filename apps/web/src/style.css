@@ -777,3 +777,13 @@ button, .button { border-radius: 8px; }
 .oe-quick-row.on { background: var(--bg); color: var(--accent); }
 .oe-quick .muted { padding: 0 0.9rem; }
 .oe-status { flex-wrap: nowrap; overflow: hidden; } .oe-status > *, .oe-status .link, .oe-status .primary { white-space: nowrap; flex: none; }
+.oe-fold { border-top: 1px solid var(--line); }
+.oe-fold > summary { cursor: pointer; padding: 0.35rem 0.75rem; font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.oe-outline, .oe-timeline { list-style: none; margin: 0; padding: 0 0 0.4rem; max-height: 14rem; overflow: auto; }
+.oe-outline button, .oe-timeline button { display: flex; align-items: baseline; gap: 0.4rem; width: 100%; text-align: left; border: 0; border-radius: 0; background: transparent; color: var(--text); min-height: 0; padding: 0.15rem 0.75rem; font-size: 0.8rem; }
+.oe-outline button:hover, .oe-timeline button:hover, .oe-timeline button[aria-pressed="true"] { background: var(--raised); }
+.oe-outline button[data-depth="1"] { padding-left: 1.4rem; } .oe-outline button[data-depth="2"] { padding-left: 2.1rem; } .oe-outline button[data-depth="3"] { padding-left: 2.8rem; }
+.oe-kind { flex: none; width: 1.1em; text-align: center; color: var(--accent); font-family: var(--mono); font-size: 0.72rem; }
+.oe-outline .muted { margin-left: auto; }
+.oe-timeline button { flex-direction: column; gap: 0.05rem; align-items: flex-start; }
+.oe-patch-bar { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.3rem 0.75rem; border-bottom: 1px solid var(--line); font-size: 0.8rem; }

@@ -3,7 +3,7 @@
 import { basename, isAbsolute } from "node:path";
 import { isTerminalRun, newId, type Actor, type MantaEvent } from "@manta/contracts";
 import { OrchestratorError } from "@manta/orchestrator";
-import { FileError, GitError, createEntry, deleteEntry, listDir, listPaths, readText, renameEntry, searchText, toplevel, workspaceDiff, writeText } from "@manta/runner";
+import { FileError, GitError, createEntry, deleteEntry, fileCommitPatch, fileHistory, listDir, listPaths, readText, renameEntry, searchText, toplevel, workspaceDiff, writeText } from "@manta/runner";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { z } from "zod";
 import { TerminalError } from "@manta/terminal";
@@ -449,6 +449,19 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     const q = req.query as { q?: string; case?: string };
     try {
       return await searchText(ws.path, q.q, { caseSensitive: q.case === "1", phone: isPhone(req) });
+    } catch (err) {
+      return fileFailure(err);
+    }
+  });
+
+  // A file's history (E4): the commits that touched it, and what one of them did to it. Read-only.
+  app.get("/api/workspaces/:id/history", async (req) => {
+    const ws = workspaceOf(req);
+    allow(req, "workspace.file.read", ws.id);
+    const q = req.query as { path?: string; rev?: string };
+    try {
+      if (q.rev !== undefined) return await fileCommitPatch(ws.path, q.path, q.rev, { phone: isPhone(req) });
+      return await fileHistory(ws.path, q.path, { phone: isPhone(req) });
     } catch (err) {
       return fileFailure(err);
     }

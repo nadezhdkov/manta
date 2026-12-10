@@ -9,6 +9,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { changesExtension, setChanges } from "../lib/editor-changes.ts";
 import type { ChangeMarks } from "../lib/editor-diff.ts";
 import { loadLanguage } from "../lib/editor-lang.ts";
+import { outlineOf, type OutlineItem } from "../lib/editor-outline.ts";
 import { mantaTheme } from "../lib/editor-theme.ts";
 
 /**
@@ -17,7 +18,7 @@ import { mantaTheme } from "../lib/editor-theme.ts";
  * Written in the app's theme tokens (lib/editor-theme.ts), so a new theme repaints it with nothing to do here.
  */
 const props = defineProps<{ modelValue: string; path: string; readonly?: boolean; wrap?: boolean; label?: string; /** Go to a line of this file (a new `n` goes again). */ reveal?: { path: string; line: number; n: number }; /** Lines to draw as changed; leave out to keep what is drawn (moved along with the text). */ changes?: ChangeMarks }>();
-const emit = defineEmits<{ "update:modelValue": [string]; save: [] }>();
+const emit = defineEmits<{ "update:modelValue": [string]; save: []; outline: [OutlineItem[]] }>();
 
 const host = ref<HTMLElement | null>(null);
 let view: EditorView | null = null;
@@ -27,6 +28,12 @@ const locked = new Compartment();
 const wrapping = new Compartment();
 /** The text we last put into / got from the editor, to tell a change from outside from our own echo. */
 let known = "";
+/** The outline is sent a moment after the text or the language settles, not on every key. */
+let outlineTimer: ReturnType<typeof setTimeout> | undefined;
+const sendOutline = (): void => {
+  clearTimeout(outlineTimer);
+  outlineTimer = setTimeout(() => view && emit("outline", outlineOf(view.state)), 250);
+};
 
 const lockedFor = (ro: boolean | undefined): Extension => [EditorState.readOnly.of(!!ro), EditorView.editable.of(!ro)];
 const wrapFor = (on: boolean | undefined): Extension => (on ? EditorView.lineWrapping : []);
@@ -55,6 +62,7 @@ function create(path: string, doc: string): EditorState {
         if (!u.docChanged) return;
         known = u.state.doc.toString();
         emit("update:modelValue", known);
+        sendOutline();
       }),
       changesExtension,
       EditorState.tabSize.of(2),
@@ -66,7 +74,7 @@ function create(path: string, doc: string): EditorState {
   });
   void loadLanguage(path).then((ext) => {
     if (!ext) return;
-    if (view && props.path === path) view.dispatch({ effects: lang.reconfigure(ext) });
+    if (view && props.path === path) (view.dispatch({ effects: lang.reconfigure(ext) }), sendOutline());
     else if (states.has(path)) states.set(path, states.get(path)!.update({ effects: lang.reconfigure(ext) }).state);
   }, () => {});
   return state;
@@ -81,6 +89,7 @@ function show(path: string): void {
   // A kept state may have been made before the lock or the wrapping changed.
   view.dispatch({ effects: [locked.reconfigure(lockedFor(props.readonly)), wrapping.reconfigure(wrapFor(props.wrap)), ...(props.changes ? [setChanges.of(props.changes)] : [])] });
   known = props.modelValue;
+  sendOutline();
 }
 
 onMounted(() => {
@@ -95,6 +104,7 @@ onMounted(() => {
   reveal();
 });
 onBeforeUnmount(() => {
+  clearTimeout(outlineTimer);
   view?.destroy();
   view = null;
   states.clear();

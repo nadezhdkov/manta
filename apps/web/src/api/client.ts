@@ -1,4 +1,4 @@
-import type { AgentHealth, ConnectInfo, DirListing, RepoSuggestion, FileListing, FileSaved, FileText, SearchResult, PushInfo, UsageOverview, Approval, ChatTurn, Device, FlowDef, Me, Project, Run, RunDetail, MantaEvent, Workspace, TerminalInfo, WorkspaceDiff } from "./types.ts";
+import type { AgentHealth, ConnectInfo, DirListing, RepoSuggestion, FileListing, FileSaved, FileText, SearchResult, FileCommit, PushInfo, UsageOverview, Approval, ChatTurn, Device, FlowDef, Me, Project, Run, RunDetail, MantaEvent, Workspace, TerminalInfo, WorkspaceDiff } from "./types.ts";
 
 const KEY = "manta.token";
 
@@ -92,6 +92,8 @@ export const Api = {
   moveFile: (workspaceId: string, from: string, to: string) => api<{ from: string; to: string }>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/files/move`, { from, to }),
   deleteFile: (workspaceId: string, path: string) => api<{ path: string; kind: "file" | "dir" }>("DELETE", `/api/workspaces/${encodeURIComponent(workspaceId)}/file?path=${encodeURIComponent(path)}`),
   paths: (workspaceId: string) => api<{ paths: string[]; truncated: boolean }>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/paths`),
+  history: (workspaceId: string, path: string) => api<{ commits: FileCommit[]; truncated: boolean }>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/history?path=${encodeURIComponent(path)}`),
+  commitPatch: (workspaceId: string, path: string, rev: string) => api<{ patch: string; truncated: boolean }>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/history?path=${encodeURIComponent(path)}&rev=${encodeURIComponent(rev)}`),
   search: (workspaceId: string, q: string, caseSensitive: boolean) => api<SearchResult>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/search?q=${encodeURIComponent(q)}${caseSensitive ? "&case=1" : ""}`),
   terminals: (workspaceId: string) => api<TerminalInfo[]>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/terminals`),
   openTerminal: (workspaceId: string, cols: number, rows: number) => api<TerminalInfo>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/terminals`, { cols, rows }),
