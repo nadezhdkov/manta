@@ -15,7 +15,7 @@ export const THEMES: ReadonlyArray<{ id: ThemeId; name: string; scheme: "dark" |
   { id: "everest", name: "Everest", scheme: "light", blurb: "Snow, mist and mountain blue." },
   { id: "autumn", name: "Autumn", scheme: "light", blurb: "Parchment, maple and evergreen." },
   { id: "tokyo-purple", name: "Tokyo Purple", scheme: "dark", blurb: "Night violet, in the JetBrains style." },
-  { id: "obsidian", name: "Obsidian", scheme: "dark", blurb: "Near black, with a blue accent and an orange signal. The darkest one." },
+  { id: "obsidian", name: "Obsidian", scheme: "dark", blurb: "All black, with a blue accent and an orange signal. The darkest one." },
 ];
 
 const KEY = "manta.theme";
