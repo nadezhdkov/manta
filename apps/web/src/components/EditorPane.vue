@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { Api, ApiError } from "../api/client.ts";
 import type { FileCommit, FileDiff, FileEntry } from "../api/types.ts";
 import type { OutlineItem } from "../lib/editor-outline.ts";
+import type { Problem } from "../lib/editor-problems.ts";
 import { changedTree, hasMarks, marksOf, NO_MARKS, type ChangeMarks } from "../lib/editor-diff.ts";
 import { badgeOf, crumbsOf } from "../lib/file-badge.ts";
 import { baseName, closeTab, dropTabs, isDirty, labels, moveTabs, openTab, saveProblem, tabFrom, type Tab } from "../lib/editor-tabs.ts";
@@ -54,6 +55,8 @@ const tab = computed(() => tabs.value.find((t) => t.path === current.value) ?? n
 // Outline (sent by the editor once the text settles) and Timeline (the file's commits), the two sections under the tree.
 const outlineAll = ref<OutlineItem[]>([]);
 const outline = computed(() => (tab.value ? outlineAll.value : []));
+const problemsAll = ref<Problem[]>([]);
+const problems = computed(() => (tab.value && !patch.value ? problemsAll.value : []));
 const goToLine = (line: number): void => void (current.value && (reveal.value = { path: current.value, line, n: (reveal.value?.n ?? 0) + 1 }));
 const timelineOn = ref(false);
 const commits = ref<FileCommit[]>([]);
@@ -361,6 +364,14 @@ watch(() => props.workspaceId, () => {
         </li>
       </ul>
       <details class="oe-fold" open>
+        <summary>Problems <span v-if="problems.length" class="oe-count" role="status">{{ problems.length }}</span></summary>
+        <p v-if="!problems.length" class="muted small oe-msg">{{ tab ? "No syntax problems in this file." : "Open a file." }}</p>
+        <ul v-else class="oe-problems">
+          <li v-for="(p, i) in problems" :key="i"><button type="button" :class="`sev-${p.severity}`" @click="goToLine(p.line)"><span class="oe-kind" aria-hidden="true">{{ p.severity === "error" ? "●" : "▲" }}</span>{{ p.message }}<span class="muted small">{{ p.line }}:{{ p.col }}</span></button></li>
+        </ul>
+        <p class="muted small oe-msg">Syntax only: type errors and lint rules need a language server.</p>
+      </details>
+      <details class="oe-fold" open>
         <summary>Outline</summary>
         <p v-if="!outline.length" class="muted small oe-msg">{{ tab ? "Nothing to list for this file." : "Open a file." }}</p>
         <ul v-else class="oe-outline">
@@ -397,11 +408,11 @@ watch(() => props.workspaceId, () => {
           <CodeEditor :model-value="patch.text" :path="`${patch.path}@${patch.commit.short}.diff`" readonly :label="`Changes in ${patch.commit.short}`" />
           <p v-if="patch.truncated" class="muted small oe-msg">The patch is cut at 256 KiB.</p>
         </template>
-        <CodeEditor v-else-if="tab" :model-value="tab.text" :path="tab.path" :readonly="readonly" :label="`Editing ${tab.path}`" :changes="drawn" :reveal="reveal" @update:model-value="edited" @save="save" @outline="outlineAll = $event" />
+        <CodeEditor v-else-if="tab" :model-value="tab.text" :path="tab.path" :readonly="readonly" :label="`Editing ${tab.path}`" :changes="drawn" :reveal="reveal" @update:model-value="edited" @save="save" @outline="outlineAll = $event" @problems="problemsAll = $event" />
         <p v-else class="muted pad" role="status">Pick a file on the left to open it.</p>
       </div>
       <div v-if="tab" class="oe-status muted small">
-        <span>{{ tab.path }}</span><span>{{ language }}</span>
+        <span>{{ tab.path }}</span><span>{{ language }}</span><span v-if="problems.length" class="oe-prob-count" role="status">{{ problems.length }} {{ problems.length === 1 ? "problem" : "problems" }}</span>
         <span v-if="fileChange && hasMarks(marks)" class="oe-changes"><span class="chg-add">+{{ fileChange.additions }}</span> <span class="chg-del">−{{ fileChange.deletions }}</span>
           <button type="button" class="link" :aria-pressed="showChanges" @click="showChanges = !showChanges">{{ showChanges ? "Hide changes" : "Show changes" }}</button>
           <button type="button" class="link" @click="emit('review', tab.path)">View diff</button></span>
