@@ -53,6 +53,7 @@ The user picks a theme in Settings (saved on that device only); "System" is **St
 | Everest | light | palette from the owner (Summit Snow, Morning Mist, Mountain Blue...); text, line and muted derived |
 | Autumn | light | palette from the owner (Parchment, Pale Birch, Maple Rust...); text, line and muted derived |
 | Tokyo Purple | dark | **approximated** from a screenshot of the JetBrains theme, not its published values |
+| Obsidian | dark | near black (`#050608`), blue accent, orange signal; **approximated** from a reference screenshot the owner shared (2026-12-09) |
 
 Where an owner-given color is too light to read as text (Everest's Sunrise Flame, Autumn's Harvest Gold) the `attention`
 token is a darker derivative and the original stays as `--signal`. Each theme also has `--syn-*` code colors for the editor

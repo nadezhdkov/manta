@@ -81,6 +81,17 @@
   --shadow: 0 6px 24px rgb(0 0 0 / 0.45);
   color-scheme: dark;
 }
+/* Obsidian: near black, for contrast with the light themes. Palette read from a reference screenshot the owner shared
+   (ink background, blue accent, an orange signal); approximated, not taken from any published theme. */
+[data-theme="obsidian"] {
+  --bg: #050608; --surface: #0a0b0e; --raised: #14161b; --line: #1b1e25;
+  --text: #d9dce2; --muted: #7f8794;
+  --accent: #6aa5ff; --accent-deep: #4b8cf0; --on-accent: #06101f;
+  --attention: #f59e42; --danger: #ff6b7a; --ok: #4ade80; --signal: #ff8a3d;
+  --syn-keyword: #9a8cff; --syn-string: #f2b880; --syn-fn: #5fd4c4; --syn-var: #d9dce2; --syn-type: #62b0ff; --syn-comment: #636c79;
+  --shadow: 0 8px 30px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}
 /* Glass (style B): teal water seen through frosted panels. Surfaces become translucent in the rules below. */
 [data-theme="glass"] {
   --bg: #08222d; --surface: #0f3340; --raised: #164251; --line: #2a5566;
