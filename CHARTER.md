@@ -17,8 +17,8 @@ It joins three things that today live in different tools:
    review → draft PR), with a policy, budgets, approvals and a full event log.
 2. **The workbench** (from Orca): every run and every manual task is a workspace with its own git worktree, terminals,
    agent chat, diff review and source control, on this machine or on a remote one.
-3. **The editor** (from VS Code): any workspace opens in a real VS Code in the browser, to read code, fix a line or
-   watch an agent edit it live.
+3. **The editor** (Manta's own, on CodeMirror 6; VS Code was dropped, [ADR 0013](docs/decisions/0013-own-code-editor.md)):
+   any workspace opens in the browser, to read code, fix a line or watch an agent edit it live.
 
 All three are served by one daemon and reached from a browser, an installed app on the phone, or a terminal.
 

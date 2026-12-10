@@ -84,11 +84,7 @@ describe("what only the owner may do", () => {
     expect(decide(phone, "terminal.use", { deviceEdit: true })).toBe("deny");
   });
 
-  it("lets the owner open a code editor from a keyboard, not an agent or a phone", () => {
-    expect(decide(user, "code.open")).toBe("allow");
-    expect(decide(phone, "code.open")).toBe("deny");
-    expect(decide(agent, "code.open")).toBe("deny");
-    expect(decide(system, "code.open")).toBe("deny");
+  it("lets the owner open a terminal from a keyboard, not an agent or a phone", () => {
     for (const action of ["terminal.open", "terminal.use"]) {
       expect(decide(user, action)).toBe("allow");
       expect(decide(phone, action)).toBe("deny");
@@ -101,16 +97,12 @@ describe("what only the owner may do", () => {
       expect(decide(phone, action, { deviceTerminal: false })).toBe("deny");
       expect(decide(agent, action, { deviceTerminal: true })).toBe("deny");
     }
-    expect(decide(phone, "code.open", { deviceTerminal: true })).toBe("deny");
     expect(decide(user, "device.grant")).toBe("allow");
     expect(decide(phone, "device.grant", { deviceTerminal: true })).toBe("deny");
     expect(decide(agent, "device.grant")).toBe("deny");
     expect(decide(user, "terminal.close")).toBe("allow");
     expect(decide(system, "terminal.close")).toBe("allow");
     expect(decide(agent, "terminal.close")).toBe("deny");
-    expect(decide(user, "code.close")).toBe("allow");
-    expect(decide(system, "code.close")).toBe("allow");
-    expect(decide(agent, "code.close")).toBe("deny");
   });
 
   it("lets the owner look at folders and the setup to get started, and nobody else", () => {

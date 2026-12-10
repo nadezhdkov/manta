@@ -84,9 +84,6 @@ export const defaultRules: PolicyRule[] = [
   ...ownerOnly(["workspace.delete"], "the user removes workspaces"),
   ...ownerOnly(["workspace.handoff"], "the user takes over a workspace from an agent, or hands it back"),
   // An editor with a terminal runs commands as the owner: the owner opens it, at a keyboard (phones get a viewer instead).
-  ...ownerOnly(["code.open"], "the user opens the code editor of a workspace", isUserNotMobile),
-  { match: (r) => r.action === "code.close" && (isUser(r) || isSystem(r)), effect: "allow", reason: "the editor is closed by the user, or by the daemon when it is idle or stopping" },
-  { match: (r) => r.action === "code.close", effect: "deny", reason: "agents do not close editors" },
   // A terminal is a shell with the owner's rights: the owner opens it and types in it; a paired phone only when the owner granted it (ADR 0008).
   ...ownerOnly(["terminal.open", "terminal.use"], "the user opens and types in a terminal of a workspace; a phone needs the owner's grant", (r) => isUserNotMobile(r) || (isUser(r) && r.context.deviceTerminal === true)),
   // Files of a workspace: any signed-in user may read them (the owner's phone shows what the diff already shows); replacing a file's
