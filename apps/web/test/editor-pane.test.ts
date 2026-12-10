@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import { ApiError } from "../src/api/client.ts";
 
-const Api = vi.hoisted(() => ({ files: vi.fn(), file: vi.fn(), saveFile: vi.fn() }));
+const Api = vi.hoisted(() => ({ files: vi.fn(), file: vi.fn(), saveFile: vi.fn(), diff: vi.fn() }));
 vi.mock("../src/api/client.ts", async (original) => ({ ...(await original<typeof import("../src/api/client.ts")>()), Api }));
 
 import EditorPane from "../src/components/EditorPane.vue";
@@ -12,7 +12,7 @@ import { session } from "../src/state.ts";
 
 /** CodeMirror needs a real layout engine (it is tried in a real browser); the pane is tested against a stand-in with the same props and events. */
 const CodeEditor = defineComponent({
-  props: { modelValue: String, readonly: Boolean, path: String },
+  props: { modelValue: String, readonly: Boolean, path: String, changes: Object },
   emits: ["update:modelValue", "save"],
   setup: (props, { emit }) => () => h("textarea", { class: "stub", disabled: props.readonly, value: props.modelValue, onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLTextAreaElement).value) }),
 });
@@ -24,6 +24,7 @@ beforeEach(() => {
   Api.files.mockImplementation(async (_w: string, dir: string) => dir === "src" ? { path: "src", entries: [{ name: "a.ts", kind: "file" }], truncated: false }
     : { path: "", entries: [{ name: "src", kind: "dir" }, { name: "README.md", kind: "file" }, { name: ".env", kind: "file", hidden: "secret" }], truncated: false });
   Api.file.mockImplementation(async (_w: string, path: string) => file(path));
+  Api.diff.mockResolvedValue({ base: "abc", files: [], omitted: 0 });
 });
 
 const mountPane = async () => {
@@ -99,6 +100,26 @@ describe("EditorPane", () => {
     await row(w, "README.md").trigger("click");
     await flushPromises();
     expect(w.text()).toContain("has not allowed file edits");
+  });
+
+  it("marks the files the agent changed, draws them in the code and links to the diff", async () => {
+    Api.diff.mockResolvedValue({ base: "abc", omitted: 0, files: [{ path: "README.md", status: "modified", binary: false, truncated: false, additions: 1, deletions: 1, hunks: [{ header: "@@", lines: [
+      { kind: "context", old: 1, new: 1, text: "a" }, { kind: "del", old: 2, new: null, text: "old" }, { kind: "add", old: null, new: 2, text: "new" }] }] },
+      { path: "src/a.ts", status: "added", binary: false, truncated: false, additions: 1, deletions: 0, hunks: [] }] });
+    const w = await mountPane();
+    expect(row(w, "README.md").find(".oe-chg").text()).toBe("M");
+    expect(row(w, "src").find(".oe-chg").exists()).toBe(true);
+    await row(w, "README.md").trigger("click");
+    await flushPromises();
+    expect(w.findComponent(CodeEditor).props("changes")).toEqual({ added: [2], removed: [{ before: 2, lines: ["old"] }] });
+    expect(w.find(".oe-changes").text()).toContain("+1");
+    await w.find(".oe-changes .link:last-child").trigger("click");
+    expect(w.emitted("review")).toEqual([["README.md"]]);
+    await w.find(".oe-changes .link").trigger("click"); // hide
+    expect(w.findComponent(CodeEditor).props("changes")).toEqual({ added: [], removed: [] });
+    await w.find(".oe-changes .link").trigger("click"); // show again
+    await w.find(".stub").setValue("edited"); // unsaved edits: the marks are for the file on disk, so the editor keeps its own
+    expect(w.findComponent(CodeEditor).props("changes")).toBeUndefined();
   });
 
   it("asks before closing a tab with unsaved changes", async () => {

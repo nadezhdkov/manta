@@ -47,6 +47,12 @@ function onSent(): void {
 }
 /** Review shows the workspace's changes in place of the editor (the editor keeps running behind it). */
 const showReview = ref(false);
+/** The file the Review screen shows first, when it was opened from the editor's "View diff". */
+const reviewFile = ref("");
+function openReview(path: string): void {
+  reviewFile.value = path;
+  showReview.value = true;
+}
 const canTerminal = computed(() => session.terminal);
 /** On a phone the Project page shows one screen at a time, switched from a bar above the main one; without the terminal grant there is no Terminal screen. */
 const phonePanel = ref<"agents" | "review" | "files" | "terminal">("agents");
@@ -178,11 +184,11 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
       </span>
     </div>
 
-    <section v-if="reviewOn" class="work-main" aria-label="Review"><DiffReview :workspace-id="props.workspaceId" :busy="active" @sent="onSent" /></section>
-    <section v-else-if="showEditor" class="work-main editor-pane" aria-label="Code editor">
+    <section v-if="reviewOn" class="work-main" aria-label="Review"><DiffReview :workspace-id="props.workspaceId" :file="reviewFile" :busy="active" @sent="onSent" /></section>
+    <section v-if="showEditor" v-show="!reviewOn" class="work-main editor-pane" aria-label="Code editor">
       <template v-if="ownEditor">
         <p v-if="editorKind === 'auto'" class="muted small notice" role="status">VS Code could not start here ({{ editorProblem }}), so this is Manta's own editor. <button type="button" class="link" @click="startEditor">Try VS Code again</button></p>
-        <EditorPane :workspace-id="props.workspaceId" />
+        <EditorPane :workspace-id="props.workspaceId" @review="openReview" />
       </template>
       <p v-else-if="editorProblem" class="error pad" role="alert">
         {{ editorProblem }} <button type="button" class="link" @click="startEditor">Try again</button>
@@ -191,9 +197,9 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
       <iframe v-else :src="editorUrl" title="VS Code" class="editor-frame" allow="clipboard-read; clipboard-write"></iframe>
       <TerminalPanel v-if="showTerminal && canTerminal" :workspace-id="props.workspaceId" />
     </section>
-    <section v-else-if="phone && phonePanel === 'files'" class="work-main phone-files" aria-label="Files"><FilesPanel :workspace-id="props.workspaceId" /></section>
-    <section v-else-if="phone && phonePanel === 'terminal' && canTerminal" class="work-main phone-terminal" aria-label="Terminal"><TerminalPanel :workspace-id="props.workspaceId" phone /></section>
-    <section v-else class="work-main" aria-label="Editor"><p class="muted pad">The code editor is for a computer; on a phone use Review changes, the terminal if this phone is allowed one, and the chat.</p></section>
+    <section v-else-if="!reviewOn && phone && phonePanel === 'files'" class="work-main phone-files" aria-label="Files"><FilesPanel :workspace-id="props.workspaceId" /></section>
+    <section v-else-if="!reviewOn && phone && phonePanel === 'terminal' && canTerminal" class="work-main phone-terminal" aria-label="Terminal"><TerminalPanel :workspace-id="props.workspaceId" phone /></section>
+    <section v-else-if="!reviewOn" class="work-main" aria-label="Editor"><p class="muted pad">The code editor is for a computer; on a phone use Review changes, the terminal if this phone is allowed one, and the chat.</p></section>
     </div>
 
     <Resizer v-if="layout.agents" class="resize-agents" axis="x" :grow="-1" :value="layout.agentsW" :min="LIMITS.agentsW[0]" :max="LIMITS.agentsW[1]" label="Resize the agents panel" @size="setSize('agentsW', $event)" @reset="resetSize('agentsW')" />

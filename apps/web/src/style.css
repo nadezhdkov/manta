@@ -733,3 +733,10 @@ button, .button { border-radius: 8px; }
 .oe-crumbs .here { color: var(--text); }
 .oe-sep { opacity: 0.6; }
 .oe-toggle svg { display: block; }
+.oe-chg { margin-left: auto; padding-left: 0.5rem; font: 700 0.62rem/1 var(--mono); }
+.oe-row { display: flex; align-items: center; }
+.chg-modified, .chg-dir { color: var(--attention); } .chg-added { color: var(--ok); } .chg-deleted { color: var(--danger); }
+.oe-changes { display: inline-flex; gap: 0.6rem; align-items: center; }
+.oe-changes .link { min-height: 0; }
+.chg-add { color: var(--ok); } .chg-del { color: var(--danger); }
+.oe-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }

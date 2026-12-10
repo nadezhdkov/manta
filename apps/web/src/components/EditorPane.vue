@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Api, ApiError } from "../api/client.ts";
-import type { FileEntry } from "../api/types.ts";
+import type { FileDiff, FileEntry } from "../api/types.ts";
+import { changedTree, hasMarks, marksOf, NO_MARKS, type ChangeMarks } from "../lib/editor-diff.ts";
 import { badgeOf, crumbsOf } from "../lib/file-badge.ts";
 import { baseName, closeTab, isDirty, labels, openTab, saveProblem, tabFrom, type Tab } from "../lib/editor-tabs.ts";
 import { treeRows } from "../lib/editor-tree.ts";
 import { languageOf } from "../lib/editor-lang.ts";
-import { session } from "../state.ts";
+import { onLiveEvent, session } from "../state.ts";
 import CodeEditor from "./CodeEditor.vue";
 
 /**
@@ -15,6 +16,7 @@ import CodeEditor from "./CodeEditor.vue";
  * It works wherever Manta does, including Windows without WSL and a phone, which VS Code in the browser does not.
  */
 const props = defineProps<{ workspaceId: string }>();
+const emit = defineEmits<{ review: [path: string] }>();
 
 const listings = ref(new Map<string, FileEntry[]>());
 const open = ref(new Set<string>());
@@ -24,6 +26,14 @@ const problem = ref("");
 const note = ref("");
 const saving = ref(false);
 const treeOn = ref(true);
+/** The workspace's changes against where it started (the agent's work), drawn inside the code and marked in the tree. */
+const diffFiles = ref<FileDiff[]>([]);
+const showChanges = ref(true);
+const changed = computed(() => changedTree(diffFiles.value));
+const fileChange = computed(() => diffFiles.value.find((f) => f.path === current.value));
+const marks = computed<ChangeMarks>(() => marksOf(fileChange.value));
+/** What the editor is told: nothing while the text has unsaved edits (the marks are for the file on disk), none when switched off. */
+const drawn = computed<ChangeMarks | undefined>(() => (!showChanges.value ? NO_MARKS : tab.value && isDirty(tab.value) ? undefined : marks.value));
 
 const rows = computed(() => treeRows(listings.value, open.value));
 const tab = computed(() => tabs.value.find((t) => t.path === current.value) ?? null);
@@ -36,6 +46,14 @@ const why = computed(() =>
 const language = computed(() => (tab.value ? (languageOf(tab.value.path) ?? "text") : ""));
 
 const failure = (e: unknown): string => (e instanceof ApiError ? saveProblem(e.code, e.message) : e instanceof Error ? e.message : "something went wrong");
+
+async function loadChanges(): Promise<void> {
+  try {
+    diffFiles.value = (await Api.diff(props.workspaceId)).files;
+  } catch {
+    diffFiles.value = []; // no changes to draw is better than an error in the middle of editing
+  }
+}
 
 async function list(dir: string): Promise<void> {
   try {
@@ -90,6 +108,7 @@ async function save(): Promise<void> {
     t.saved = sent;
     t.version = out.version;
     note.value = `Saved ${baseName(t.path)}.`;
+    void loadChanges();
   } catch (e) {
     problem.value = failure(e);
   } finally {
@@ -136,20 +155,29 @@ async function refreshClean(): Promise<void> {
     }
   }
 }
-const onFocus = (): void => void (refreshTree(), refreshClean());
+const onFocus = (): void => void (refreshTree(), refreshClean(), loadChanges());
+let liveTimer: ReturnType<typeof setTimeout> | undefined;
+const stopLive = onLiveEvent((e) => {
+  if (!e.type.startsWith("workspace.") && !e.type.startsWith("run.")) return;
+  clearTimeout(liveTimer);
+  liveTimer = setTimeout(() => void (refreshClean(), loadChanges()), 400);
+});
 
 onMounted(() => {
   void list("");
+  void loadChanges();
   window.addEventListener("focus", onFocus);
 });
-onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
+onBeforeUnmount(() => (window.removeEventListener("focus", onFocus), stopLive(), clearTimeout(liveTimer)));
 watch(() => props.workspaceId, () => {
   listings.value = new Map();
   open.value = new Set();
   tabs.value = [];
   current.value = null;
   problem.value = "";
+  diffFiles.value = [];
   void list("");
+  void loadChanges();
 });
 </script>
 
@@ -172,7 +200,7 @@ watch(() => props.workspaceId, () => {
       <ul role="tree">
         <li v-for="r in rows" :key="r.path" role="treeitem" :aria-expanded="r.kind === 'dir' ? r.open : undefined">
           <button type="button" class="oe-row" :class="{ on: r.path === current, dim: r.hidden || r.kind === 'link' }" :data-depth="Math.min(r.depth, 8)" :disabled="r.kind === 'link' || r.hidden" :title="r.hidden ? 'Hidden: looks like a secret' : r.path" @click="pick(r)">
-            <span class="oe-twist" aria-hidden="true">{{ r.kind === "dir" ? (r.open ? "▾" : "▸") : "" }}</span><svg v-if="r.kind === 'dir'" class="oe-folder" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.5 3.5h4l1.5 1.5h7v7.5h-12.5z" fill="currentColor" opacity="0.85" /></svg><span v-else class="oe-badge" :class="`tone-${badgeOf(r.name).tone}`" aria-hidden="true">{{ badgeOf(r.name).text }}</span><span class="oe-name">{{ r.name }}</span>
+            <span class="oe-twist" aria-hidden="true">{{ r.kind === "dir" ? (r.open ? "▾" : "▸") : "" }}</span><svg v-if="r.kind === 'dir'" class="oe-folder" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.5 3.5h4l1.5 1.5h7v7.5h-12.5z" fill="currentColor" opacity="0.85" /></svg><span v-else class="oe-badge" :class="`tone-${badgeOf(r.name).tone}`" aria-hidden="true">{{ badgeOf(r.name).text }}</span><span class="oe-name">{{ r.name }}</span><span v-if="r.kind === 'file' && changed.files.has(r.path)" class="oe-chg" :class="`chg-${changed.files.get(r.path)}`" :title="`${changed.files.get(r.path)} by the agent`" role="img" :aria-label="changed.files.get(r.path)">{{ changed.files.get(r.path) === "added" ? "A" : changed.files.get(r.path) === "deleted" ? "D" : "M" }}</span><span v-else-if="r.kind === 'dir' && changed.dirs.has(r.path)" class="oe-chg chg-dir" title="Contains changes" role="img" aria-label="contains changes">●</span>
           </button>
         </li>
       </ul>
@@ -191,11 +219,14 @@ watch(() => props.workspaceId, () => {
       </nav>
       <p v-if="problem" class="error oe-msg" role="alert">{{ problem }} <button v-if="tab && problem.startsWith('This file changed')" type="button" class="link" @click="reload">Reload from disk</button></p>
       <div class="oe-body">
-        <CodeEditor v-if="tab" :model-value="tab.text" :path="tab.path" :readonly="readonly" :label="`Editing ${tab.path}`" @update:model-value="edited" @save="save" />
+        <CodeEditor v-if="tab" :model-value="tab.text" :path="tab.path" :readonly="readonly" :label="`Editing ${tab.path}`" :changes="drawn" @update:model-value="edited" @save="save" />
         <p v-else class="muted pad" role="status">Pick a file on the left to open it.</p>
       </div>
       <div v-if="tab" class="oe-status muted small">
         <span>{{ tab.path }}</span><span>{{ language }}</span>
+        <span v-if="fileChange && hasMarks(marks)" class="oe-changes"><span class="chg-add">+{{ fileChange.additions }}</span> <span class="chg-del">−{{ fileChange.deletions }}</span>
+          <button type="button" class="link" :aria-pressed="showChanges" @click="showChanges = !showChanges">{{ showChanges ? "Hide changes" : "Show changes" }}</button>
+          <button type="button" class="link" @click="emit('review', tab.path)">View diff</button></span>
         <span v-if="why">{{ why }}</span><span v-else-if="note" role="status">{{ note }}</span>
         <button v-if="!readonly" type="button" class="primary" :disabled="saving || !isDirty(tab)" @click="save">{{ saving ? "Saving…" : "Save" }} <kbd>Ctrl S</kbd></button>
       </div>
