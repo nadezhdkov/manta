@@ -1,0 +1,25 @@
+# A task with a human step: the agent implements, the owner looks at the result and edits what they want, and when the owner
+# hands the workspace back the checks run. The owner's step is the `human` node (ADR 0014).
+apiVersion: manta/v1
+kind: Flow
+metadata:
+  name: review
+  description: The agent implements, then you review and edit it yourself, then the checks run.
+params:
+  max_fix_iterations: { type: int, default: 3 }
+
+nodes:
+  - id: implement
+    type: agent
+    profile: implementer
+  - id: look
+    type: human
+    instructions: |
+      Read the change (Review changes) and fix whatever you do not like in the editor or the terminal.
+      When you are done, hand the workspace back: the checks run next.
+  - id: verify
+    type: action
+    uses: verification.run
+
+edges:
+  - implement -> look -> verify

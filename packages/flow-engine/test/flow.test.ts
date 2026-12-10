@@ -330,3 +330,26 @@ describe("inputsSection", () => {
     expect(inputsSection({})).toBe("");
   });
 });
+
+describe("a human node (M4, ADR 0014)", () => {
+  const review = readFileSync(fileURLToPath(new URL("../../../flows/review.yaml", import.meta.url)), "utf8");
+
+  it("is a step of the Flow, runs in order, and the Flow waits while the owner has it", () => {
+    const flow = parseFlow(review, "review");
+    expect(chain(flow).map((n) => `${n.id}:${n.type}`)).toEqual(["implement:agent", "look:human", "verify:action"]);
+    const done = (id: string, status: "succeeded" | "paused" | "running") => ({ node_id: id, iteration: 1, status, outputs: null });
+    const at = (tasks: ReturnType<typeof done>[]) => next(flow, { params: {}, project: {}, tasks, skipped: [] });
+    const first = at([done("implement", "succeeded")]);
+    expect(first).toMatchObject({ kind: "start", start: { node: { id: "look", type: "human" } } });
+    expect(at([done("implement", "succeeded"), done("look", "paused")])).toEqual({ kind: "wait" }); // not the checks yet
+    expect(at([done("implement", "succeeded"), done("look", "succeeded")])).toMatchObject({ kind: "start", start: { node: { id: "verify" } } });
+  });
+
+  it("refuses a human node with unknown fields or inside a loop body, and instructions that are too long", () => {
+    const withNode = (node: string) => `apiVersion: manta/v1\nkind: Flow\nmetadata: { name: x, description: "x" }\nnodes:\n${node}\nedges:\n  - a\n`;
+    expect(() => parseFlow(withNode("  - { id: a, type: human, profile: implementer }"))).toThrow();
+    expect(() => parseFlow(withNode(`  - { id: a, type: human, instructions: "${"x".repeat(2001)}" }`))).toThrow();
+    expect(() => parseFlow(withNode("  - id: a\n    type: loop\n    max_iterations: 2\n    until: ${{ true }}\n    body:\n      - { id: h, type: human }"))).toThrow();
+    expect(parseFlow(withNode("  - { id: a, type: human }")).nodes[0]).toMatchObject({ type: "human" });
+  });
+});

@@ -20,6 +20,9 @@ const addError = ref("");
 const prompt = ref("");
 const projectId = ref("");
 const budget = ref("");
+/** The Flows a run can use (chat turns are not started from here). "task" is the default and is not listed apart. */
+const flowName = ref("task");
+const flowChoices = ref<Array<{ name: string; description: string; human_steps: number }>>([]);
 const startError = ref("");
 const busy = ref(false);
 
@@ -28,6 +31,7 @@ const canStart = computed(() => !!projectId.value && prompt.value.trim().length 
 async function load(): Promise<void> {
   try {
     const [all, every] = await Promise.all([Api.projects(), Api.runs()]);
+    Api.flows().then((f) => (flowChoices.value = f.filter((x) => x.name !== "chat")), () => {}); // the choice is an extra: the form works without it
     projects.value = all;
     runs.value = every.filter((r) => r.flow_name !== "chat"); // chat turns belong to their workspace's chat
     if (!projectId.value && projects.value[0]) projectId.value = projects.value[0].id;
@@ -58,7 +62,7 @@ async function start(): Promise<void> {
   try {
     const limit = budget.value.trim() === "" ? undefined : Number(budget.value);
     if (limit !== undefined && !(limit >= 0)) throw new ApiError(0, "invalid", "the budget must be a number, zero or more");
-    const run = await Api.startRun({ project_id: projectId.value, prompt: prompt.value, ...(limit !== undefined ? { budget: limit } : {}) });
+    const run = await Api.startRun({ project_id: projectId.value, prompt: prompt.value, ...(flowName.value !== "task" ? { flow: flowName.value } : {}), ...(limit !== undefined ? { budget: limit } : {}) });
     await router.push({ name: "run", params: { runRef: run.name } });
   } catch (e) {
     startError.value = e instanceof Error ? e.message : "could not start the run";
@@ -92,6 +96,12 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
         <select id="project" v-model="projectId">
           <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
         </select>
+        <template v-if="flowChoices.length > 1">
+          <label for="flow" class="sr">Flow</label>
+          <select id="flow" v-model="flowName" :title="flowChoices.find((f) => f.name === flowName)?.description">
+            <option v-for="f in flowChoices" :key="f.name" :value="f.name">{{ f.name }}{{ f.human_steps ? " (you review)" : "" }}</option>
+          </select>
+        </template>
         <label for="budget" class="sr">Budget (optional, billed currency)</label>
         <input id="budget" v-model="budget" inputmode="decimal" placeholder="Budget (5)" aria-label="Budget (optional, billed currency)" />
       </div>

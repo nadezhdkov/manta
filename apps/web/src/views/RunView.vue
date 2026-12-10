@@ -65,7 +65,15 @@ const decide = (id: string, decision: "approved" | "rejected") => act(() => Api.
 const takeOver = () => {
   if (window.confirm("Take over? The agent stops at once and keeps its place; the workspace is yours until you hand it back.")) return act(() => Api.pause(props.runRef));
 };
-const handBack = () => act(() => Api.resume(props.runRef));
+const handNote = ref("");
+const handBack = () => act(() => (handNote.value.trim() ? Api.resume(props.runRef, handNote.value) : Api.resume(props.runRef)).then(() => (handNote.value = "")));
+/** The human step the run is waiting on, if it is paused at one (a Flow's `human` node), with what it asks of the owner. */
+const humanStep = computed(() => {
+  const task = detail.value?.tasks.find((t) => t.profile === "human" && t.status === "paused");
+  if (!task) return null;
+  const node = flow.value?.nodes.find((n) => n.id === task.node_id);
+  return { id: task.node_id, instructions: node?.instructions ?? "" };
+});
 const cancel = () => {
   if (window.confirm("Stop this run? The agent is stopped at once.")) return act(() => Api.cancel(props.runRef));
 };
@@ -96,8 +104,19 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
       <p v-if="detail.workspace" class="muted small">Workspace <code>{{ detail.workspace.branch ?? detail.workspace.name }}</code> at <code>{{ detail.workspace.path }}</code></p>
       <RouterLink v-if="detail.workspace" :to="{ name: 'project', params: { workspaceId: detail.workspace.id } }" class="button primary">Open project</RouterLink>
       <button v-if="active && run.status !== 'paused'" type="button" :disabled="busy" @click="takeOver">Take over</button>
-      <button v-if="run.status === 'paused'" class="primary" type="button" :disabled="busy" @click="handBack">Hand back to the agent</button>
-      <p v-if="run.status === 'paused'" class="muted small">You have this workspace: edit it in the editor or a terminal, then hand it back and the agent carries on from what it finds.</p>
+      <template v-if="run.status === 'paused' && humanStep">
+        <div class="human-step" role="group" aria-label="Your step">
+          <p><b>Your turn.</b> The workspace is yours: edit it in the editor or a terminal.</p>
+          <p v-if="humanStep.instructions" class="human-instructions">{{ humanStep.instructions }}</p>
+          <label for="hand-note" class="sr">A note for the record (optional)</label>
+          <input id="hand-note" v-model="handNote" maxlength="500" placeholder="A note, if you want (optional)" />
+          <button class="primary" type="button" :disabled="busy" @click="handBack">Done, continue the flow</button>
+        </div>
+      </template>
+      <template v-else>
+        <button v-if="run.status === 'paused'" class="primary" type="button" :disabled="busy" @click="handBack">Hand back to the agent</button>
+        <p v-if="run.status === 'paused'" class="muted small">You have this workspace: edit it in the editor or a terminal, then hand it back and the agent carries on from what it finds.</p>
+      </template>
       <button v-if="active" class="danger" type="button" :disabled="busy" @click="cancel">Stop run</button>
       <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
     </section>

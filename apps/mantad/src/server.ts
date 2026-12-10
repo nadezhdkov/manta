@@ -601,6 +601,8 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   });
 
   // --- flows: what a run does, so a client can draw it ---
+  app.get("/api/flows", async () =>
+    [...daemon.flows.values()].map((f) => ({ name: f.metadata.name, description: f.metadata.description ?? "", human_steps: f.nodes.filter((n) => n.type === "human").length })));
   app.get("/api/flows/:name", async (req) => {
     const { name } = req.params as { name: string };
     const flow = daemon.flows.get(name);

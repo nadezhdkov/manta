@@ -250,7 +250,16 @@ export class Orchestrator {
     if (decision.effect !== "allow") throw new OrchestratorError("policy_denied", decision.reason);
     if (run.status !== "paused") throw new OrchestratorError("invalid_state", `run ${run.name} is not paused`);
     store.append([this.event("workspace.handoff", run.id, null, actor, { workspace_id: run.workspace_id, to: "agent", ...(note ? { note: redact(note).slice(0, 1000) } : {}) })]);
-    for (const task of store.tasksOfRun(run.id)) if (task.status === "paused") this.setTask(run.id, task, "ready", { reason: "handed back by the user" }, actor);
+    const flow = this.d.flows.get(run.flow_name ?? "task");
+    for (const task of store.tasksOfRun(run.id)) {
+      if (task.status !== "paused") continue;
+      if (flow && findNode(flow, task.node_id)?.type === "human") {
+        // A human node is done when the owner hands back: the step succeeds, and the Flow goes on to the next node.
+        this.setTask(run.id, task, "running", { reason: "the user is done" }, actor);
+        store.append([this.event("task.completed", run.id, task.id, actor, { status: "succeeded", summary: note ? redact(note).slice(0, 200) : "done by the user", cost: 0, duration_ms: 0, outputs: { note: note ? redact(note).slice(0, 1000) : "" } })]);
+        this.setTask(run.id, store.getTask(task.id)!, "succeeded", {}, actor);
+      } else this.setTask(run.id, task, "ready", { reason: "handed back by the user" }, actor);
+    }
     this.setRun(store.getRun(run.id)!, "executing", "handed back to the agent", actor);
   }
 
@@ -341,7 +350,7 @@ export class Orchestrator {
       this.event("task.created", run.id, taskId, system, {
         node_id: node.id,
         type: node.type,
-        profile: agent ? node.profile : "action",
+        profile: agent ? node.profile : node.type === "human" ? "human" : "action",
         adapter: agent ? (node.adapter ?? run.adapter) : "none",
         max_attempts: agent ? 2 : 1,
         iteration: start.iteration,
@@ -353,9 +362,29 @@ export class Orchestrator {
     ]);
   }
 
+  /** A human node: the run pauses and the workspace goes to the owner; `resume` finishes the node. Nothing runs meanwhile. */
+  private handToHuman(run: RunRecord, task: TaskRecord, node: Extract<FlowNode, { type: "human" }>): Stop {
+    const { store, policy } = this.d;
+    const decision = policy.decide(system, "flow.human_step", node.id, { autonomyLevel: run.autonomy_level ?? 0 });
+    if (decision.effect !== "allow") {
+      store.append([this.event("policy.denied", run.id, task.id, system, { action: "flow.human_step", resource: node.id, reason: decision.reason })]);
+      this.setTask(run.id, task, "cancelled", { reason: decision.reason });
+      this.setRun(run, "failed", `policy denied a human step: ${decision.reason}`);
+      return "stop";
+    }
+    const note = redact(node.instructions ?? "").slice(0, 1000);
+    this.setRun(run, "executing", `${node.id} started`);
+    this.setTask(run.id, task, "running", { attempt: task.attempt + 1 });
+    store.append([this.event("workspace.handoff", run.id, null, system, { workspace_id: run.workspace_id, to: "human", ...(note ? { note } : {}) })]);
+    this.setTask(run.id, store.getTask(task.id)!, "paused", { reason: "waiting for the user" });
+    this.setRun(store.getRun(run.id)!, "paused", `waiting for you${note ? `: ${note.split("\n")[0]!.slice(0, 120)}` : ""}`);
+    return "stop";
+  }
+
   private async runTask(run: RunRecord, task: TaskRecord, flow: FlowDefinition, signal: AbortSignal): Promise<Stop> {
     const { store, policy } = this.d;
     const node = findNode(flow, task.node_id);
+    if (node?.type === "human") return this.handToHuman(run, task, node);
     if (!node || (node.type !== "agent" && node.type !== "action")) {
       this.setTask(run.id, task, "cancelled", { reason: "unsupported node" });
       this.setRun(run, "failed", `node ${task.node_id} is not supported yet`);
