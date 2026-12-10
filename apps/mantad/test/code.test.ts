@@ -6,6 +6,7 @@ import net from "node:net";
 import { createHash } from "node:crypto";
 import type { AgentAdapter } from "@manta/contracts";
 import { afterEach, describe, expect, it } from "vitest";
+import { startWithFreePort } from "./free-port.ts";
 import { Daemon, VSCODE_PIN, findNginx, installVscode } from "../src/index.ts";
 import { forwardHeaders } from "../src/code-host.ts";
 
@@ -62,10 +63,9 @@ afterEach(async () => {
 async function start(opts: { installed?: boolean; idleMs?: number; dies?: boolean; nginx?: string; keymap?: "intellij" | "vscode" } = {}) {
   const fake = fakeServerDir();
   const home = mkdtempSync(join(tmpdir(), "mantad-code-"));
-  const port = opts.nginx ? await new Promise<number>((resolve) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = (s.address() as net.AddressInfo).port; s.close(() => resolve(p)); }); }) : 0;
-  const daemon = new Daemon({ home, port, adapters: [adapter], ...(opts.nginx ? { edge: { nginx: opts.nginx } } : {}), code: { serverDir: opts.installed === false ? join(home, "none") : fake.dir, ...(opts.keymap ? { keymap: opts.keymap } : {}), ...(opts.idleMs !== undefined ? { idleMs: opts.idleMs } : {}) } });
+  const build = (port: number) => new Daemon({ home, port, adapters: [adapter], ...(opts.nginx ? { edge: { nginx: opts.nginx } } : {}), code: { serverDir: opts.installed === false ? join(home, "none") : fake.dir, ...(opts.keymap ? { keymap: opts.keymap } : {}), ...(opts.idleMs !== undefined ? { idleMs: opts.idleMs } : {}) } });
+  const daemon = opts.nginx ? await startWithFreePort(build) : await (async () => { const d = build(0); await d.start(); return d; })();
   daemons.push(daemon);
-  await daemon.start();
   const api = (path: string, init: RequestInit = {}) =>
     fetch(`${daemon.url}${path}`, { ...init, headers: { authorization: `Bearer ${daemon.token}`, ...(init.body ? { "content-type": "application/json" } : {}), ...(init.headers as object) } });
   // A project and a workspace folder to open an editor on.

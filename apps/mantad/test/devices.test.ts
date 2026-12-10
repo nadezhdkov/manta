@@ -4,6 +4,7 @@ import { join } from "node:path";
 import net from "node:net";
 import type { AgentAdapter } from "@manta/contracts";
 import { afterEach, describe, expect, it } from "vitest";
+import { startWithFreePort } from "./free-port.ts";
 import { Daemon, findNginx } from "../src/index.ts";
 
 const adapter: AgentAdapter = {
@@ -21,10 +22,10 @@ afterEach(async () => {
 });
 
 async function start(nginx?: string) {
-  const port = nginx ? await new Promise<number>((resolve) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = (s.address() as net.AddressInfo).port; s.close(() => resolve(p)); }); }) : 0;
-  const daemon = new Daemon({ home: mkdtempSync(join(tmpdir(), "mantad-dev-")), port, adapters: [adapter], ...(nginx ? { edge: { nginx } } : {}) });
+  const daemon = nginx
+    ? await startWithFreePort((port) => new Daemon({ home: mkdtempSync(join(tmpdir(), "mantad-dev-")), port, adapters: [adapter], edge: { nginx } }))
+    : await (async () => { const d = new Daemon({ home: mkdtempSync(join(tmpdir(), "mantad-dev-")), port: 0, adapters: [adapter] }); await d.start(); return d; })();
   daemons.push(daemon);
-  await daemon.start();
   const call = (path: string, init: RequestInit & { bearer?: string } = {}) => {
     const { bearer, ...rest } = init;
     return fetch(`${daemon.url}${path}`, { ...rest, headers: { ...(bearer ? { authorization: `Bearer ${bearer}` } : {}), ...(rest.body ? { "content-type": "application/json" } : {}) } });
