@@ -4,7 +4,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Approval, Run, RunDetail, Task, Workspace } from "../src/api/types.ts";
 
-const Api = vi.hoisted(() => ({ workspaces: vi.fn(), runs: vi.fn(), run: vi.fn(), openCode: vi.fn(), decide: vi.fn(), cancel: vi.fn() }));
+const Api = vi.hoisted(() => ({ workspaces: vi.fn(), runs: vi.fn(), run: vi.fn(), decide: vi.fn(), cancel: vi.fn() }));
 vi.mock("../src/api/client.ts", async (original) => ({ ...(await original<typeof import("../src/api/client.ts")>()), Api }));
 
 import { ApiError } from "../src/api/client.ts";
@@ -35,7 +35,6 @@ beforeEach(() => {
   Api.workspaces.mockResolvedValue([ws()]);
   Api.runs.mockResolvedValue([run()]);
   Api.run.mockResolvedValue(detail());
-  Api.openCode.mockResolvedValue({ url: "/code/ws_1/" });
   stopLive();
   screen(true);
 });
@@ -45,27 +44,13 @@ afterEach(() => {
 });
 
 describe("ProjectView", () => {
-  it("embeds the workspace's editor and shows the agents beside it", async () => {
+  it("shows Manta's editor and the agents beside it", async () => {
     const w = await open();
-    expect(Api.openCode).toHaveBeenCalledWith("ws_1", expect.objectContaining({ scheme: expect.stringMatching(/dark|light/), tokens: expect.objectContaining({ accent: expect.any(String) }) }));
-    const frame = w.find("iframe");
-    expect(frame.attributes("src")).toBe("/code/ws_1/");
-    expect(frame.attributes("title")).toBe("VS Code");
+    expect(w.find(".own-editor-stub").exists()).toBe(true);
     expect(w.text()).toContain("manta/run_1/task");
     expect(w.find("aside").text()).toContain("calm-manta");
     expect(w.find("aside").text()).toContain("Working");
     expect(w.find("aside").text()).toContain("Edit cli.js"); // what the agent is doing now
-  });
-
-  it("repaints the open editor when the theme changes", async () => {
-    const { setTheme } = await import("../src/themes.ts");
-    setTheme("manta-dark");
-    await open();
-    Api.openCode.mockClear();
-    setTheme("everest");
-    await flushPromises();
-    expect(Api.openCode).toHaveBeenCalledTimes(1);
-    expect(Api.openCode.mock.calls[0]![1]).toMatchObject({ scheme: "light" });
   });
 
   it("follows the latest run in the workspace", async () => {
@@ -83,39 +68,10 @@ describe("ProjectView", () => {
     expect(Api.decide).toHaveBeenCalledWith("apr_1", "approved");
   });
 
-  it("says why the editor did not start, and tries again on request", async () => {
-    localStorage.setItem("manta.editor", "vscode"); // "auto" would fall back to Manta's own editor, tested below
-    Api.openCode.mockRejectedValueOnce(new ApiError(503, "editor_not_installed", "the VS Code server is not installed at /x; run `make vscode-install`"));
-    const w = await open();
-    expect(w.find("iframe").exists()).toBe(false);
-    expect(w.find('[role="alert"]').text()).toContain("not installed");
-    await w.findAll("button").find((b) => b.text() === "Try again")!.trigger("click");
-    await flushPromises();
-    expect(w.find("iframe").attributes("src")).toBe("/code/ws_1/");
-  });
-
-  it("uses Manta's own editor where VS Code cannot start, and the switch picks one for good", async () => {
-    Api.openCode.mockRejectedValue(new ApiError(503, "editor_not_installed", "the VS Code server is not installed"));
-    const w = await open();
-    expect(w.find(".own-editor-stub").exists()).toBe(true);
-    expect(w.text()).toContain("VS Code could not start here");
-    const sw = () => w.findAll("button").find((b) => b.text() === "Use VS Code")!;
-    Api.openCode.mockResolvedValue({ url: "/code/ws_1/" });
-    await sw().trigger("click");
-    await flushPromises();
-    expect(localStorage.getItem("manta.editor")).toBe("vscode");
-    expect(w.find("iframe").attributes("src")).toBe("/code/ws_1/");
-    await w.findAll("button").find((b) => b.text() === "Use Manta editor")!.trigger("click");
-    expect(localStorage.getItem("manta.editor")).toBe("manta");
-    expect(w.find(".own-editor-stub").exists()).toBe(true);
-    expect(w.text()).not.toContain("VS Code could not start");
-  });
-
   it("gives a phone the panel only: the editor is for a computer", async () => {
     screen(false);
     const w = await open();
-    expect(Api.openCode).not.toHaveBeenCalled();
-    expect(w.find("iframe").exists()).toBe(false);
+    expect(w.find(".own-editor-stub").exists()).toBe(false);
     expect(w.find("aside").text()).toContain("calm-manta");
   });
 

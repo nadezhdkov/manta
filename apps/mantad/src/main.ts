@@ -28,15 +28,6 @@ const hasUi = existsSync(`${webRoot}/index.html`);
 if (nginx && !hasUi) console.warn(`mantad: no web UI at ${webRoot} (run \`make web-build\`); the API still works`);
 if (!nginx && !hasUi) console.warn(`mantad: no web UI at ${webRoot} (run \`make web-build\`); the API still works`);
 
-// The code editor: OpenVSCode Server installed by `make vscode-install` (default <home>/vscode), stopped after
-// MANTA_VSCODE_IDLE_MINUTES (default 30) with nothing open.
-const idleMinutes = process.env.MANTA_VSCODE_IDLE_MINUTES ? Number(process.env.MANTA_VSCODE_IDLE_MINUTES) : 30;
-if (!Number.isFinite(idleMinutes) || idleMinutes < 1) throw new Error(`MANTA_VSCODE_IDLE_MINUTES must be a number of minutes, at least 1, got "${process.env.MANTA_VSCODE_IDLE_MINUTES}"`);
-// MANTA_EDITOR_KEYMAP: intellij (default) gives the editor an IntelliJ-like feel and shortcuts; vscode leaves it alone.
-const keymap = process.env.MANTA_EDITOR_KEYMAP ?? "intellij";
-if (keymap !== "intellij" && keymap !== "vscode") throw new Error(`MANTA_EDITOR_KEYMAP must be intellij or vscode, got "${keymap}"`);
-const code = { idleMs: idleMinutes * 60_000, keymap, ...(process.env.MANTA_VSCODE_DIR ? { serverDir: process.env.MANTA_VSCODE_DIR } : {}) } as const;
-
 // MANTA_HTTPS=1: the owner reaches Manta through `tailscale serve` (HTTPS). Cookies are then marked Secure.
 const https = process.env.MANTA_HTTPS === "1";
 if (process.env.MANTA_HTTPS !== undefined && !["0", "1"].includes(process.env.MANTA_HTTPS)) throw new Error(`MANTA_HTTPS must be 1 or 0, got "${process.env.MANTA_HTTPS}"`);
@@ -44,9 +35,8 @@ if (process.env.MANTA_HTTPS !== undefined && !["0", "1"].includes(process.env.MA
 // MANTA_TAILSCALE_BIN: the tailscale program to look at (default: `tailscale` on PATH); MANTA_TAILSCALE=off: do not look.
 const tailscale = process.env.MANTA_TAILSCALE === "off" ? { off: true } : process.env.MANTA_TAILSCALE_BIN ? { bin: process.env.MANTA_TAILSCALE_BIN } : {};
 
-const daemon = new Daemon({ home, port, code, https, hosts, tailscale, ...(publicUrl ? { publicUrl } : {}), ...(nginx ? { edge: { nginx, hosts, ...(hasUi ? { webRoot } : {}) } } : hasUi ? { webRoot } : {}) });
+const daemon = new Daemon({ home, port, https, hosts, tailscale, ...(publicUrl ? { publicUrl } : {}), ...(nginx ? { edge: { nginx, hosts, ...(hasUi ? { webRoot } : {}) } } : hasUi ? { webRoot } : {}) });
 await daemon.start();
-if (!daemon.code.installed) console.warn(`mantad: the code editor is not installed at ${daemon.code.serverDir} (run \`MANTA_VSCODE_DIR=${daemon.code.serverDir} make vscode-install\`); everything else works`);
 // The token is never printed; it is in <home>/token (mode 0600).
 console.log(`mantad listening on ${daemon.url}${nginx ? ` behind nginx (${nginx})` : ""} (home ${home}, token in ${daemon.paths.home}/token)`);
 

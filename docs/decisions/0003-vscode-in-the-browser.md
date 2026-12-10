@@ -1,6 +1,6 @@
 # 0003: VS Code in the browser, served by Manta, one per workspace
 
-Status: accepted (owner, 2026-12-08).
+Status: **superseded by [ADR 0013](0013-own-code-editor.md)** (2026-12-09: the VS Code integration was removed). Kept as the record of what was tried and measured.
 
 **Update (2026-12-08, after the M1 #7 spike, [research/vscode.md](../research/vscode.md)):** the owner chose
 **OpenVSCode Server**, pinned at 1.109.5 by version and SHA-256 (`apps/mantad/src/vscode-pin.ts`), for its memory
