@@ -52,3 +52,18 @@ export function saveProblem(code: string | undefined, message: string): string {
   if (code === "too_large") return "This file is too large to save from here (the limit is 256 KiB).";
   return message;
 }
+
+const under = (path: string, root: string): boolean => path === root || path.startsWith(`${root}/`);
+
+/** After `from` was moved to `to` (a file or a folder): the tabs inside it follow, keeping their text and unsaved changes. */
+export function moveTabs(tabs: Tab[], from: string, to: string, current: string | null): { tabs: Tab[]; current: string | null } {
+  const move = (p: string): string => (under(p, from) ? to + p.slice(from.length) : p);
+  return { tabs: tabs.map((t) => (under(t.path, from) ? { ...t, path: move(t.path) } : t)), current: current ? move(current) : null };
+}
+
+/** After `path` (a file or a folder) was deleted: its tabs are closed; says which one to show next. */
+export function dropTabs(tabs: Tab[], path: string, current: string | null): { tabs: Tab[]; current: string | null } {
+  let state = { tabs, current };
+  for (const t of tabs) if (under(t.path, path)) state = closeTab(state.tabs, t.path, state.current);
+  return state;
+}

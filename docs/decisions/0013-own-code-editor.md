@@ -45,7 +45,7 @@ Stages (each its own pull request, in this order):
 - **E1, in this pull request:** polish. Tabs, file badges, breadcrumb, *Opened editors*, a search panel in the theme, no font ligatures.
 - **E2 (done in its own pull request):** the agent's changes inside the code: lines added and removed drawn in the editor from the workspace diff, a gutter mark,
   "view diff". The most valuable piece, because it joins the editor to the Review screen.
-- **E3:** file operations (new, rename, delete, move; policy and events for each), search across files, quick open (Ctrl P).
+- **E3 (done in its own pull request):** new file / folder, rename and move, delete (the owner at a computer only, in a workspace the owner holds; policy action `workspace.file.manage`, one event each, paths never content; nothing is overwritten, nothing leaves the workspace, symlinks are never followed), search across files (plain text through `git grep`, secrets hidden from a phone), go to file (Ctrl P, fuzzy), and the sidebar's Search (Ctrl Shift F).
 - **E4:** Outline (symbols of the open file) and Timeline (the file's git history).
 - **E5:** language servers (completion, errors, go to definition) and the *Problems* tab.
 - **Not planned yet:** inline "Tab to accept" suggestions and `@file` context chips in the chat; both need a model in the loop.

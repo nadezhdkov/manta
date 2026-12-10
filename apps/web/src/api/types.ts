@@ -100,6 +100,8 @@ export type PushInfo = { https: boolean; public_key: string | null; subscribed: 
 export type FileEntry = { name: string; kind: "dir" | "file" | "link"; size?: number; hidden?: "secret" };
 export type FileListing = { path: string; entries: FileEntry[]; truncated: boolean };
 export type FileText = { path: string; size: number; text: string; truncated: boolean; version: string; holder: "agent" | "human" };
+export type SearchHit = { path: string; line: number; text: string };
+export type SearchResult = { hits: SearchHit[]; truncated: boolean };
 export type FileSaved = { path: string; bytes: number; previous_bytes: number; version: string };
 
 export type DirEntry = { name: string; path: string; repo: boolean };

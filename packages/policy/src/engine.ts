@@ -93,6 +93,8 @@ export const defaultRules: PolicyRule[] = [
   // text is the owner's at a computer, or a paired phone with the owner's grant (ADR 0008, proposed amendment). Agents write through their own sandbox, not this.
   ...ownerOnly(["workspace.file.read"], "the user reads the files of a workspace"),
   ...ownerOnly(["workspace.file.edit"], "the user edits a file of a workspace; a phone needs the owner's grant", (r) => isUserNotMobile(r) || (isUser(r) && r.context.deviceEdit === true)),
+  // Creating, moving and deleting files is the owner's at a computer, never a phone (a grant for text edits does not reach it).
+  ...ownerOnly(["workspace.file.manage"], "the user creates, moves and deletes files of a workspace, at a computer", isUserNotMobile),
   ...ownerOnly(["device.grant"], "the owner decides what a paired phone may do beyond the default", isUserNotMobile),
   { match: (r) => r.action === "terminal.close" && (isUser(r) || isSystem(r)), effect: "allow", reason: "a terminal is closed by the user, or by the daemon when it stops" },
   { match: (r) => r.action === "terminal.close", effect: "deny", reason: "agents do not close terminals" },

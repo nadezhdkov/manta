@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import { ApiError } from "../src/api/client.ts";
 
-const Api = vi.hoisted(() => ({ files: vi.fn(), file: vi.fn(), saveFile: vi.fn(), diff: vi.fn() }));
+const Api = vi.hoisted(() => ({ files: vi.fn(), file: vi.fn(), saveFile: vi.fn(), diff: vi.fn(), createFile: vi.fn(), moveFile: vi.fn(), deleteFile: vi.fn(), paths: vi.fn(), search: vi.fn() }));
 vi.mock("../src/api/client.ts", async (original) => ({ ...(await original<typeof import("../src/api/client.ts")>()), Api }));
 
 import EditorPane from "../src/components/EditorPane.vue";
@@ -12,7 +12,7 @@ import { session } from "../src/state.ts";
 
 /** CodeMirror needs a real layout engine (it is tried in a real browser); the pane is tested against a stand-in with the same props and events. */
 const CodeEditor = defineComponent({
-  props: { modelValue: String, readonly: Boolean, path: String, changes: Object },
+  props: { modelValue: String, readonly: Boolean, path: String, changes: Object, reveal: Object },
   emits: ["update:modelValue", "save"],
   setup: (props, { emit }) => () => h("textarea", { class: "stub", disabled: props.readonly, value: props.modelValue, onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLTextAreaElement).value) }),
 });
@@ -120,6 +120,98 @@ describe("EditorPane", () => {
     await w.find(".oe-changes .link").trigger("click"); // show again
     await w.find(".stub").setValue("edited"); // unsaved edits: the marks are for the file on disk, so the editor keeps its own
     expect(w.findComponent(CodeEditor).props("changes")).toBeUndefined();
+  });
+
+  it("creates a file where the last folder was, opens it, and shows the daemon's refusal if it exists", async () => {
+    Api.createFile.mockResolvedValueOnce({ path: "src/new.ts", kind: "file" });
+    const w = await mountPane();
+    await row(w, "src").trigger("click");
+    await flushPromises();
+    await w.find('button[aria-label="New file"]').trigger("click");
+    const input = w.find(".oe-name-input");
+    expect((input.element as HTMLInputElement).value).toBe("src/");
+    await input.setValue("src/new.ts");
+    await w.find(".oe-name-form").trigger("submit");
+    await flushPromises();
+    expect(Api.createFile).toHaveBeenCalledWith("ws_1", "src/new.ts", "file");
+    expect(Api.file).toHaveBeenCalledWith("ws_1", "src/new.ts");
+    expect(w.find(".oe-name-form").exists()).toBe(false);
+    expect(Api.files).toHaveBeenCalledWith("ws_1", "src"); // the folders above the new file are open, so it can be seen
+    Api.createFile.mockRejectedValueOnce(new ApiError(409, "exists", "src/new.ts already exists"));
+    await w.find('button[aria-label="New folder"]').trigger("click");
+    await w.find(".oe-name-input").setValue("src/new.ts");
+    await w.find(".oe-name-form").trigger("submit");
+    await flushPromises();
+    expect(w.find("[role=alert]").text()).toContain("already exists");
+    expect(w.find(".oe-name-form").exists()).toBe(true); // the name stays, to be corrected
+  });
+
+  it("renames a file and the open tab follows with its text, then deletes it after asking and closes the tab", async () => {
+    Api.moveFile.mockResolvedValue({ from: "README.md", to: "docs/README.md" });
+    const w = await mountPane();
+    await row(w, "README.md").trigger("click");
+    await flushPromises();
+    await w.find(".stub").setValue("my edit");
+    await w.find('button[aria-label="Rename README.md"]').trigger("click");
+    await w.find(".oe-name-input").setValue("docs/README.md");
+    await w.find(".oe-name-form").trigger("submit");
+    await flushPromises();
+    expect(Api.moveFile).toHaveBeenCalledWith("ws_1", "README.md", "docs/README.md");
+    expect(w.find(".oe-tab.on").attributes("title") ?? w.find(".oe-tab.on button").attributes("title")).toBe("docs/README.md");
+    expect((w.find(".stub").element as HTMLTextAreaElement).value).toBe("my edit");
+
+    Api.deleteFile.mockResolvedValue({ path: "docs/README.md", kind: "file" });
+    window.confirm = vi.fn(() => false);
+    await w.find('button[aria-label="Delete README.md"]').trigger("click").catch(() => {});
+    expect(Api.deleteFile).not.toHaveBeenCalled();
+  });
+
+  it("deletes after the owner confirms, and closes the tabs of what was deleted", async () => {
+    Api.deleteFile.mockResolvedValue({ path: "README.md", kind: "file" });
+    window.confirm = vi.fn(() => true);
+    const w = await mountPane();
+    await row(w, "README.md").trigger("click");
+    await flushPromises();
+    await w.find('button[aria-label="Delete README.md"]').trigger("click");
+    await flushPromises();
+    expect(Api.deleteFile).toHaveBeenCalledWith("ws_1", "README.md");
+    expect(w.findAll(".oe-tab").length).toBe(0);
+  });
+
+  it("offers no create, rename or delete to a device that is not the owner", async () => {
+    session.role = "device";
+    const w = await mountPane();
+    expect(w.find('button[aria-label="New file"]').exists()).toBe(false);
+    expect(w.find(".oe-acts").exists()).toBe(false);
+  });
+
+  it("searches the workspace and opens a result at its line", async () => {
+    Api.search.mockResolvedValue({ truncated: false, hits: [{ path: "README.md", line: 7, text: "  find ME here" }] });
+    const w = await mountPane();
+    await w.findAll(".oe-sides button").find((b) => b.text() === "Search")!.trigger("click");
+    await w.find(".oe-search-input").setValue("me");
+    await new Promise((r) => setTimeout(r, 350));
+    await flushPromises();
+    expect(Api.search).toHaveBeenCalledWith("ws_1", "me", false);
+    expect(w.find(".oe-hit-text mark").text()).toBe("ME");
+    await w.find(".oe-hit").trigger("click");
+    await flushPromises();
+    expect(Api.file).toHaveBeenCalledWith("ws_1", "README.md");
+    expect(w.findComponent(CodeEditor).props("reveal")).toMatchObject({ path: "README.md", line: 7 });
+  });
+
+  it("opens a file by name with Ctrl P", async () => {
+    Api.paths.mockResolvedValue({ truncated: false, paths: ["src/a.ts", "src/components/AgentPanel.tsx", "README.md"] });
+    const w = await mountPane();
+    await w.find(".own-editor").trigger("keydown", { key: "p", ctrlKey: true });
+    await flushPromises();
+    const input = w.find(".oe-quick-input");
+    expect(input.exists()).toBe(true);
+    await input.setValue("agpan");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(Api.file).toHaveBeenCalledWith("ws_1", "src/components/AgentPanel.tsx");
+    expect(w.find(".oe-quick-input").exists()).toBe(false);
   });
 
   it("asks before closing a tab with unsaved changes", async () => {

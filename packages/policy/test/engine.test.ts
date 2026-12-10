@@ -78,6 +78,8 @@ describe("what only the owner may do", () => {
     expect(decide(phone, "workspace.file.edit", { deviceEdit: true })).toBe("allow");
     expect(decide(agent, "workspace.file.edit", { deviceEdit: true })).toBe("deny");
     expect(decide(system, "workspace.file.edit", { deviceEdit: true })).toBe("deny");
+    expect(decide(user, "workspace.file.manage")).toBe("allow");
+    for (const who of [phone, agent, system]) expect(decide(who, "workspace.file.manage", { deviceEdit: true })).toBe("deny"); // a grant for text edits does not reach creating or deleting
     expect(decide(phone, "workspace.file.edit", { deviceTerminal: true })).toBe("deny"); // the grants are separate
     expect(decide(phone, "terminal.use", { deviceEdit: true })).toBe("deny");
   });

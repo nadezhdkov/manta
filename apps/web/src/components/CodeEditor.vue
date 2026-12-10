@@ -5,7 +5,7 @@ import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from "@codemir
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { changesExtension, setChanges } from "../lib/editor-changes.ts";
 import type { ChangeMarks } from "../lib/editor-diff.ts";
 import { loadLanguage } from "../lib/editor-lang.ts";
@@ -16,7 +16,7 @@ import { mantaTheme } from "../lib/editor-theme.ts";
  * so going back to a tab keeps its undo history and cursor. The parent owns the text (`modelValue`) and the saving.
  * Written in the app's theme tokens (lib/editor-theme.ts), so a new theme repaints it with nothing to do here.
  */
-const props = defineProps<{ modelValue: string; path: string; readonly?: boolean; wrap?: boolean; label?: string; /** Lines to draw as changed; leave out to keep what is drawn (moved along with the text). */ changes?: ChangeMarks }>();
+const props = defineProps<{ modelValue: string; path: string; readonly?: boolean; wrap?: boolean; label?: string; /** Go to a line of this file (a new `n` goes again). */ reveal?: { path: string; line: number; n: number }; /** Lines to draw as changed; leave out to keep what is drawn (moved along with the text). */ changes?: ChangeMarks }>();
 const emit = defineEmits<{ "update:modelValue": [string]; save: [] }>();
 
 const host = ref<HTMLElement | null>(null);
@@ -92,12 +92,25 @@ onMounted(() => {
   shadow.append(mount);
   view = new EditorView({ parent: mount, root: shadow });
   show(props.path);
+  reveal();
 });
 onBeforeUnmount(() => {
   view?.destroy();
   view = null;
   states.clear();
 });
+
+/** Puts the cursor at the start of a line and scrolls it into view. */
+function goto(line: number): void {
+  if (!view) return;
+  const doc = view.state.doc;
+  const at = doc.line(Math.min(Math.max(line, 1), doc.lines)).from;
+  view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) });
+  view.focus();
+}
+const reveal = (): void => {
+  if (props.reveal && props.reveal.path === props.path) goto(props.reveal.line);
+};
 
 let shown = props.path;
 watch(() => props.path, (next) => {
@@ -111,6 +124,7 @@ watch(() => props.modelValue, (text) => {
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
   known = text;
 });
+watch(() => props.reveal?.n, () => void nextTick(reveal));
 watch(() => props.changes, (marks) => marks && view?.dispatch({ effects: setChanges.of(marks) }));
 watch(() => props.readonly, (ro) => view?.dispatch({ effects: locked.reconfigure(lockedFor(ro)) }));
 watch(() => props.wrap, (on) => view?.dispatch({ effects: wrapping.reconfigure(wrapFor(on)) }));

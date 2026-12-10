@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentAdapter } from "@manta/contracts";
@@ -110,5 +110,60 @@ describe("a phone and file edits (ADR 0008, proposed amendment)", () => {
     expect((await put(api, wsId, { path: "src/a.ts", text: "x\n", version: v.version })).status).toBe(200);
     expect((await grant({})).status).toBe(400);
     expect((await grant({ edit: "yes" })).status).toBe(400);
+  });
+});
+
+describe("creating, moving and deleting files, and finding them (E3 of the own editor)", () => {
+  const post = (api: Awaited<ReturnType<typeof start>>["api"], url: string, body: object, token?: string) => api(url, { method: "POST", body: JSON.stringify(body) }, token);
+
+  it("is the owner's at a computer, in a workspace the owner holds, and each change is an event without content", async () => {
+    const { daemon, api, wsId, folder, takeOver } = await start();
+    expect((await post(api, `/api/workspaces/${wsId}/files`, { path: "src/new.ts", kind: "file" })).status).toBe(409); // an agent holds it
+    takeOver();
+
+    const made = await post(api, `/api/workspaces/${wsId}/files`, { path: "src/new.ts", kind: "file" });
+    expect(made.status).toBe(201);
+    expect(readFileSync(join(folder, "src", "new.ts"), "utf8")).toBe("");
+    expect((await post(api, `/api/workspaces/${wsId}/files`, { path: "src/new.ts", kind: "file" })).status).toBe(409); // never replaces
+    expect((await post(api, `/api/workspaces/${wsId}/files`, { path: "../x", kind: "file" })).status).toBe(400);
+
+    expect((await post(api, `/api/workspaces/${wsId}/files/move`, { from: "src/new.ts", to: "src/lib/moved.ts" })).status).toBe(200);
+    expect(existsSync(join(folder, "src", "lib", "moved.ts"))).toBe(true);
+    expect((await post(api, `/api/workspaces/${wsId}/files/move`, { from: "src/lib/moved.ts", to: "src/a.ts" })).status).toBe(409);
+    expect((await post(api, `/api/workspaces/${wsId}/files/move`, { from: "nope", to: "x" })).status).toBe(404);
+
+    expect((await api(`/api/workspaces/${wsId}/file?path=src/lib`, { method: "DELETE" })).status).toBe(200);
+    expect(existsSync(join(folder, "src", "lib"))).toBe(false);
+    expect((await api(`/api/workspaces/${wsId}/file?path=src/lib`, { method: "DELETE" })).status).toBe(404);
+    expect((await api(`/api/workspaces/${wsId}/file?path=.git`, { method: "DELETE" })).status).toBe(400);
+
+    const ev = daemon.store.events({ afterSeq: 0, limit: 500 }).filter((e) => e.type.startsWith("workspace.file_") && e.type !== "workspace.file_edited");
+    expect(ev.map((e) => e.type)).toEqual(["workspace.file_created", "workspace.file_renamed", "workspace.file_deleted"]);
+    expect(ev[1]!.payload).toEqual({ workspace_id: wsId, from: "src/new.ts", to: "src/lib/moved.ts" });
+  });
+
+  it("is refused to a phone, even one that may edit text", async () => {
+    const { api, wsId, phone, grant, takeOver, folder } = await start();
+    takeOver();
+    await grant({ edit: true });
+    expect((await post(api, `/api/workspaces/${wsId}/files`, { path: "x.ts", kind: "file" }, phone.token)).status).toBe(403);
+    expect((await post(api, `/api/workspaces/${wsId}/files/move`, { from: "src/a.ts", to: "b.ts" }, phone.token)).status).toBe(403);
+    expect((await api(`/api/workspaces/${wsId}/file?path=src/a.ts`, { method: "DELETE" }, phone.token)).status).toBe(403);
+    expect(existsSync(join(folder, "src", "a.ts"))).toBe(true);
+    expect(existsSync(join(folder, "x.ts"))).toBe(false);
+  });
+
+  it("lists paths and searches text, keeping secrets from a phone", async () => {
+    const { api, wsId, phone } = await start();
+    const paths = (await (await api(`/api/workspaces/${wsId}/paths`)).json()) as { paths: string[] };
+    expect(paths.paths).toEqual([".env", "src/a.ts"]);
+    expect(((await (await api(`/api/workspaces/${wsId}/paths`, {}, phone.token)).json()) as { paths: string[] }).paths).toEqual(["src/a.ts"]);
+    const hit = (await (await api(`/api/workspaces/${wsId}/search?q=${encodeURIComponent("CONST A")}`)).json()) as { hits: { path: string; line: number }[] };
+    expect(hit.hits).toEqual([{ path: "src/a.ts", line: 1, text: "export const a = 1;" }]);
+    const secret = (q: string, token?: string) => api(`/api/workspaces/${wsId}/search?q=${q}`, {}, token).then((r) => r.json() as Promise<{ hits: unknown[] }>);
+    expect((await secret("hunter2")).hits).toHaveLength(1);
+    expect((await secret("hunter2", phone.token)).hits).toHaveLength(0);
+    expect((await api(`/api/workspaces/${wsId}/search?q=`)).status).toBe(400);
+    expect((await api(`/api/workspaces/${wsId}/search?q=x`, {}, "wrong-token")).status).toBe(401);
   });
 });

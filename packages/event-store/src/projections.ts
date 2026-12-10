@@ -257,6 +257,9 @@ export function applyEvent(db: DatabaseSync, event: MantaEvent): void {
     case "terminal.opened":
     case "terminal.closed":
     case "workspace.file_edited":
+    case "workspace.file_created":
+    case "workspace.file_renamed":
+    case "workspace.file_deleted":
     case "policy.denied":
       // Recorded for the audit trail only; no projection.
       return;
