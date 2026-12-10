@@ -1,6 +1,6 @@
 # Manta
 
-An Agentic Development Environment: Navarch's flows, Orca's workbench and VS Code in the browser, served by one daemon
+An Agentic Development Environment: Navarch's flows, Orca's workbench and its own code editor in the browser, served by one daemon
 and reachable from a phone. Design: `CHARTER.md`, `docs/`, `docs/decisions/` (ADRs). Code: a pnpm monorepo
 (`apps/*`, `packages/*`), milestone M1 in progress (`docs/roadmap.md`).
 
@@ -21,5 +21,5 @@ Detailed rules: `.agents/rules/` (`git.md`, `architecture.md`, `safety.md`), mir
 - Language: everything in the repository is in English. Talk to the owner in Portuguese.
 - No new dependencies and no new tools without asking.
 - Honest status: documents say what is decided, proposed, or not done.
-- Reference clones for research live outside the repository, in `../manta-refs/` (nav, orca, vscode). Code ported from
+- Reference clones for research live outside the repository, in `../manta-refs/` (nav, orca). Code ported from
   them keeps its license notice in `THIRD_PARTY.md`.
