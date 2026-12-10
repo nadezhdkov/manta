@@ -31,6 +31,25 @@ the app opens without an editor; on a phone the editor is deliberately not shown
   therefore lives in a **shadow root**, where its styles are a constructable stylesheet (allowed). One thing remains refused and is
   harmless: CodeMirror's `style="tab-size: …"` attribute (the tab width is set in the theme instead), which logs one CSP message.
 
+## Update, 2026-12-09 (later, owner): the own editor becomes the main one
+
+The owner saw that the VS Code server package we install is **Linux x64 only** (so macOS and Linux ARM have no editor either, not
+only Windows) and that building our own VS Code server for each OS is a pipeline of days per OS plus a monthly upkeep. Decision:
+**the own editor is the way forward on every OS; VS Code stays as an option where it runs.** The default becomes the own editor
+once the first stages below are in; until then *auto* stays as described. The target look and layout is the one of a reference
+the owner shared (an agent IDE: explorer with an *Opened editors* section, tabs with file icons, breadcrumb, the agent's changes
+drawn inside the code, terminal below, agents panel on the right). Only the layout and ideas are taken, with our own icons and themes.
+
+Stages (each its own pull request, in this order):
+
+- **E1, in this pull request:** polish. Tabs, file badges, breadcrumb, *Opened editors*, a search panel in the theme, no font ligatures.
+- **E2:** the agent's changes inside the code: lines added and removed drawn in the editor from the workspace diff, a gutter mark,
+  "view diff". The most valuable piece, because it joins the editor to the Review screen.
+- **E3:** file operations (new, rename, delete, move; policy and events for each), search across files, quick open (Ctrl P).
+- **E4:** Outline (symbols of the open file) and Timeline (the file's git history).
+- **E5:** language servers (completion, errors, go to definition) and the *Problems* tab.
+- **Not planned yet:** inline "Tab to accept" suggestions and `@file` context chips in the chat; both need a model in the loop.
+
 ## What it does not do yet (honest list; this is the work to come)
 
 The basic editor edits and saves text. Compared with VS Code it lacks, in the order we would add them:

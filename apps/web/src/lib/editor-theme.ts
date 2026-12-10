@@ -10,7 +10,7 @@ import { tags as t } from "@lezer/highlight";
 export const mantaTheme: Extension = [
   EditorView.theme({
     "&": { color: "var(--text)", backgroundColor: "var(--surface)", height: "100%", fontSize: "13px" },
-    ".cm-scroller": { fontFamily: "var(--mono, 'JetBrains Mono Variable', ui-monospace, monospace)", lineHeight: "1.55" },
+    ".cm-scroller": { fontFamily: "var(--mono, 'JetBrains Mono Variable', ui-monospace, monospace)", lineHeight: "1.55", fontVariantLigatures: "none" },
     // CodeMirror sets the tab width in a style attribute, which the app's policy refuses: say it here as well.
     ".cm-content": { caretColor: "var(--accent)", tabSize: "2" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--accent)" },
@@ -26,7 +26,15 @@ export const mantaTheme: Extension = [
     ".cm-panels": { backgroundColor: "var(--surface)", color: "var(--text)", borderColor: "var(--line)" },
     ".cm-panels-bottom": { borderTop: "1px solid var(--line)" },
     ".cm-panels-top": { borderBottom: "1px solid var(--line)" },
-    ".cm-panel input, .cm-panel button": { font: "inherit", minHeight: "0" },
+    // The search panel: CodeMirror's own look is a light grey; this puts it in the theme.
+    ".cm-panel.cm-search": { padding: "6px 28px 6px 8px", fontSize: "12px" },
+    ".cm-panel.cm-search input, .cm-panel.cm-search button, .cm-panel.cm-search label": { font: "inherit", minHeight: "0", color: "var(--text)" },
+    ".cm-panel.cm-search input.cm-textfield": { backgroundColor: "var(--bg)", border: "1px solid var(--line)", borderRadius: "6px", padding: "3px 8px", margin: "2px 4px 2px 0" },
+    ".cm-panel.cm-search input.cm-textfield:focus": { outline: "1px solid var(--accent)", borderColor: "var(--accent)" },
+    ".cm-panel.cm-search button.cm-button": { backgroundColor: "var(--raised)", backgroundImage: "none", border: "1px solid var(--line)", borderRadius: "6px", padding: "3px 10px", margin: "2px 4px 2px 0", cursor: "pointer" },
+    ".cm-panel.cm-search button.cm-button:hover": { borderColor: "var(--accent)" },
+    ".cm-panel.cm-search [name=close]": { color: "var(--muted)", backgroundColor: "transparent", border: "0" },
+    ".cm-panel.cm-search label": { color: "var(--muted)", margin: "0 8px 0 2px" },
     ".cm-tooltip": { backgroundColor: "var(--raised)", border: "1px solid var(--line)", color: "var(--text)", borderRadius: "var(--radius)" },
     ".cm-tooltip-autocomplete ul li[aria-selected]": { backgroundColor: "var(--accent)", color: "var(--on-accent)" },
   }),

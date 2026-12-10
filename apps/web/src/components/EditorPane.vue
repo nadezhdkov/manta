@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Api, ApiError } from "../api/client.ts";
 import type { FileEntry } from "../api/types.ts";
+import { badgeOf, crumbsOf } from "../lib/file-badge.ts";
 import { baseName, closeTab, isDirty, labels, openTab, saveProblem, tabFrom, type Tab } from "../lib/editor-tabs.ts";
 import { treeRows } from "../lib/editor-tree.ts";
 import { languageOf } from "../lib/editor-lang.ts";
@@ -155,14 +156,23 @@ watch(() => props.workspaceId, () => {
 <template>
   <div class="own-editor" :class="{ 'tree-off': !treeOn }">
     <aside v-if="treeOn" class="oe-tree" aria-label="Files">
+      <details v-if="tabs.length" class="oe-opened" open>
+        <summary class="oe-section">Opened editors</summary>
+        <ul>
+          <li v-for="t in tabs" :key="t.path" class="oe-open-row" :class="{ on: t.path === current }">
+            <button type="button" class="oe-row" :title="t.path" @click="current = t.path"><span class="oe-badge" :class="`tone-${badgeOf(baseName(t.path)).tone}`" aria-hidden="true">{{ badgeOf(baseName(t.path)).text }}</span>{{ names.get(t.path) }}<span v-if="isDirty(t)" class="oe-dot" role="img" aria-label="unsaved changes">●</span></button>
+            <button type="button" class="oe-x" :aria-label="`Close ${baseName(t.path)}`" @click="close(t.path)">×</button>
+          </li>
+        </ul>
+      </details>
       <div class="oe-tree-head">
-        <span class="muted small">Files</span>
+        <span class="oe-section">Explorer</span>
         <button type="button" class="link" title="Read the folders again" @click="refreshTree">Refresh</button>
       </div>
       <ul role="tree">
         <li v-for="r in rows" :key="r.path" role="treeitem" :aria-expanded="r.kind === 'dir' ? r.open : undefined">
           <button type="button" class="oe-row" :class="{ on: r.path === current, dim: r.hidden || r.kind === 'link' }" :data-depth="Math.min(r.depth, 8)" :disabled="r.kind === 'link' || r.hidden" :title="r.hidden ? 'Hidden: looks like a secret' : r.path" @click="pick(r)">
-            <span class="oe-twist" aria-hidden="true">{{ r.kind === "dir" ? (r.open ? "▾" : "▸") : "" }}</span>{{ r.name }}
+            <span class="oe-twist" aria-hidden="true">{{ r.kind === "dir" ? (r.open ? "▾" : "▸") : "" }}</span><svg v-if="r.kind === 'dir'" class="oe-folder" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.5 3.5h4l1.5 1.5h7v7.5h-12.5z" fill="currentColor" opacity="0.85" /></svg><span v-else class="oe-badge" :class="`tone-${badgeOf(r.name).tone}`" aria-hidden="true">{{ badgeOf(r.name).text }}</span><span class="oe-name">{{ r.name }}</span>
           </button>
         </li>
       </ul>
@@ -170,12 +180,15 @@ watch(() => props.workspaceId, () => {
 
     <section class="oe-main" aria-label="Editor">
       <div class="oe-tabs" role="tablist" aria-label="Open files">
-        <button type="button" class="oe-toggle" :aria-pressed="treeOn" :title="treeOn ? 'Hide the file tree' : 'Show the file tree'" @click="treeOn = !treeOn">Files</button>
+        <button type="button" class="oe-toggle" :aria-pressed="treeOn" :aria-label="treeOn ? 'Hide the explorer' : 'Show the explorer'" :title="treeOn ? 'Hide the explorer' : 'Show the explorer'" @click="treeOn = !treeOn"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2" fill="none" stroke="currentColor" /><path d="M6 2.5v11" stroke="currentColor" /></svg></button>
         <span v-for="t in tabs" :key="t.path" class="oe-tab" :class="{ on: t.path === current }" role="presentation">
-          <button type="button" role="tab" :aria-selected="t.path === current" :title="t.path" @click="current = t.path">{{ names.get(t.path) }}<span v-if="isDirty(t)" class="oe-dot" role="img" aria-label="unsaved changes">●</span></button>
+          <button type="button" role="tab" :aria-selected="t.path === current" :title="t.path" @click="current = t.path"><span class="oe-badge" :class="`tone-${badgeOf(baseName(t.path)).tone}`" aria-hidden="true">{{ badgeOf(baseName(t.path)).text }}</span>{{ names.get(t.path) }}<span v-if="isDirty(t)" class="oe-dot" role="img" aria-label="unsaved changes">●</span></button>
           <button type="button" class="oe-x" :aria-label="`Close ${baseName(t.path)}`" @click="close(t.path)">×</button>
         </span>
       </div>
+      <nav v-if="tab" class="oe-crumbs" aria-label="Path of the open file">
+        <template v-for="(c, i) in crumbsOf(tab.path)" :key="i"><span v-if="i" class="oe-sep" aria-hidden="true">›</span><span :class="{ here: i === crumbsOf(tab.path).length - 1 }">{{ c }}</span></template>
+      </nav>
       <p v-if="problem" class="error oe-msg" role="alert">{{ problem }} <button v-if="tab && problem.startsWith('This file changed')" type="button" class="link" @click="reload">Reload from disk</button></p>
       <div class="oe-body">
         <CodeEditor v-if="tab" :model-value="tab.text" :path="tab.path" :readonly="readonly" :label="`Editing ${tab.path}`" @update:model-value="edited" @save="save" />

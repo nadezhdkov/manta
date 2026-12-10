@@ -36,7 +36,7 @@ const row = (w: Awaited<ReturnType<typeof mountPane>>, name: string) => w.findAl
 describe("EditorPane", () => {
   it("shows the tree, opens folders and files, and does not open a secret file", async () => {
     const w = await mountPane();
-    expect(w.findAll(".oe-row").map((r) => r.text())).toEqual(["▸src", ".env", "README.md"]);
+    expect(w.findAll(".oe-row .oe-name").map((r) => r.text())).toEqual(["src", ".env", "README.md"]);
     expect(row(w, ".env").attributes("disabled")).toBeDefined();
     await row(w, "src").trigger("click");
     await flushPromises();
