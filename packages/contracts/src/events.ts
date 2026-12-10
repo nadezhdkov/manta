@@ -94,6 +94,9 @@ export const EventPayloads = {
   "code.closed": z.object({ workspace_id: z.string(), reason: z.enum(["user", "idle", "shutdown", "exited"]) }),
   /** A terminal (a shell on a pseudo-terminal, M2) was opened in a workspace, or ended. What is typed in it is not recorded. */
   "terminal.opened": z.object({ workspace_id: z.string(), terminal_id: z.string() }),
+  // A language server (TypeScript, ADR 0013 E5) started or stopped for a workspace: no file text, only that it ran.
+  "lsp.started": z.object({ workspace_id: z.string() }),
+  "lsp.stopped": z.object({ workspace_id: z.string(), reason: z.enum(["idle", "shutdown", "user", "exited"]) }),
   "terminal.closed": z.object({ workspace_id: z.string(), terminal_id: z.string(), reason: z.enum(["user", "exited", "shutdown"]) }),
   /**
    * A one-time pairing code was made by the owner (the code itself is never recorded). A phone that presents it becomes

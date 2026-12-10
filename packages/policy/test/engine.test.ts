@@ -103,6 +103,10 @@ describe("what only the owner may do", () => {
     expect(decide(user, "terminal.close")).toBe("allow");
     expect(decide(system, "terminal.close")).toBe("allow");
     expect(decide(agent, "terminal.close")).toBe("deny");
+    expect(decide(user, "workspace.lsp.use")).toBe("allow");
+    expect(decide(phone, "workspace.lsp.use")).toBe("deny");
+    expect(decide(agent, "workspace.lsp.use")).toBe("deny");
+    expect(decide(phone, "workspace.lsp.use", { deviceEdit: true })).toBe("deny");
   });
 
   it("lets the owner look at folders and the setup to get started, and nobody else", () => {

@@ -202,6 +202,9 @@ importers:
       '@manta/flow-engine':
         specifier: workspace:*
         version: link:../../packages/flow-engine
+      '@manta/lsp':
+        specifier: workspace:*
+        version: link:../../packages/lsp
       '@manta/orchestrator':
         specifier: workspace:*
         version: link:../../packages/orchestrator
@@ -375,6 +378,12 @@ importers:
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
+
+  packages/lsp:
+    dependencies:
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
 
   packages/orchestrator:
     dependencies:

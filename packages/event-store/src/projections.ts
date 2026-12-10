@@ -255,6 +255,8 @@ export function applyEvent(db: DatabaseSync, event: MantaEvent): void {
     case "code.opened":
     case "code.closed":
     case "terminal.opened":
+    case "lsp.started":
+    case "lsp.stopped":
     case "terminal.closed":
     case "workspace.file_edited":
     case "workspace.file_created":

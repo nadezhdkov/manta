@@ -3,7 +3,8 @@
 import { basename, isAbsolute } from "node:path";
 import { isTerminalRun, newId, type Actor, type MantaEvent } from "@manta/contracts";
 import { OrchestratorError } from "@manta/orchestrator";
-import { FileError, GitError, createEntry, deleteEntry, fileCommitPatch, fileHistory, listDir, listPaths, readText, renameEntry, searchText, toplevel, workspaceDiff, writeText } from "@manta/runner";
+import { LspError } from "@manta/lsp";
+import { FileError, GitError, cleanPath, createEntry, deleteEntry, fileCommitPatch, fileHistory, listDir, listPaths, readText, renameEntry, searchText, toplevel, workspaceDiff, writeText } from "@manta/runner";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { z } from "zod";
 import { TerminalError } from "@manta/terminal";
@@ -464,6 +465,49 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
       return await fileHistory(ws.path, q.path, { phone: isPhone(req) });
     } catch (err) {
       return fileFailure(err);
+    }
+  });
+
+  // The language server (E5): a few typed operations on one open file. The page names a workspace-relative path; the daemon
+  // builds the address, so nothing the page sends can point the server outside the workspace.
+  app.post("/api/workspaces/:id/lsp", async (req) => {
+    const ws = workspaceOf(req);
+    allow(req, "workspace.lsp.use", ws.id);
+    const b = (req.body ?? {}) as { op?: unknown; path?: unknown; text?: unknown; line?: unknown; character?: unknown };
+    let path: string;
+    try {
+      path = cleanPath(b.path);
+    } catch (err) {
+      return fileFailure(err);
+    }
+    const pos = (): [number, number] => {
+      if (!Number.isInteger(b.line) || !Number.isInteger(b.character) || (b.line as number) < 0 || (b.character as number) < 0) throw new HttpError(400, "bad_position", "line and character are whole numbers from 0");
+      return [b.line as number, b.character as number];
+    };
+    const text = (): string => {
+      if (typeof b.text !== "string") throw new HttpError(400, "bad_text", "the file's text is needed");
+      return b.text;
+    };
+    try {
+      switch (b.op) {
+        case "open": await daemon.lsp.open(ws.id, ws.path, path, text());
+          return {};
+        case "change": await daemon.lsp.change(ws.id, ws.path, path, text());
+          return {};
+        case "close": await daemon.lsp.close(ws.id, path);
+          return {};
+        case "diagnostics": return { items: await daemon.lsp.diagnostics(ws.id, ws.path, path) };
+        case "hover": return { text: await daemon.lsp.hover(ws.id, ws.path, path, ...pos()) };
+        case "completion": return { items: await daemon.lsp.completion(ws.id, ws.path, path, ...pos()) };
+        case "definition": return { places: await daemon.lsp.definition(ws.id, ws.path, path, ...pos()) };
+        default: throw new HttpError(400, "bad_op", "unknown operation");
+      }
+    } catch (err) {
+      if (err instanceof LspError) {
+        const status = { unsupported: 415, not_installed: 503, start_failed: 502, timeout: 504, server_error: 502, too_large: 413 }[err.code];
+        throw new HttpError(status, `lsp_${err.code}`, err.message);
+      }
+      throw err;
     }
   });
 

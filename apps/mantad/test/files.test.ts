@@ -178,3 +178,31 @@ describe("creating, moving and deleting files, and finding them (E3 of the own e
     expect((await api(`/api/workspaces/${wsId}/history?path=src/a.ts`, {}, "wrong-token")).status).toBe(401);
   });
 });
+
+describe("the language server through the API (E5)", () => {
+  const lsp = (api: Awaited<ReturnType<typeof start>>["api"], wsId: string, body: object, token?: string) => api(`/api/workspaces/${wsId}/lsp`, { method: "POST", body: JSON.stringify(body) }, token);
+
+  it("answers the owner with workspace-relative data, records start and stop, and is refused to a phone", async () => {
+    const { api, wsId, phone, daemon } = await start();
+    expect((await lsp(api, wsId, { op: "open", path: "src/a.ts", text: "export const a: number = 'x';\n" })).status).toBe(200);
+    const d = (await (await lsp(api, wsId, { op: "diagnostics", path: "src/a.ts" })).json()) as { items: Array<{ severity: string; message: string }> };
+    expect(d.items.some((i) => i.severity === "error" && /not assignable/i.test(i.message))).toBe(true);
+    expect((await lsp(api, wsId, { op: "hover", path: "src/a.ts", line: 0, character: 14 })).status).toBe(200);
+    expect((await lsp(api, wsId, { op: "diagnostics", path: "src/a.ts" }, phone.token)).status).toBe(403);
+    expect((await lsp(api, wsId, { op: "diagnostics", path: "src/a.ts" }, "wrong")).status).toBe(401);
+    await daemon.lsp.stopAll();
+    const types = daemon.store.events().map((e) => e.type).filter((t) => t.startsWith("lsp."));
+    expect(types).toEqual(["lsp.started", "lsp.stopped"]);
+  }, 60_000);
+
+  it("refuses paths outside the workspace, other languages, bad positions and unknown operations", async () => {
+    const { api, wsId } = await start();
+    expect((await lsp(api, wsId, { op: "diagnostics", path: "../x.ts" })).status).toBe(400);
+    expect((await lsp(api, wsId, { op: "diagnostics", path: "/etc/passwd" })).status).toBe(400);
+    expect((await lsp(api, wsId, { op: "open", path: "a.py", text: "" })).status).toBe(415);
+    expect((await lsp(api, wsId, { op: "hover", path: "src/a.ts", line: -1, character: 0 })).status).toBe(400);
+    expect((await lsp(api, wsId, { op: "hover", path: "src/a.ts", line: "1", character: 0 })).status).toBe(400);
+    expect((await lsp(api, wsId, { op: "rm -rf", path: "src/a.ts" })).status).toBe(400);
+    expect((await lsp(api, wsId, { op: "open", path: "src/a.ts" })).status).toBe(400);
+  }, 60_000);
+});

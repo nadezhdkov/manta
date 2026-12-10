@@ -11,7 +11,8 @@ import { changesExtension, setChanges } from "../lib/editor-changes.ts";
 import type { ChangeMarks } from "../lib/editor-diff.ts";
 import { loadLanguage } from "../lib/editor-lang.ts";
 import { outlineOf, type OutlineItem } from "../lib/editor-outline.ts";
-import { problemsOf, toDiagnostic, type Problem } from "../lib/editor-problems.ts";
+import { lspExtensions, lspHandles, toDiagnostics, type LspClient, type LspPlace } from "../lib/editor-lsp.ts";
+import { problemsFromDiagnostics, problemsOf, toDiagnostic, type Problem } from "../lib/editor-problems.ts";
 import { mantaTheme } from "../lib/editor-theme.ts";
 
 /**
@@ -19,8 +20,8 @@ import { mantaTheme } from "../lib/editor-theme.ts";
  * so going back to a tab keeps its undo history and cursor. The parent owns the text (`modelValue`) and the saving.
  * Written in the app's theme tokens (lib/editor-theme.ts), so a new theme repaints it with nothing to do here.
  */
-const props = defineProps<{ modelValue: string; path: string; readonly?: boolean; wrap?: boolean; label?: string; /** Go to a line of this file (a new `n` goes again). */ reveal?: { path: string; line: number; n: number }; /** Lines to draw as changed; leave out to keep what is drawn (moved along with the text). */ changes?: ChangeMarks }>();
-const emit = defineEmits<{ "update:modelValue": [string]; save: []; outline: [OutlineItem[]]; problems: [Problem[]] }>();
+const props = defineProps<{ modelValue: string; path: string; readonly?: boolean; wrap?: boolean; label?: string; /** Go to a line of this file (a new `n` goes again). */ reveal?: { path: string; line: number; n: number }; /** The language server of this workspace, for TypeScript and JavaScript files; leave out for none. */ lsp?: LspClient; /** Lines to draw as changed; leave out to keep what is drawn (moved along with the text). */ changes?: ChangeMarks }>();
+const emit = defineEmits<{ "update:modelValue": [string]; save: []; outline: [OutlineItem[]]; problems: [Problem[]]; goto: [LspPlace]; /** Empty while the server answers; a message when it cannot. */ "lsp-status": [string] }>();
 
 const host = ref<HTMLElement | null>(null);
 let view: EditorView | null = null;
@@ -34,11 +35,13 @@ let known = "";
 let outlineTimer: ReturnType<typeof setTimeout> | undefined;
 const sendOutline = (): void => {
   clearTimeout(outlineTimer);
-  outlineTimer = setTimeout(() => view && (emit("outline", outlineOf(view.state)), emit("problems", problemsOf(view.state, shown))), 250);
+  outlineTimer = setTimeout(() => view && emit("outline", outlineOf(view.state)), 250);
 };
 
 const lockedFor = (ro: boolean | undefined): Extension => [EditorState.readOnly.of(!!ro), EditorView.editable.of(!ro)];
 const wrapFor = (on: boolean | undefined): Extension => (on ? EditorView.lineWrapping : []);
+
+const useLsp = (path: string): boolean => !!props.lsp && !props.readonly && lspHandles(path);
 
 function create(path: string, doc: string): EditorState {
   const state = EditorState.create({
@@ -52,7 +55,7 @@ function create(path: string, doc: string): EditorState {
       indentOnInput(),
       bracketMatching(),
       closeBrackets(),
-      autocompletion(),
+      ...(useLsp(path) ? lspExtensions(props.lsp!, path, { goto: (p) => emit("goto", p), failed: (m) => emit("lsp-status", m) }) : [autocompletion()]),
       highlightActiveLine(),
       highlightSelectionMatches(),
       keymap.of([
@@ -68,7 +71,24 @@ function create(path: string, doc: string): EditorState {
       }),
       changesExtension,
       lintGutter(),
-      linter((v) => problemsOf(v.state, path).map(toDiagnostic), { delay: 400 }),
+      linter(async (v) => {
+        const text = v.state.doc.toString();
+        if (useLsp(path)) {
+          try {
+            await props.lsp!.sync(path, text);
+            const found = toDiagnostics(v.state, await props.lsp!.diagnostics(path));
+            emit("lsp-status", "");
+            emit("problems", problemsFromDiagnostics(v.state, found));
+            return found;
+          } catch (e) {
+            emit("lsp-status", e instanceof Error ? e.message : "the language server is not available");
+          }
+        }
+        // No server (or it failed): what the grammar alone can say.
+        const own = problemsOf(v.state, path);
+        emit("problems", own);
+        return own.map(toDiagnostic);
+      }, { delay: 400 }),
       EditorState.tabSize.of(2),
       mantaTheme,
       lang.of([]),

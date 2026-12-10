@@ -16,6 +16,7 @@
     "@manta/contracts": "workspace:*",
     "@manta/event-store": "workspace:*",
     "@manta/flow-engine": "workspace:*",
+    "@manta/lsp": "workspace:*",
     "@manta/orchestrator": "workspace:*",
     "@manta/policy": "workspace:*",
     "@manta/terminal": "workspace:*",

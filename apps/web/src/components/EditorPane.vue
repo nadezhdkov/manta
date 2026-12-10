@@ -7,6 +7,7 @@ import type { Problem } from "../lib/editor-problems.ts";
 import { changedTree, hasMarks, marksOf, NO_MARKS, type ChangeMarks } from "../lib/editor-diff.ts";
 import { badgeOf, crumbsOf } from "../lib/file-badge.ts";
 import { baseName, closeTab, dropTabs, isDirty, labels, moveTabs, openTab, saveProblem, tabFrom, type Tab } from "../lib/editor-tabs.ts";
+import { makeLspClient } from "../lib/editor-lsp.ts";
 import { treeRows } from "../lib/editor-tree.ts";
 import { languageOf } from "../lib/editor-lang.ts";
 import { onLiveEvent, session } from "../state.ts";
@@ -36,6 +37,9 @@ const quick = ref(false);
 const reveal = ref<{ path: string; line: number; n: number } | undefined>();
 /** Creating, moving and deleting files is the owner's at a computer; the daemon decides, this only hides what would be refused. */
 const canManage = computed(() => session.role === "owner");
+/** The TypeScript language server of this workspace: the owner at a computer only (the daemon refuses anyone else, and starts it on the first question). */
+const lsp = computed(() => (canManage.value ? makeLspClient(Api.lsp, props.workspaceId) : undefined));
+const lspNote = ref("");
 /** A name being typed: a new file or folder, or the new path of a renamed one. */
 const naming = ref<{ mode: "file" | "dir" | "rename"; value: string; from?: string } | null>(null);
 /** The folder last clicked in the tree: where a new file goes. */
@@ -210,6 +214,7 @@ function close(path: string): void {
   tabs.value = next.tabs;
   current.value = next.current;
   problem.value = "";
+  lsp.value?.close(path);
 }
 
 function startNew(mode: "file" | "dir"): void {
@@ -369,7 +374,7 @@ watch(() => props.workspaceId, () => {
         <ul v-else class="oe-problems">
           <li v-for="(p, i) in problems" :key="i"><button type="button" :class="`sev-${p.severity}`" @click="goToLine(p.line)"><span class="oe-kind" aria-hidden="true">{{ p.severity === "error" ? "●" : "▲" }}</span>{{ p.message }}<span class="muted small">{{ p.line }}:{{ p.col }}</span></button></li>
         </ul>
-        <p class="muted small oe-msg">Syntax only: type errors and lint rules need a language server.</p>
+        <p class="muted small oe-msg">{{ lsp && tab && /\.(tsx?|jsx?|mts|cts|mjs|cjs)$/i.test(tab.path) && !lspNote ? "From the TypeScript server." : "Syntax only: this file has no language server." }}</p>
       </details>
       <details class="oe-fold" open>
         <summary>Outline</summary>
@@ -408,11 +413,11 @@ watch(() => props.workspaceId, () => {
           <CodeEditor :model-value="patch.text" :path="`${patch.path}@${patch.commit.short}.diff`" readonly :label="`Changes in ${patch.commit.short}`" />
           <p v-if="patch.truncated" class="muted small oe-msg">The patch is cut at 256 KiB.</p>
         </template>
-        <CodeEditor v-else-if="tab" :model-value="tab.text" :path="tab.path" :readonly="readonly" :label="`Editing ${tab.path}`" :changes="drawn" :reveal="reveal" @update:model-value="edited" @save="save" @outline="outlineAll = $event" @problems="problemsAll = $event" />
+        <CodeEditor v-else-if="tab" :model-value="tab.text" :path="tab.path" :readonly="readonly" :label="`Editing ${tab.path}`" :changes="drawn" :reveal="reveal" :lsp="lsp" @update:model-value="edited" @save="save" @outline="outlineAll = $event" @problems="problemsAll = $event" @goto="openAt($event.path, $event.line + 1)" @lsp-status="lspNote = $event" />
         <p v-else class="muted pad" role="status">Pick a file on the left to open it.</p>
       </div>
       <div v-if="tab" class="oe-status muted small">
-        <span>{{ tab.path }}</span><span>{{ language }}</span><span v-if="problems.length" class="oe-prob-count" role="status">{{ problems.length }} {{ problems.length === 1 ? "problem" : "problems" }}</span>
+        <span>{{ tab.path }}</span><span>{{ language }}</span><span v-if="lspNote" class="oe-lsp muted" :title="lspNote">TypeScript server unavailable</span><span v-if="problems.length" class="oe-prob-count" role="status">{{ problems.length }} {{ problems.length === 1 ? "problem" : "problems" }}</span>
         <span v-if="fileChange && hasMarks(marks)" class="oe-changes"><span class="chg-add">+{{ fileChange.additions }}</span> <span class="chg-del">−{{ fileChange.deletions }}</span>
           <button type="button" class="link" :aria-pressed="showChanges" @click="showChanges = !showChanges">{{ showChanges ? "Hide changes" : "Show changes" }}</button>
           <button type="button" class="link" @click="emit('review', tab.path)">View diff</button></span>
