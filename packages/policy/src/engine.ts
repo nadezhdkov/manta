@@ -82,6 +82,7 @@ export const defaultRules: PolicyRule[] = [
   { match: (r) => r.action === "workspace.create" && (isUser(r) || isSystem(r)), effect: "allow", reason: "workspaces are created by the user or by the daemon for a run" },
   { match: (r) => r.action === "workspace.create", effect: "deny", reason: "agents do not create workspaces" },
   ...ownerOnly(["workspace.delete"], "the user removes workspaces"),
+  { match: (r) => r.action === "flow.human_step" && isSystem(r), effect: "allow", reason: "a Flow the owner wrote hands a step to the owner (a human node)" },
   ...ownerOnly(["workspace.handoff"], "the user takes over a workspace from an agent, or hands it back"),
   // An editor with a terminal runs commands as the owner: the owner opens it, at a keyboard (phones get a viewer instead).
   // A terminal is a shell with the owner's rights: the owner opens it and types in it; a paired phone only when the owner granted it (ADR 0008).

@@ -16,6 +16,7 @@ const Api = vi.hoisted(() => ({
   cancel: vi.fn(),
   pause: vi.fn(),
   resume: vi.fn(),
+  flows: vi.fn(),
   approvals: vi.fn(),
   decide: vi.fn(),
   flow: vi.fn(),
@@ -44,6 +45,7 @@ const routerFor = (component: object) => createRouter({ history: createMemoryHis
 
 beforeEach(() => {
   for (const fn of Object.values(Api)) fn.mockReset();
+  Api.flows.mockResolvedValue([]);
   sessionStorage.clear();
   localStorage.clear();
   stopLive();
@@ -296,6 +298,50 @@ describe("RunView", () => {
     const wrapper = mount(RunView, { props: { runRef: "nope" } });
     await flushPromises();
     expect(wrapper.find('[role="alert"]').text()).toBe("no run nope");
+  });
+});
+
+describe("a human step in a run", () => {
+  const detail = (over: Partial<RunDetail> = {}): RunDetail => ({ run: run(), workspace: null, tasks: [task()], approvals: [], ...over });
+  const humanRun = () => {
+    Api.runEvents.mockResolvedValue([]);
+    Api.flow.mockResolvedValue({ apiVersion: "manta/v1", kind: "Flow", metadata: { name: "review", description: "" }, params: {}, nodes: [{ id: "implement", type: "agent", profile: "implementer" }, { id: "look", type: "human", instructions: "Read it and fix what you dislike." }], edges: ["implement -> look"] });
+    Api.run.mockResolvedValue(detail({ run: run({ status: "paused", flow_name: "review" }), tasks: [task(), task({ id: "t2", node_id: "look", type: "human", profile: "human", status: "paused", outputs: null })] }));
+  };
+  it("shows what the owner is asked to do and hands back with a note, in the flow's own words", async () => {
+    humanRun();
+    Api.resume.mockResolvedValue(run({ status: "executing" }));
+    const w = mount(RunView, { props: { runRef: "calm-manta" } });
+    await flushPromises();
+    expect(w.text()).toContain("Read it and fix what you dislike.");
+    expect(w.findAll("button").some((b) => b.text() === "Hand back to the agent")).toBe(false);
+    await w.find("#hand-note").setValue("looked, fixed one thing");
+    await w.findAll("button").find((b) => b.text() === "Done, continue the flow")!.trigger("click");
+    await flushPromises();
+    expect(Api.resume).toHaveBeenCalledWith("calm-manta", "looked, fixed one thing");
+  });
+});
+
+describe("choosing a flow on Home", () => {
+  it("offers the flows when there is more than one, and starts the chosen one; the plain task flow sends no name", async () => {
+    Api.projects.mockResolvedValue([project]);
+    Api.runs.mockResolvedValue([]);
+    Api.flows.mockResolvedValue([{ name: "task", description: "t", human_steps: 0 }, { name: "chat", description: "c", human_steps: 0 }, { name: "review", description: "r", human_steps: 1 }]);
+    Api.startRun.mockResolvedValue(run());
+    const router = routerFor(HomeView);
+    await router.push("/");
+    const w = mount(HomeView, { global: { plugins: [router] } });
+    await flushPromises();
+    const options = w.findAll("#flow option").map((o) => o.text());
+    expect(options).toEqual(["task", "review (you review)"]); // chat turns are not started from here
+    await w.find("#prompt").setValue("do it");
+    await w.find("form").trigger("submit");
+    await flushPromises();
+    expect(Api.startRun.mock.calls[0]![0]).not.toHaveProperty("flow");
+    await w.find("#flow").setValue("review");
+    await w.find("form").trigger("submit");
+    await flushPromises();
+    expect(Api.startRun.mock.calls[1]![0]).toMatchObject({ flow: "review" });
   });
 });
 

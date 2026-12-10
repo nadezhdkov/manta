@@ -800,3 +800,6 @@ button, .button { border-radius: 8px; }
 .oe-line.drop-on > .oe-row, .oe-section.drop-on { outline: 1px dashed var(--accent); background: var(--raised); }
 .oe-line[draggable="true"] { cursor: grab; }
 .oe-patch-acts { display: inline-flex; gap: 0.75rem; }
+.human-step { border: 1px solid var(--accent); border-radius: var(--radius-lg); padding: 0.75rem 1rem; display: grid; gap: 0.5rem; }
+.human-step p { margin: 0; }
+.human-instructions { white-space: pre-wrap; color: var(--muted); }

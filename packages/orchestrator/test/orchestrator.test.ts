@@ -52,7 +52,7 @@ function fakeAdapter(handler: Handler, cancel: (id: string) => Promise<void> = a
   };
 }
 
-function setup(handler: Handler, repoPath = repo(), opts: { cancel?: (id: string) => Promise<void>; autonomy?: number } = {}) {
+function setup(handler: Handler, repoPath = repo(), opts: { cancel?: (id: string) => Promise<void>; autonomy?: number; extraFlows?: Array<[string, typeof flow]> } = {}) {
   const store = new EventStore(":memory:");
   const { adapter, contexts } = fakeAdapter(handler, opts.cancel);
   const policy = new PolicyEngine();
@@ -61,7 +61,7 @@ function setup(handler: Handler, repoPath = repo(), opts: { cancel?: (id: string
       store,
       runtime: new AgentRuntime({ adapters: new Map([[adapter.id, adapter]]), publish: (e) => void store.append([e]) }),
       policy,
-      flows: new Map([["task", flow]]),
+      flows: new Map([["task", flow], ...(opts.extraFlows ?? [])]),
       adapters: ["fake"],
       defaultAdapter: "fake",
       home: mkdtempSync(join(tmpdir(), "manta-orch-home-")),
@@ -232,6 +232,65 @@ describe("a run of the task Flow", () => {
     expect(store.getRun(run.id)?.status).toBe("done");
     expect(calls).toBe(2);
     expect(() => orch.resume(run.id, user)).toThrow(/not paused/);
+  });
+});
+
+describe("a Flow with a human step", () => {
+  const gate = parseFlow(`apiVersion: manta/v1
+kind: Flow
+metadata: { name: gate, description: "an agent, then the owner, then the checks" }
+nodes:
+  - id: implement
+    type: agent
+    profile: implementer
+  - id: look
+    type: human
+    instructions: |
+      Read the change and fix what you do not like.
+      Then hand it back.
+  - id: verify
+    type: action
+    uses: verification.run
+edges:
+  - implement -> look -> verify
+`, "gate");
+
+  it("hands the workspace to the owner at the human node, and carries on to the next node when it is handed back", async () => {
+    let calls = 0;
+    const { store, orch } = setup((ctx, io, call) => (++calls, writesOk(ctx, io, call)), repo(), { extraFlows: [["gate", gate]] });
+    const run = await orch.startRun({ ...request, flow: "gate" } as typeof request, user);
+    await orch.drive(run.id);
+    // stopped at the human node: paused, the workspace is the owner's, nothing else started
+    expect(store.getRun(run.id)?.status).toBe("paused");
+    const why = store.events({ runId: run.id }).filter((e) => e.type === "run.status_changed").map((e) => (e.payload as { reason?: string }).reason ?? "");
+    expect(why.at(-1)).toContain("Read the change"); // the run says what it waits for
+    expect(store.tasksOfRun(run.id).map((t) => `${t.node_id}:${t.status}`)).toEqual(["implement:succeeded", "look:paused"]);
+    expect(store.getWorkspace(run.workspace_id)?.holder).toBe("human");
+    const handoff = store.events({ runId: run.id }).filter((e) => e.type === "workspace.handoff").map((e) => e.payload as { to: string; note?: string });
+    expect(handoff).toHaveLength(1);
+    expect(handoff[0]).toMatchObject({ to: "human" });
+    expect(handoff[0]!.note).toContain("Read the change");
+    expect(calls).toBe(1); // the agent did not run again
+
+    expect(() => orch.resume(run.id, { kind: "agent", profile: "implementer", adapter: "fake" })).toThrow(/owner/);
+    orch.resume(run.id, user, "looked, one fix");
+    expect(store.getWorkspace(run.workspace_id)?.holder).toBe("agent");
+    await orch.drive(run.id);
+    expect(store.getRun(run.id)?.status).toBe("done");
+    expect(store.tasksOfRun(run.id).map((t) => `${t.node_id}:${t.status}`)).toEqual(["implement:succeeded", "look:succeeded", "verify:succeeded"]);
+    expect(store.tasksOfRun(run.id).find((t) => t.node_id === "look")?.outputs).toEqual({ note: "looked, one fix" });
+    expect(calls).toBe(1); // handing back does not re-run the agent
+  });
+
+  it("stays paused across a daemon restart, and cancelling it ends the run", async () => {
+    const { store, orch, make } = setup(writesOk, repo(), { extraFlows: [["gate", gate]] });
+    const run = await orch.startRun({ ...request, flow: "gate" } as typeof request, user);
+    await orch.drive(run.id);
+    const again = make();
+    expect(again.recover()).toEqual([]); // a paused run is not driven by itself
+    expect(store.getRun(run.id)?.status).toBe("paused");
+    await again.cancel(run.id, user);
+    expect(store.getRun(run.id)?.status).toBe("cancelled");
   });
 });
 

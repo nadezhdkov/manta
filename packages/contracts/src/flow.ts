@@ -54,6 +54,17 @@ export const ApprovalNode = z.strictObject({
   show: z.array(z.string()).optional(),
 });
 
+/**
+ * A step the human does in the workspace (M4, ADR 0014): the run pauses, the workspace is handed to the owner with these
+ * instructions, and the Flow goes on when the owner hands it back. The owner may edit, run, review: nothing runs meanwhile.
+ */
+export const HumanNode = z.strictObject({
+  ...base,
+  type: z.literal("human"),
+  /** What the owner is asked to do. Plain text, shown as is (never run or interpreted). */
+  instructions: z.string().max(2000).optional(),
+});
+
 /** A node that can run inside a loop body. */
 export const BodyNode = z.discriminatedUnion("type", [AgentNode, ActionNode]);
 export type BodyNode = z.infer<typeof BodyNode>;
@@ -68,7 +79,7 @@ export const LoopNode = z.strictObject({
   body: z.array(BodyNode).min(1),
 });
 
-export const FlowNode = z.discriminatedUnion("type", [TriggerNode, AgentNode, ActionNode, ApprovalNode, LoopNode]);
+export const FlowNode = z.discriminatedUnion("type", [TriggerNode, AgentNode, ActionNode, ApprovalNode, HumanNode, LoopNode]);
 export type FlowNode = z.infer<typeof FlowNode>;
 
 export const FlowParam = z.strictObject({
