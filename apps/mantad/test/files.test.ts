@@ -166,4 +166,15 @@ describe("creating, moving and deleting files, and finding them (E3 of the own e
     expect((await api(`/api/workspaces/${wsId}/search?q=`)).status).toBe(400);
     expect((await api(`/api/workspaces/${wsId}/search?q=x`, {}, "wrong-token")).status).toBe(401);
   });
+
+  it("gives a file's history read-only, takes only a commit id, and keeps a secret's history from a phone", async () => {
+    const { api, wsId, phone } = await start();
+    const ok = await api(`/api/workspaces/${wsId}/history?path=src/a.ts`);
+    expect(ok.status).toBe(200);
+    expect(Array.isArray(((await ok.json()) as { commits: unknown[] }).commits)).toBe(true);
+    expect((await api(`/api/workspaces/${wsId}/history?path=src/a.ts&rev=--output%3D/tmp/x`)).status).toBe(400);
+    expect((await api(`/api/workspaces/${wsId}/history?path=../x`)).status).toBe(400);
+    expect((await api(`/api/workspaces/${wsId}/history?path=.env`, {}, phone.token)).status).not.toBe(200);
+    expect((await api(`/api/workspaces/${wsId}/history?path=src/a.ts`, {}, "wrong-token")).status).toBe(401);
+  });
 });

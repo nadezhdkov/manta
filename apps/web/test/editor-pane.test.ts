@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import { ApiError } from "../src/api/client.ts";
 
-const Api = vi.hoisted(() => ({ files: vi.fn(), file: vi.fn(), saveFile: vi.fn(), diff: vi.fn(), createFile: vi.fn(), moveFile: vi.fn(), deleteFile: vi.fn(), paths: vi.fn(), search: vi.fn() }));
+const Api = vi.hoisted(() => ({ files: vi.fn(), file: vi.fn(), saveFile: vi.fn(), diff: vi.fn(), history: vi.fn(), commitPatch: vi.fn(), createFile: vi.fn(), moveFile: vi.fn(), deleteFile: vi.fn(), paths: vi.fn(), search: vi.fn() }));
 vi.mock("../src/api/client.ts", async (original) => ({ ...(await original<typeof import("../src/api/client.ts")>()), Api }));
 
 import EditorPane from "../src/components/EditorPane.vue";
@@ -13,7 +13,7 @@ import { session } from "../src/state.ts";
 /** CodeMirror needs a real layout engine (it is tried in a real browser); the pane is tested against a stand-in with the same props and events. */
 const CodeEditor = defineComponent({
   props: { modelValue: String, readonly: Boolean, path: String, changes: Object, reveal: Object },
-  emits: ["update:modelValue", "save"],
+  emits: ["update:modelValue", "save", "outline"],
   setup: (props, { emit }) => () => h("textarea", { class: "stub", disabled: props.readonly, value: props.modelValue, onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLTextAreaElement).value) }),
 });
 const file = (path: string, over = {}) => ({ path, size: 5, text: `text of ${path}`, truncated: false, version: `v-${path}`, holder: "human" as const, ...over });
@@ -212,6 +212,40 @@ describe("EditorPane", () => {
     await flushPromises();
     expect(Api.file).toHaveBeenCalledWith("ws_1", "src/components/AgentPanel.tsx");
     expect(w.find(".oe-quick-input").exists()).toBe(false);
+  });
+
+  it("lists the outline the editor sends and jumps to a line", async () => {
+    const w = await mountPane();
+    await row(w, "README.md").trigger("click");
+    await flushPromises();
+    w.findComponent(CodeEditor).vm.$emit("outline", [{ kind: "function", name: "alpha", line: 3, depth: 0 }, { kind: "method", name: "open", line: 9, depth: 1 }]);
+    await flushPromises();
+    const items = w.findAll(".oe-outline button");
+    expect(items.map((b) => b.text())).toEqual(["ƒalpha3", "mopen9"]);
+    await items[1]!.trigger("click");
+    expect(w.findComponent(CodeEditor).props("reveal")).toMatchObject({ path: "README.md", line: 9 });
+  });
+
+  it("shows the file's timeline when opened and a commit's patch in place of the file", async () => {
+    const c = { hash: "a".repeat(40), short: "aaaaaaaa", author: "Ana", date: "2026-12-01T10:00:00Z", subject: "fix the greeting" };
+    Api.history.mockResolvedValue({ commits: [c], truncated: false });
+    Api.commitPatch.mockResolvedValue({ patch: "@@ -1 +1 @@\n-a\n+b\n", truncated: false });
+    const w = await mountPane();
+    await row(w, "README.md").trigger("click");
+    await flushPromises();
+    expect(Api.history).not.toHaveBeenCalled(); // only when the section is opened
+    const d = w.findAll("details.oe-fold")[1]!;
+    (d.element as HTMLDetailsElement).open = true;
+    await d.trigger("toggle");
+    await flushPromises();
+    expect(Api.history).toHaveBeenCalledWith("ws_1", "README.md");
+    await w.find(".oe-timeline button").trigger("click");
+    await flushPromises();
+    expect(Api.commitPatch).toHaveBeenCalledWith("ws_1", "README.md", c.hash);
+    expect(w.find(".oe-patch-bar").text()).toContain("fix the greeting");
+    expect((w.find(".stub").element as HTMLTextAreaElement).value).toContain("+b");
+    await w.find(".oe-patch-bar button").trigger("click");
+    expect((w.find(".stub").element as HTMLTextAreaElement).value).toBe("text of README.md");
   });
 
   it("asks before closing a tab with unsaved changes", async () => {

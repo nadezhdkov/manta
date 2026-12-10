@@ -66,3 +66,13 @@ The basic editor edits and saves text. Compared with VS Code it lacks, in the or
 - Windows and the phone get a working editor with nothing to install. It is *a good basic editor*, not VS Code, and says so.
 - The web bundle gains the CodeMirror chunks (fetched only when the editor is opened).
 - Two editors to keep looking right; the VS Code skin (ADR 0009, R4c) is unchanged.
+
+## Update, 2026-12-09: E4, Outline and Timeline
+
+Two sections under the file tree. **Outline** is read from the syntax tree CodeMirror already builds (no new dependency): functions,
+classes with their methods, interfaces, types and arrow-function constants of JavaScript and TypeScript, functions and classes of
+Python, headings of Markdown; other languages list nothing yet. **Timeline** lists the commits that touched the open file
+(`git log --follow`, the latest 50) and shows what one commit did to it as a patch in the editor. Both are read-only: the daemon
+route `GET /api/workspaces/:id/history` needs the same read permission as a file, accepts only a hex commit id (never an option),
+and keeps a secret-looking file's history from a phone. Not done: restoring a file from a commit, a diff against the working copy
+per commit, outlines for more languages, Problems and language servers (E5).

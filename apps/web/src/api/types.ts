@@ -109,3 +109,4 @@ export type DirListing = { path: string; parent: string | null; entries: DirEntr
 export type RepoSuggestion = { name: string; path: string };
 export type AgentHealth = { id: string; ok: boolean; detail: string };
 export type ConnectInfo = { tailscale: "missing" | "stopped" | "no_serve" | "ready"; name: string | null; publicUrl: string | null; port: number | null; restart: boolean };
+export type FileCommit = { hash: string; short: string; author: string; date: string; subject: string };
