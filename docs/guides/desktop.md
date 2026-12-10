@@ -50,8 +50,9 @@ OS has to be built on that OS. Not done: code signing and notarization, auto-upd
 
 ## Known limits
 
-- **Windows:** the daemon's code editor (OpenVSCode Server) has no native Windows build, so there the editor needs WSL
-  or a later editor of our own. Terminals need `node-pty`'s Windows build (untested).
+- **Windows:** the daemon's code editor (OpenVSCode Server) has no native Windows build, so there the Editor tab shows
+  **Manta's own editor** (CodeMirror, [ADR 0013](../decisions/0013-own-code-editor.md)) with nothing to install. Terminals need
+  `node-pty`'s Windows build (untested). The Windows installer builds on CI, but nobody has installed and run it yet.
 - **The code editor is not bundled.** Install it as for the browser (`make vscode-install`); without it the app works
   and the Editor tab says it is missing.
 - **Linux rendering:** under Xvfb or some drivers WebKitGTK needs `WEBKIT_DISABLE_DMABUF_RENDERER=1`

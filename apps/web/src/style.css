@@ -684,3 +684,36 @@ button, .button { border-radius: 8px; }
 .cmd code { flex: 1 1 14rem; padding: 0.45rem 0.7rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); overflow-wrap: anywhere; font-family: var(--mono); font-size: 0.85rem; }
 .phone-steps { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.8rem; }
 .welcome-end { display: flex; justify-content: flex-end; margin: 0; }
+
+/* Manta's own editor (CodeEditor.vue, EditorPane.vue) */
+.code-editor { display: block; height: 100%; min-height: 0; min-width: 0; }
+.own-editor { display: grid; grid-template-columns: minmax(10rem, 15rem) minmax(0, 1fr); height: 100%; min-height: 0; background: var(--surface); }
+.own-editor.tree-off { grid-template-columns: minmax(0, 1fr); }
+.oe-tree { overflow: auto; border-right: 1px solid var(--line); padding: 0.25rem 0; min-width: 0; }
+.oe-tree ul { list-style: none; margin: 0; padding: 0; }
+.oe-tree-head { display: flex; justify-content: space-between; align-items: center; padding: 0.25rem 0.75rem; }
+.oe-row { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: transparent; color: var(--text); padding: 0.2rem 0.5rem 0.2rem 0.75rem; min-height: 0; font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oe-row:hover:not(:disabled) { background: var(--raised); }
+.oe-row.on { background: var(--raised); color: var(--accent); }
+.oe-row.dim { color: var(--muted); }
+.oe-twist { display: inline-block; width: 1em; color: var(--muted); }
+.oe-row[data-depth="1"] { padding-left: 1.5rem; } .oe-row[data-depth="2"] { padding-left: 2.25rem; } .oe-row[data-depth="3"] { padding-left: 3rem; }
+.oe-row[data-depth="4"] { padding-left: 3.75rem; } .oe-row[data-depth="5"] { padding-left: 4.5rem; } .oe-row[data-depth="6"] { padding-left: 5.25rem; }
+.oe-row[data-depth="7"] { padding-left: 6rem; } .oe-row[data-depth="8"] { padding-left: 6.75rem; }
+.oe-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.oe-tabs { display: flex; align-items: stretch; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--line); padding: 0.25rem 0.5rem 0; flex: none; }
+.oe-toggle { min-height: 0; padding: 0.25rem 0.6rem; border: 0; background: transparent; color: var(--muted); }
+.oe-toggle[aria-pressed="true"] { color: var(--text); }
+.oe-tab { display: inline-flex; align-items: center; border-radius: var(--radius) var(--radius) 0 0; white-space: nowrap; }
+.oe-tab.on { background: var(--bg); }
+.oe-tab button { min-height: 0; border: 0; background: transparent; color: var(--muted); padding: 0.3rem 0.5rem; }
+.oe-tab.on button { color: var(--text); }
+.oe-x { padding-left: 0.1rem; }
+.oe-dot { color: var(--attention); margin-left: 0.3rem; font-size: 0.7em; }
+.oe-body { flex: 1 1 auto; min-height: 0; }
+.oe-msg { margin: 0; padding: 0.4rem 0.75rem; }
+.oe-status { display: flex; gap: 1rem; align-items: center; padding: 0.25rem 0.75rem; border-top: 1px solid var(--line); flex: none; }
+.oe-status .primary { margin-left: auto; min-height: 0; padding: 0.2rem 0.7rem; }
+.editor-pane .own-editor { flex: 1 1 auto; }
+.notice { margin: 0; padding: 0.35rem 0.75rem; border-bottom: 1px solid var(--line); }
+.file-edit { height: min(60vh, 32rem); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }

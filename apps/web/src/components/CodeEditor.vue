@@ -1,0 +1,119 @@
+<script setup lang="ts">
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from "@codemirror/language";
+import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { loadLanguage } from "../lib/editor-lang.ts";
+import { mantaTheme } from "../lib/editor-theme.ts";
+
+/**
+ * Manta's own code editor (CodeMirror 6): one text, one file path (the path picks the language). It keeps a state per path,
+ * so going back to a tab keeps its undo history and cursor. The parent owns the text (`modelValue`) and the saving.
+ * Written in the app's theme tokens (lib/editor-theme.ts), so a new theme repaints it with nothing to do here.
+ */
+const props = defineProps<{ modelValue: string; path: string; readonly?: boolean; wrap?: boolean; label?: string }>();
+const emit = defineEmits<{ "update:modelValue": [string]; save: [] }>();
+
+const host = ref<HTMLElement | null>(null);
+let view: EditorView | null = null;
+const states = new Map<string, EditorState>();
+const lang = new Compartment();
+const locked = new Compartment();
+const wrapping = new Compartment();
+/** The text we last put into / got from the editor, to tell a change from outside from our own echo. */
+let known = "";
+
+const lockedFor = (ro: boolean | undefined): Extension => [EditorState.readOnly.of(!!ro), EditorView.editable.of(!ro)];
+const wrapFor = (on: boolean | undefined): Extension => (on ? EditorView.lineWrapping : []);
+
+function create(path: string, doc: string): EditorState {
+  const state = EditorState.create({
+    doc,
+    extensions: [
+      lineNumbers(),
+      highlightActiveLineGutter(),
+      foldGutter(),
+      history(),
+      drawSelection(),
+      indentOnInput(),
+      bracketMatching(),
+      closeBrackets(),
+      autocompletion(),
+      highlightActiveLine(),
+      highlightSelectionMatches(),
+      keymap.of([
+        { key: "Mod-s", preventDefault: true, run: () => (emit("save"), true) },
+        ...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, indentWithTab,
+      ]),
+      EditorView.contentAttributes.of({ "aria-label": props.label ?? "Code editor" }),
+      EditorView.updateListener.of((u) => {
+        if (!u.docChanged) return;
+        known = u.state.doc.toString();
+        emit("update:modelValue", known);
+      }),
+      EditorState.tabSize.of(2),
+      mantaTheme,
+      lang.of([]),
+      locked.of(lockedFor(props.readonly)),
+      wrapping.of(wrapFor(props.wrap)),
+    ],
+  });
+  void loadLanguage(path).then((ext) => {
+    if (!ext) return;
+    if (view && props.path === path) view.dispatch({ effects: lang.reconfigure(ext) });
+    else if (states.has(path)) states.set(path, states.get(path)!.update({ effects: lang.reconfigure(ext) }).state);
+  }, () => {});
+  return state;
+}
+
+function show(path: string): void {
+  if (!view) return;
+  const stored = states.get(path);
+  // A state kept from before is used only while its text is still the one we are given (a reload from disk starts over).
+  const state = stored && stored.doc.toString() === props.modelValue ? stored : create(path, props.modelValue);
+  view.setState(state);
+  // A kept state may have been made before the lock or the wrapping changed.
+  view.dispatch({ effects: [locked.reconfigure(lockedFor(props.readonly)), wrapping.reconfigure(wrapFor(props.wrap))] });
+  known = props.modelValue;
+}
+
+onMounted(() => {
+  // The editor lives in a shadow root: the app's policy (`style-src 'self'`) refuses the <style> element CodeMirror adds to a
+  // document, but a shadow root takes its styles as a constructable stylesheet, which is allowed. The theme's variables inherit in.
+  const shadow = host.value!.attachShadow({ mode: "open" });
+  const mount = document.createElement("div");
+  mount.style.height = "100%"; // a property set through the CSSOM is allowed; a style attribute is not
+  shadow.append(mount);
+  view = new EditorView({ parent: mount, root: shadow });
+  show(props.path);
+});
+onBeforeUnmount(() => {
+  view?.destroy();
+  view = null;
+  states.clear();
+});
+
+let shown = props.path;
+watch(() => props.path, (next) => {
+  if (!view) return;
+  states.set(shown, view.state);
+  shown = next;
+  show(next);
+});
+watch(() => props.modelValue, (text) => {
+  if (!view || text === known) return;
+  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+  known = text;
+});
+watch(() => props.readonly, (ro) => view?.dispatch({ effects: locked.reconfigure(lockedFor(ro)) }));
+watch(() => props.wrap, (on) => view?.dispatch({ effects: wrapping.reconfigure(wrapFor(on)) }));
+
+defineExpose({ focus: () => view?.focus() });
+</script>
+
+<template>
+  <div ref="host" class="code-editor"></div>
+</template>
