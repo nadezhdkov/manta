@@ -13,6 +13,7 @@ import { parseFlow } from "@manta/flow-engine";
 import { Orchestrator, type OrchestratorDeps } from "@manta/orchestrator";
 import { PolicyEngine } from "@manta/policy";
 import type { FastifyInstance } from "fastify";
+import { LspHost } from "@manta/lsp";
 import { TerminalHost } from "@manta/terminal";
 import { detectTailscale, type TailscaleInfo } from "./tailscale.ts";
 import { PairingCodes } from "./pairing.ts";
@@ -121,6 +122,8 @@ export class Daemon {
   readonly pairing = new PairingCodes();
   /** Shells of workspaces (M2): they outlive the page that opened them, not the daemon. */
   readonly terminals: TerminalHost;
+  /** The TypeScript language servers, one per workspace whose files the owner has open (ADR 0013, E5). */
+  readonly lsp: LspHost;
   /** Host names the owner added (MANTA_HOSTS, e.g. a tailnet name), and the tailnet name found by looking, on top of loopback. */
   get extraHosts(): ReadonlySet<string> {
     return new Set([...this.configuredHosts, ...this.detectedHosts]);
@@ -150,6 +153,7 @@ export class Daemon {
     this.terminals = new TerminalHost({
       onClosed: (info, reason) => void this.store.append([{ type: "terminal.closed", run_id: null, task_id: null, actor: { kind: "system", component: "terminal-host" }, payload: { workspace_id: info.workspace_id, terminal_id: info.id, reason } }]),
     });
+    this.lsp = new LspHost({ onEvent: (type, payload) => void this.store.append([{ type, run_id: null, task_id: null, actor: { kind: "system", component: "lsp-host" }, payload } as never]) });
     this.notifier = new PushNotifier({ store: this.store, policy: this.policy, vapid: () => this.vapid(), allowHosts: this.pushAllowHosts });
     this.adapters = options.adapters ?? [new ClaudeCodeAdapter(), new CodexAdapter()];
     if (!this.adapters.length) throw new Error("the daemon needs at least one adapter");
@@ -260,6 +264,7 @@ export class Daemon {
   async stop(): Promise<void> {
     await this.edge?.stop();
     await this.notifier.stop();
+    await this.lsp.stopAll(); // its stop events need the store, still open here
     await this.terminals.closeAll(); // their closing events need the store, still open here
     await this.app?.close(); // also ends event streams
     await this.orchestrator.stop();

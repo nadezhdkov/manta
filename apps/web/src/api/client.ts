@@ -94,6 +94,8 @@ export const Api = {
   paths: (workspaceId: string) => api<{ paths: string[]; truncated: boolean }>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/paths`),
   history: (workspaceId: string, path: string) => api<{ commits: FileCommit[]; truncated: boolean }>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/history?path=${encodeURIComponent(path)}`),
   commitPatch: (workspaceId: string, path: string, rev: string) => api<{ patch: string; truncated: boolean }>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/history?path=${encodeURIComponent(path)}&rev=${encodeURIComponent(rev)}`),
+  /** One operation on the TypeScript language server of a workspace (owner at a computer only; the daemon starts it on the first call). */
+  lsp: <T = Record<string, never>>(workspaceId: string, body: { op: string; path: string; text?: string; line?: number; character?: number }) => api<T>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/lsp`, body),
   search: (workspaceId: string, q: string, caseSensitive: boolean) => api<SearchResult>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/search?q=${encodeURIComponent(q)}${caseSensitive ? "&case=1" : ""}`),
   terminals: (workspaceId: string) => api<TerminalInfo[]>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/terminals`),
   openTerminal: (workspaceId: string, cols: number, rows: number) => api<TerminalInfo>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/terminals`, { cols, rows }),

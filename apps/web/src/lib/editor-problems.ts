@@ -56,3 +56,11 @@ export function problemsOf(state: EditorState, path: string): Problem[] {
 }
 
 export const toDiagnostic = (p: Problem): Diagnostic => ({ from: p.from, to: p.to, severity: p.severity, message: p.message, source: "syntax" });
+
+/** The editor's diagnostics (from the language server) as entries of the Problems list. */
+export function problemsFromDiagnostics(state: EditorState, list: Diagnostic[]): Problem[] {
+  return list.slice(0, MAX_PROBLEMS).map((d) => {
+    const line = state.doc.lineAt(d.from);
+    return { from: d.from, to: d.to, line: line.number, col: d.from - line.from + 1, severity: d.severity === "error" ? "error" : "warning", message: d.message };
+  });
+}

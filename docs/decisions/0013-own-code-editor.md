@@ -87,3 +87,33 @@ could not read the text ("Syntax error"). It is **not** type checking and **not*
 which need a server per workspace, a new dependency (`typescript-language-server` or the `typescript` package) and a policy and
 resource decision; problems for the whole workspace rather than the open file.
 
+## Update, 2026-12-10: E5, part 2, the TypeScript language server
+
+**Decision (owner, in chat):** the editor gets a real language server for TypeScript and JavaScript, started **only when the owner
+opens a `.ts/.tsx/.js/.jsx` file** in the editor (never when a project is created or opened, nor while an agent works), stopped after
+10 minutes with nothing asked, and when the daemon stops.
+
+**What runs:** the native `typescript` 7.x package (already a dev dependency of the repository; Apache-2.0) ships its own language
+server, `tsc --lsp --stdio`, with one executable per OS and architecture; no `typescript-language-server` and no
+`@codemirror/lsp-client` were needed. `packages/lsp` starts one per workspace in the workspace folder and speaks JSON-RPC to it.
+
+**Measured (2026-12-10, Linux, this repository's own packages and a throwaway one):** 55 ms to initialise, about 16 MB at start,
+**about 175 to 200 MB with a project of 16 to 34 files loaded** (the VS Code server it replaces used about 360 MB per workspace),
+first type diagnostics in about 360 ms. Larger projects were not measured: expect more.
+
+**How the page talks to it:** it does not. The daemon exposes one route, `POST /api/workspaces/:id/lsp`, with typed operations
+(`open`, `change`, `close`, `diagnostics`, `hover`, `completion`, `definition`) on a **workspace-relative path**. The daemon builds the
+file addresses, so nothing the page sends can name a file outside the workspace; locations the server returns are made
+workspace-relative again and dropped when they are outside it or in `node_modules`. Hover text is shown as text, never as markup.
+The policy action `workspace.lsp.use` is the owner at a computer only (the server runs the project's own type checker), never a
+phone or an agent. Each start and stop is an event (`lsp.started`, `lsp.stopped`: no file text). The server's own error output is
+discarded, since it can quote the project's text.
+
+**In the editor:** type errors and warnings as squiggles and in Problems (the "From the TypeScript server" note), completion narrowed
+by what is typed, hover, go to definition with F12 or Ctrl/Cmd-click (it opens the file at that line). When the server is not
+available the editor falls back to the syntax-only problems of part 1 and the status bar says so.
+
+**Not done:** other languages (Python, Rust, ...: each needs its own server and a decision), problems for the whole workspace and not
+only the open files, rename and code actions, find references, the server's lifetime when the owner has several workspaces open
+(one each, no global cap yet), and the desktop installer's size and the server on Windows and macOS were not tried.
+
