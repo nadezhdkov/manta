@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from "vue";
 import { Api } from "../api/client.ts";
 import type { FlowDef, Run, RunDetail, Workspace } from "../api/types.ts";
 import AgentsPanel from "../components/AgentsPanel.vue";
@@ -14,6 +14,8 @@ import TerminalPanel from "../components/TerminalPanel.vue";
 import { isTerminalRun } from "../lib/format.ts";
 import { onLiveEvent, refreshMe, session } from "../state.ts";
 import { editorTheme, theme } from "../themes.ts";
+// CodeMirror is large: its code is fetched when the Manta editor is first shown.
+const EditorPane = defineAsyncComponent(() => import("../components/EditorPane.vue"));
 
 const props = defineProps<{ workspaceId: string }>();
 const workspace = ref<Workspace>();
@@ -84,10 +86,34 @@ async function loadFlow(name: string | null): Promise<void> {
   }
 }
 
+// Which editor: Manta's own, VS Code in the browser, or "auto" (VS Code, and Manta's own where VS Code cannot start, as on Windows).
+type EditorKind = "auto" | "manta" | "vscode";
+const KIND_KEY = "manta.editor";
+const readKind = (): EditorKind => {
+  try {
+    const v = localStorage.getItem(KIND_KEY);
+    return v === "manta" || v === "vscode" ? v : "auto";
+  } catch {
+    return "auto";
+  }
+};
+const editorKind = ref<EditorKind>(readKind());
+const ownEditor = computed(() => editorKind.value === "manta" || (editorKind.value === "auto" && !!editorProblem.value));
+function chooseEditor(kind: EditorKind): void {
+  editorKind.value = kind;
+  try {
+    localStorage.setItem(KIND_KEY, kind);
+  } catch {
+    /* the choice just is not remembered */
+  }
+  if (kind === "vscode" && !editorUrl.value) void startEditor();
+}
+
 /** Starts the workspace's VS Code (a few seconds the first time) and points the frame at it. */
 async function startEditor(): Promise<void> {
   editorUrl.value = "";
   editorProblem.value = "";
+  if (editorKind.value === "manta") return;
   try {
     editorUrl.value = (await Api.openCode(props.workspaceId, editorTheme())).url;
   } catch (e) {
@@ -146,14 +172,19 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
       <span class="work-title muted small" :title="workspace?.path">{{ workspace?.branch ?? workspace?.name ?? "" }}</span>
       <span class="work-tabs-end">
         <button v-if="canTerminal && showEditor" type="button" class="link" :aria-pressed="showTerminal" @click="showTerminal = !showTerminal">{{ showTerminal ? "Hide terminal" : "Terminal" }}</button>
-        <OpenEditorButton v-if="workspace" :workspace-id="workspace.id" />
+        <button type="button" class="link" :title="ownEditor ? 'Switch to VS Code in the browser' : 'Switch to the Manta editor'" @click="chooseEditor(ownEditor ? 'vscode' : 'manta')">{{ ownEditor ? "Use VS Code" : "Use Manta editor" }}</button>
+        <OpenEditorButton v-if="workspace && !ownEditor" :workspace-id="workspace.id" />
         <button type="button" class="icon-btn panel-toggle" :aria-pressed="layout.agents" :aria-label="layout.agents ? 'Hide the agents panel' : 'Show the agents panel'" title="Agents panel" @click="toggleAgents"><NavIcon name="panel-right" /></button>
       </span>
     </div>
 
     <section v-if="reviewOn" class="work-main" aria-label="Review"><DiffReview :workspace-id="props.workspaceId" :busy="active" @sent="onSent" /></section>
     <section v-else-if="showEditor" class="work-main editor-pane" aria-label="Code editor">
-      <p v-if="editorProblem" class="error pad" role="alert">
+      <template v-if="ownEditor">
+        <p v-if="editorKind === 'auto'" class="muted small notice" role="status">VS Code could not start here ({{ editorProblem }}), so this is Manta's own editor. <button type="button" class="link" @click="startEditor">Try VS Code again</button></p>
+        <EditorPane :workspace-id="props.workspaceId" />
+      </template>
+      <p v-else-if="editorProblem" class="error pad" role="alert">
         {{ editorProblem }} <button type="button" class="link" @click="startEditor">Try again</button>
       </p>
       <p v-else-if="!editorUrl" class="muted pad" role="status">Starting VS Code… (a few seconds the first time)</p>

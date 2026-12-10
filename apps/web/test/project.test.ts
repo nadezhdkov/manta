@@ -22,7 +22,7 @@ const mounted: Array<{ unmount: () => void }> = [];
 const open = async (id = "ws_1") => {
   const r = router();
   await r.push(`/workspaces/${id}`);
-  const wrapper = mount(ProjectView, { props: { workspaceId: id }, global: { plugins: [r] } });
+  const wrapper = mount(ProjectView, { props: { workspaceId: id }, global: { plugins: [r], stubs: { EditorPane: { template: '<div class="own-editor-stub"></div>' } } } });
   mounted.push(wrapper);
   await flushPromises();
   return wrapper;
@@ -30,6 +30,7 @@ const open = async (id = "ws_1") => {
 const screen = (matches: boolean) => vi.stubGlobal("matchMedia", () => ({ matches, addEventListener: () => {}, removeEventListener: () => {} }));
 
 beforeEach(() => {
+  localStorage.clear();
   for (const fn of Object.values(Api)) fn.mockReset();
   Api.workspaces.mockResolvedValue([ws()]);
   Api.runs.mockResolvedValue([run()]);
@@ -83,6 +84,7 @@ describe("ProjectView", () => {
   });
 
   it("says why the editor did not start, and tries again on request", async () => {
+    localStorage.setItem("manta.editor", "vscode"); // "auto" would fall back to Manta's own editor, tested below
     Api.openCode.mockRejectedValueOnce(new ApiError(503, "editor_not_installed", "the VS Code server is not installed at /x; run `make vscode-install`"));
     const w = await open();
     expect(w.find("iframe").exists()).toBe(false);
@@ -90,6 +92,23 @@ describe("ProjectView", () => {
     await w.findAll("button").find((b) => b.text() === "Try again")!.trigger("click");
     await flushPromises();
     expect(w.find("iframe").attributes("src")).toBe("/code/ws_1/");
+  });
+
+  it("uses Manta's own editor where VS Code cannot start, and the switch picks one for good", async () => {
+    Api.openCode.mockRejectedValue(new ApiError(503, "editor_not_installed", "the VS Code server is not installed"));
+    const w = await open();
+    expect(w.find(".own-editor-stub").exists()).toBe(true);
+    expect(w.text()).toContain("VS Code could not start here");
+    const sw = () => w.findAll("button").find((b) => b.text() === "Use VS Code")!;
+    Api.openCode.mockResolvedValue({ url: "/code/ws_1/" });
+    await sw().trigger("click");
+    await flushPromises();
+    expect(localStorage.getItem("manta.editor")).toBe("vscode");
+    expect(w.find("iframe").attributes("src")).toBe("/code/ws_1/");
+    await w.findAll("button").find((b) => b.text() === "Use Manta editor")!.trigger("click");
+    expect(localStorage.getItem("manta.editor")).toBe("manta");
+    expect(w.find(".own-editor-stub").exists()).toBe(true);
+    expect(w.text()).not.toContain("VS Code could not start");
   });
 
   it("gives a phone the panel only: the editor is for a computer", async () => {

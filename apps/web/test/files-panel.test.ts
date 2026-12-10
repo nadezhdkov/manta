@@ -6,9 +6,16 @@ import { ApiError } from "../src/api/client.ts";
 const Api = vi.hoisted(() => ({ files: vi.fn(), file: vi.fn(), saveFile: vi.fn() }));
 vi.mock("../src/api/client.ts", async (original) => ({ ...(await original<typeof import("../src/api/client.ts")>()), Api }));
 
+import { defineComponent, h } from "vue";
 import FilesPanel from "../src/components/FilesPanel.vue";
 import { session } from "../src/state.ts";
 
+/** CodeMirror needs a real layout engine; the panel is tested against a stand-in with the same props and events (CodeEditor itself is tried in a real browser). */
+const CodeEditor = defineComponent({
+  props: { modelValue: String, readonly: Boolean },
+  emits: ["update:modelValue"],
+  setup: (props, { emit }) => () => props.readonly ? h("pre", { class: "code-src" }, props.modelValue) : h("textarea", { value: props.modelValue, onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLTextAreaElement).value) }),
+});
 const file = (over = {}) => ({ path: "src/a.ts", size: 20, text: "line one\nline two\n", truncated: false, version: "v1", holder: "human" as const, ...over });
 
 beforeEach(() => {
@@ -19,7 +26,7 @@ beforeEach(() => {
 });
 
 const open = async () => {
-  const w = mount(FilesPanel, { props: { workspaceId: "ws_1" } });
+  const w = mount(FilesPanel, { props: { workspaceId: "ws_1" }, global: { stubs: { CodeEditor } } });
   await flushPromises();
   return w;
 };
@@ -39,7 +46,7 @@ describe("FilesPanel", () => {
     expect(Api.file).not.toHaveBeenCalled();
   });
 
-  it("shows a file as text with line numbers, view only without the grant", async () => {
+  it("shows a file as text, view only without the grant", async () => {
     const w = await open();
     await w.findAll(".file-row")[0]!.trigger("click");
     await flushPromises();
@@ -47,7 +54,6 @@ describe("FilesPanel", () => {
     await flushPromises();
     expect(Api.file).toHaveBeenCalledWith("ws_1", "src/a.ts");
     expect(w.find(".code-src").text()).toBe("line one\nline two");
-    expect(w.find(".code-gutter").text()).toBe("1\n2");
     expect(w.text()).toContain("View only");
     expect(w.findAll("button").some((b) => b.text() === "Edit")).toBe(false);
   });

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { Api, ApiError } from "../api/client.ts";
 import type { FileEntry, FileText } from "../api/types.ts";
 import { session } from "../state.ts";
+const CodeEditor = defineAsyncComponent(() => import("./CodeEditor.vue"));
 
 /**
  * The phone's Files screen (M3 #5): a folder at a time, then a file as text with line numbers. Editing is a plain textarea,
@@ -27,7 +28,6 @@ const crumbs = computed(() => {
 });
 const join = (name: string): string => (dir.value ? `${dir.value}/${name}` : name);
 const lines = computed(() => (file.value ? file.value.text.split("\n").length - (file.value.text.endsWith("\n") ? 1 : 0) : 0));
-const gutter = computed(() => Array.from({ length: Math.max(lines.value, 1) }, (_, i) => i + 1).join("\n"));
 const size = (n: number): string => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KiB`);
 const heldByAgent = computed(() => file.value?.holder === "agent");
 const canEdit = computed(() => session.edit && !!file.value && !file.value.truncated);
@@ -117,17 +117,13 @@ watch(() => props.workspaceId, () => void open(""), { immediate: true });
       <p v-if="session.edit && heldByAgent" class="muted small">An agent holds this workspace. Take the run over from the Agents screen to edit.</p>
       <p v-else-if="!session.edit" class="muted small">View only. The owner can allow file edits for this phone on the Devices page.</p>
       <template v-if="editing">
-        <label for="file-draft" class="sr">Edit {{ file.path }}</label>
-        <textarea id="file-draft" v-model="draft" class="file-draft" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
+        <div class="file-edit"><CodeEditor v-model="draft" :path="file.path" wrap :label="`Edit ${file.path}`" @save="save" /></div>
         <div class="file-actions">
           <button type="button" class="primary" :disabled="saving" @click="save">{{ saving ? "Saving…" : "Save" }}</button>
           <button type="button" :disabled="saving" @click="editing = false">Cancel</button>
         </div>
       </template>
-      <div v-else class="code" role="region" :aria-label="`Contents of ${file.path}`" tabindex="0">
-        <pre class="code-gutter" aria-hidden="true">{{ gutter }}</pre>
-        <pre class="code-src">{{ file.text }}</pre>
-      </div>
+      <div v-else class="file-edit" role="region" :aria-label="`Contents of ${file.path}`"><CodeEditor :model-value="file.text" :path="file.path" readonly wrap :label="`Contents of ${file.path}`" /></div>
       <p v-if="file.truncated" class="muted small">This file is long, so only the start is shown and it cannot be edited here.</p>
     </template>
 
