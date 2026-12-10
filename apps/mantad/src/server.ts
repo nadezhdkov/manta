@@ -4,7 +4,7 @@ import { basename, isAbsolute } from "node:path";
 import { isTerminalRun, newId, type Actor, type MantaEvent } from "@manta/contracts";
 import { OrchestratorError } from "@manta/orchestrator";
 import { LspError } from "@manta/lsp";
-import { FileError, GitError, cleanPath, createEntry, deleteEntry, fileCommitPatch, fileHistory, listDir, listPaths, readText, renameEntry, searchText, toplevel, workspaceDiff, writeText } from "@manta/runner";
+import { FileError, GitError, cleanPath, createEntry, deleteEntry, fileAtCommit, fileCommitPatch, fileHistory, listDir, listPaths, readText, renameEntry, searchText, toplevel, workspaceDiff, writeText } from "@manta/runner";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { z } from "zod";
 import { TerminalError } from "@manta/terminal";
@@ -447,9 +447,9 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   app.get("/api/workspaces/:id/search", async (req) => {
     const ws = workspaceOf(req);
     allow(req, "workspace.file.read", ws.id);
-    const q = req.query as { q?: string; case?: string };
+    const q = req.query as { q?: string; case?: string; regex?: string; word?: string };
     try {
-      return await searchText(ws.path, q.q, { caseSensitive: q.case === "1", phone: isPhone(req) });
+      return await searchText(ws.path, q.q, { caseSensitive: q.case === "1", regex: q.regex === "1", word: q.word === "1", phone: isPhone(req) });
     } catch (err) {
       return fileFailure(err);
     }
@@ -459,8 +459,9 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   app.get("/api/workspaces/:id/history", async (req) => {
     const ws = workspaceOf(req);
     allow(req, "workspace.file.read", ws.id);
-    const q = req.query as { path?: string; rev?: string };
+    const q = req.query as { path?: string; rev?: string; content?: string };
     try {
+      if (q.rev !== undefined && q.content === "1") return await fileAtCommit(ws.path, q.path, q.rev, { phone: isPhone(req) });
       if (q.rev !== undefined) return await fileCommitPatch(ws.path, q.path, q.rev, { phone: isPhone(req) });
       return await fileHistory(ws.path, q.path, { phone: isPhone(req) });
     } catch (err) {

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import { ApiError } from "../src/api/client.ts";
 
-const Api = vi.hoisted(() => ({ files: vi.fn(), file: vi.fn(), saveFile: vi.fn(), diff: vi.fn(), history: vi.fn(), commitPatch: vi.fn(), createFile: vi.fn(), moveFile: vi.fn(), deleteFile: vi.fn(), paths: vi.fn(), search: vi.fn() }));
+const Api = vi.hoisted(() => ({ files: vi.fn(), file: vi.fn(), saveFile: vi.fn(), diff: vi.fn(), history: vi.fn(), commitPatch: vi.fn(), commitText: vi.fn(), createFile: vi.fn(), moveFile: vi.fn(), deleteFile: vi.fn(), paths: vi.fn(), search: vi.fn() }));
 vi.mock("../src/api/client.ts", async (original) => ({ ...(await original<typeof import("../src/api/client.ts")>()), Api }));
 
 import EditorPane from "../src/components/EditorPane.vue";
@@ -192,7 +192,7 @@ describe("EditorPane", () => {
     await w.find(".oe-search-input").setValue("me");
     await new Promise((r) => setTimeout(r, 350));
     await flushPromises();
-    expect(Api.search).toHaveBeenCalledWith("ws_1", "me", false);
+    expect(Api.search).toHaveBeenCalledWith("ws_1", "me", { caseSensitive: false, regex: false, word: false });
     expect(w.find(".oe-hit-text mark").text()).toBe("ME");
     await w.find(".oe-hit").trigger("click");
     await flushPromises();
@@ -257,8 +257,62 @@ describe("EditorPane", () => {
     expect(Api.commitPatch).toHaveBeenCalledWith("ws_1", "README.md", c.hash);
     expect(w.find(".oe-patch-bar").text()).toContain("fix the greeting");
     expect((w.find(".stub").element as HTMLTextAreaElement).value).toContain("+b");
-    await w.find(".oe-patch-bar button").trigger("click");
+    await w.findAll(".oe-patch-bar button").find((b) => b.text() === "Back to the file")!.trigger("click");
     expect((w.find(".stub").element as HTMLTextAreaElement).value).toBe("text of README.md");
+  });
+
+  it("moves a file by dragging it onto a folder, and not onto where it already is", async () => {
+    Api.moveFile.mockResolvedValue({ from: "README.md", to: "src/README.md" });
+    const w = await mountPane();
+    const line = (name: string) => w.findAll(".oe-line").find((l) => l.find(".oe-row").text().trim().endsWith(name))!;
+    const dt = { setData: vi.fn(), effectAllowed: "" };
+    await line("README.md").trigger("dragstart", { dataTransfer: dt });
+    await line("src").trigger("dragover", { dataTransfer: dt });
+    expect(line("src").classes()).toContain("drop-on");
+    await line("src").trigger("drop", { dataTransfer: dt });
+    await flushPromises();
+    expect(Api.moveFile).toHaveBeenCalledWith("ws_1", "README.md", "src/README.md");
+    Api.moveFile.mockClear();
+    await line("README.md").trigger("dragstart", { dataTransfer: dt });
+    await w.find(".oe-section").trigger("drop", { dataTransfer: dt }); // already at the top: nothing to do
+    await flushPromises();
+    expect(Api.moveFile).not.toHaveBeenCalled();
+  });
+
+  it("brings back an older version of the open file into the editor, unsaved", async () => {
+    const c = { hash: "b".repeat(40), short: "bbbbbbbb", author: "Ana", date: "2026-12-01T10:00:00Z", subject: "old greeting" };
+    Api.history.mockResolvedValue({ commits: [c], truncated: false });
+    Api.commitPatch.mockResolvedValue({ patch: "@@\n-a\n+b\n", truncated: false });
+    Api.commitText.mockResolvedValue({ text: "the old text" });
+    const w = await mountPane();
+    await row(w, "README.md").trigger("click");
+    await flushPromises();
+    const d = w.findAll("details.oe-fold")[2]!;
+    (d.element as HTMLDetailsElement).open = true;
+    await d.trigger("toggle");
+    await flushPromises();
+    await w.find(".oe-timeline button").trigger("click");
+    await flushPromises();
+    await w.findAll(".oe-patch-bar button").find((b) => b.text() === "Restore this version")!.trigger("click");
+    await flushPromises();
+    expect(Api.commitText).toHaveBeenCalledWith("ws_1", "README.md", c.hash);
+    expect(w.find(".oe-patch-bar").exists()).toBe(false);
+    expect((w.find(".stub").element as HTMLTextAreaElement).value).toBe("the old text");
+    expect(w.find(".oe-status button.primary").attributes("disabled")).toBeUndefined(); // dirty: Save is available
+    expect(w.text()).toContain("Save to keep it");
+  });
+
+  it("searches with the whole-word and regular-expression switches", async () => {
+    Api.search.mockResolvedValue({ truncated: false, hits: [{ path: "README.md", line: 2, text: "foo-1" }] });
+    const w = await mountPane();
+    await w.findAll(".oe-sides button").find((b) => b.text() === "Search")!.trigger("click");
+    await w.find('button[aria-label="Regular expression"]').trigger("click");
+    await w.find('button[aria-label="Whole word"]').trigger("click");
+    await w.find(".oe-search-input").setValue("foo-[0-9]");
+    await new Promise((r) => setTimeout(r, 350));
+    await flushPromises();
+    expect(Api.search).toHaveBeenLastCalledWith("ws_1", "foo-[0-9]", { caseSensitive: false, regex: true, word: true });
+    expect(w.find(".oe-hit-text mark").exists()).toBe(false); // a pattern is not highlighted as text
   });
 
   it("asks before closing a tab with unsaved changes", async () => {

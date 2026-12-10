@@ -167,6 +167,18 @@ describe("creating, moving and deleting files, and finding them (E3 of the own e
     expect((await api(`/api/workspaces/${wsId}/search?q=x`, {}, "wrong-token")).status).toBe(401);
   });
 
+  it("searches by regular expression and whole word, refuses a bad pattern, and gives an older version of a file", async () => {
+    const { api, wsId, phone } = await start();
+    const hits = async (q: string) => ((await (await api(`/api/workspaces/${wsId}/search?q=${encodeURIComponent(q)}`)).json()) as { hits: unknown[] }).hits.length;
+    expect(await hits("export")).toBe(1);
+    expect(await hits("expor[t]&regex=1")).toBe(0); // encoded into the query text itself: no switch
+    const r = await api(`/api/workspaces/${wsId}/search?q=${encodeURIComponent("exp.rt")}&regex=1`);
+    expect(((await r.json()) as { hits: unknown[] }).hits).toHaveLength(1);
+    expect((await api(`/api/workspaces/${wsId}/search?q=${encodeURIComponent("(oops")}&regex=1`)).status).toBe(400);
+    expect((await api(`/api/workspaces/${wsId}/history?path=src/a.ts&rev=${"a".repeat(40)}&content=1`)).status).toBe(404);
+    expect((await api(`/api/workspaces/${wsId}/history?path=.env&rev=${"a".repeat(40)}&content=1`, {}, phone.token)).status).toBe(403);
+  });
+
   it("gives a file's history read-only, takes only a commit id, and keeps a secret's history from a phone", async () => {
     const { api, wsId, phone } = await start();
     const ok = await api(`/api/workspaces/${wsId}/history?path=src/a.ts`);

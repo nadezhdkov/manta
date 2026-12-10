@@ -48,3 +48,17 @@ describe("file history", () => {
     expect((await fileHistory(dir, ".env")).commits).toHaveLength(1);
   });
 });
+
+describe("a file as a commit had it", () => {
+  it("gives the text of an older version, and refuses a bad id, a missing file and a phone's secret", async () => {
+    const { fileAtCommit } = await import("../src/files.ts");
+    const [latest, first] = (await fileHistory(dir, "a.ts")).commits;
+    expect((await fileAtCommit(dir, "a.ts", first!.hash)).text).toBe("one\n");
+    expect((await fileAtCommit(dir, "a.ts", latest!.hash)).text).toBe("one\ntwo\n");
+    expect(await code(() => fileAtCommit(dir, "a.ts", "--output=x"))).toBe("bad_query");
+    expect(await code(() => fileAtCommit(dir, "nope.ts", first!.hash))).toBe("not_found");
+    expect(await code(() => fileAtCommit(dir, "../a.ts", first!.hash))).toBe("bad_path");
+    const env = (await fileHistory(dir, ".env")).commits[0]!;
+    expect(await code(() => fileAtCommit(dir, ".env", env.hash, { phone: true }))).toBe("hidden_file");
+  });
+});

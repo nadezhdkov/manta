@@ -136,3 +136,18 @@ describe("highlighting a search hit", () => {
     expect(splitMatches("x", "", false)).toEqual([{ text: "x", hit: false }]);
   });
 });
+
+describe("dropTarget", () => {
+  it("puts a dragged path under the folder it is dropped on, and refuses drops that do nothing or would be wrong", async () => {
+    const { dropTarget } = await import("../src/lib/editor-tree.ts");
+    expect(dropTarget("a.ts", "src")).toBe("src/a.ts");
+    expect(dropTarget("src/a.ts", "")).toBe("a.ts");
+    expect(dropTarget("src/a.ts", "docs/deep")).toBe("docs/deep/a.ts");
+    expect(dropTarget("src", "docs")).toBe("docs/src");
+    expect(dropTarget("src/a.ts", "src")).toBeNull(); // already there
+    expect(dropTarget("a.ts", "")).toBeNull();
+    expect(dropTarget("src", "src")).toBeNull(); // onto itself
+    expect(dropTarget("src", "src/deep")).toBeNull(); // into its own contents
+    expect(dropTarget("src", "srcs")).toBe("srcs/src"); // a folder that only starts the same
+  });
+});

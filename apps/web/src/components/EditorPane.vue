@@ -8,7 +8,7 @@ import { changedTree, hasMarks, marksOf, NO_MARKS, type ChangeMarks } from "../l
 import { badgeOf, crumbsOf } from "../lib/file-badge.ts";
 import { baseName, closeTab, dropTabs, isDirty, labels, moveTabs, openTab, saveProblem, tabFrom, type Tab } from "../lib/editor-tabs.ts";
 import { makeLspClient } from "../lib/editor-lsp.ts";
-import { treeRows } from "../lib/editor-tree.ts";
+import { dropTarget, treeRows } from "../lib/editor-tree.ts";
 import { languageOf } from "../lib/editor-lang.ts";
 import { onLiveEvent, session } from "../state.ts";
 import CodeEditor from "./CodeEditor.vue";
@@ -78,6 +78,21 @@ async function loadTimeline(): Promise<void> {
     if (current.value !== path) return;
     commits.value = out.commits;
     commitsMore.value = out.truncated;
+  } catch (e) {
+    timelineProblem.value = failure(e);
+  }
+}
+/** Puts the file as that commit had it into the editor: an edit like any other (undo works), saved only when the owner saves. */
+async function restore(): Promise<void> {
+  const p = patch.value;
+  const t = tab.value;
+  if (!p || !t || readonly.value) return;
+  try {
+    const out = await Api.commitText(props.workspaceId, p.path, p.commit.hash);
+    t.text = out.text;
+    patch.value = null;
+    problem.value = "";
+    note.value = `Brought back ${baseName(p.path)} as of ${p.commit.short}. Save to keep it.`;
   } catch (e) {
     timelineProblem.value = failure(e);
   }
@@ -226,6 +241,44 @@ function startNew(mode: "file" | "dir"): void {
 function startRename(path: string): void {
   naming.value = { mode: "rename", value: path, from: path };
 }
+/** Moves a file or folder in the workspace and brings the open tabs and opened folders along. */
+async function applyMove(from: string, to: string): Promise<void> {
+  const moved = await Api.moveFile(props.workspaceId, from, to);
+  const next = moveTabs(tabs.value, moved.from, moved.to, current.value);
+  tabs.value = next.tabs;
+  current.value = next.current;
+  open.value = new Set([...open.value].map((p) => (p === moved.from || p.startsWith(`${moved.from}/`) ? moved.to + p.slice(moved.from.length) : p)));
+  note.value = `Moved to ${moved.to}.`;
+}
+
+// Drag and drop in the tree: a row is dragged onto a folder (or onto "Files" for the top).
+const dragging = ref<string | null>(null);
+const dropOn = ref<string | null>(null);
+function dragStart(e: DragEvent, path: string): void {
+  dragging.value = path;
+  e.dataTransfer?.setData("text/plain", path);
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+}
+function dragOver(e: DragEvent, dir: string): void {
+  if (!dragging.value || dropTarget(dragging.value, dir) === null) return; // not a place this can go: no drop sign
+  e.preventDefault();
+  dropOn.value = dir;
+}
+async function dropped(dir: string): Promise<void> {
+  const from = dragging.value;
+  dragging.value = dropOn.value = null;
+  const to = from ? dropTarget(from, dir) : null;
+  if (!from || to === null) return;
+  problem.value = "";
+  try {
+    await applyMove(from, to);
+    await refreshTree();
+    void loadChanges();
+  } catch (e) {
+    problem.value = failure(e);
+  }
+}
+
 async function submitName(): Promise<void> {
   const n = naming.value;
   if (!n) return;
@@ -234,12 +287,7 @@ async function submitName(): Promise<void> {
   problem.value = "";
   try {
     if (n.mode === "rename" && n.from) {
-      const moved = await Api.moveFile(props.workspaceId, n.from, value);
-      const next = moveTabs(tabs.value, moved.from, moved.to, current.value);
-      tabs.value = next.tabs;
-      current.value = next.current;
-      open.value = new Set([...open.value].map((p) => (p === moved.from || p.startsWith(`${moved.from}/`) ? moved.to + p.slice(moved.from.length) : p)));
-      note.value = `Moved to ${moved.to}.`;
+      await applyMove(n.from, value);
     } else {
       const made = await Api.createFile(props.workspaceId, value.replace(/\/+$/, ""), n.mode === "dir" ? "dir" : "file");
       note.value = `Created ${made.path}.`;
@@ -342,7 +390,7 @@ watch(() => props.workspaceId, () => {
       <EditorSearch v-if="side === 'search'" :workspace-id="props.workspaceId" @open="openAt" />
       <template v-else>
       <div class="oe-tree-head">
-        <span class="oe-section">Files</span>
+        <span class="oe-section" :class="{ 'drop-on': dropOn === '' }" @dragover="dragOver($event, '')" @dragleave="dropOn = null" @drop.prevent="dropped('')">Files</span>
         <span class="oe-tree-actions">
           <template v-if="canManage">
             <button type="button" class="link" title="New file" aria-label="New file" @click="startNew('file')">+ File</button>
@@ -358,7 +406,7 @@ watch(() => props.workspaceId, () => {
         <button type="button" @click="naming = null">Cancel</button>
       </form>
       <ul role="tree">
-        <li v-for="r in rows" :key="r.path" class="oe-line" role="treeitem" :aria-expanded="r.kind === 'dir' ? r.open : undefined">
+        <li v-for="r in rows" :key="r.path" class="oe-line" :class="{ 'drop-on': r.kind === 'dir' && dropOn === r.path }" role="treeitem" :draggable="canManage && !r.hidden && r.kind !== 'link'" @dragstart="dragStart($event, r.path)" @dragend="dragging = dropOn = null" @dragover="r.kind === 'dir' && dragOver($event, r.path)" @dragleave="dropOn = null" @drop.prevent="r.kind === 'dir' && dropped(r.path)" :aria-expanded="r.kind === 'dir' ? r.open : undefined">
           <button type="button" class="oe-row" :class="{ on: r.path === current, dim: r.hidden || r.kind === 'link' }" :data-depth="Math.min(r.depth, 8)" :disabled="r.kind === 'link' || r.hidden" :title="r.hidden ? 'Hidden: looks like a secret' : r.path" @click="pick(r)" @keydown.f2.prevent="canManage && startRename(r.path)" @keydown.delete.prevent="canManage && remove(r.path, r.kind)">
             <span class="oe-twist" aria-hidden="true">{{ r.kind === "dir" ? (r.open ? "▾" : "▸") : "" }}</span><svg v-if="r.kind === 'dir'" class="oe-folder" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.5 3.5h4l1.5 1.5h7v7.5h-12.5z" fill="currentColor" opacity="0.85" /></svg><span v-else class="oe-badge" :class="`tone-${badgeOf(r.name).tone}`" aria-hidden="true">{{ badgeOf(r.name).text }}</span><span class="oe-name">{{ r.name }}</span><span v-if="r.kind === 'file' && changed.files.has(r.path)" class="oe-chg" :class="`chg-${changed.files.get(r.path)}`" :title="`${changed.files.get(r.path)} by the agent`" role="img" :aria-label="changed.files.get(r.path)">{{ changed.files.get(r.path) === "added" ? "A" : changed.files.get(r.path) === "deleted" ? "D" : "M" }}</span><span v-else-if="r.kind === 'dir' && changed.dirs.has(r.path)" class="oe-chg chg-dir" title="Contains changes" role="img" aria-label="contains changes">●</span>
           </button>
@@ -409,7 +457,7 @@ watch(() => props.workspaceId, () => {
       <p v-if="problem" class="error oe-msg" role="alert">{{ problem }} <button v-if="tab && problem.startsWith('This file changed')" type="button" class="link" @click="reload">Reload from disk</button></p>
       <div class="oe-body">
         <template v-if="patch">
-          <div class="oe-patch-bar"><span>{{ patch.commit.short }} · {{ patch.commit.subject }}</span><button type="button" class="link" @click="patch = null">Back to the file</button></div>
+          <div class="oe-patch-bar"><span>{{ patch.commit.short }} · {{ patch.commit.subject }}</span><span class="oe-patch-acts"><button v-if="!readonly" type="button" class="link" title="Replace the text in the editor with the file as this commit had it (not saved until you save)" @click="restore">Restore this version</button><button type="button" class="link" @click="patch = null">Back to the file</button></span></div>
           <CodeEditor :model-value="patch.text" :path="`${patch.path}@${patch.commit.short}.diff`" readonly :label="`Changes in ${patch.commit.short}`" />
           <p v-if="patch.truncated" class="muted small oe-msg">The patch is cut at 256 KiB.</p>
         </template>

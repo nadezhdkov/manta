@@ -18,3 +18,15 @@ export function treeRows(listings: ReadonlyMap<string, FileEntry[]>, open: Reado
   }
   return rows;
 }
+
+/**
+ * Where a dragged file or folder lands when dropped on a folder ("" is the top): its name under that folder, or null when the
+ * drop would do nothing or be wrong (the same folder it is already in, onto itself, or into its own contents).
+ */
+export function dropTarget(from: string, destDir: string): string | null {
+  const name = from.split("/").pop() ?? "";
+  if (!name) return null;
+  const parent = from.includes("/") ? from.slice(0, from.lastIndexOf("/")) : "";
+  if (destDir === parent || destDir === from || destDir.startsWith(`${from}/`)) return null;
+  return destDir ? `${destDir}/${name}` : name;
+}

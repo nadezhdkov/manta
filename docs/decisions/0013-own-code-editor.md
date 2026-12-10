@@ -117,3 +117,15 @@ available the editor falls back to the syntax-only problems of part 1 and the st
 only the open files, rename and code actions, find references, the server's lifetime when the owner has several workspaces open
 (one each, no global cap yet), and the desktop installer's size and the server on Windows and macOS were not tried.
 
+## Update, 2026-12-10: polish, the first three items
+
+Owner allowed the editor polish. Done in this pull request: **drag and drop in the tree** (a file or folder dropped on a folder, or on
+"Files" for the top; the same move as F2, so open tabs follow; nothing dropped onto itself or into its own contents);
+**regular-expression and whole-word search** (POSIX extended expressions run by `git grep -E`, which does not backtrack, so a pattern
+cannot hang the daemon; it needs a git workspace; a bad pattern is a 400; matches are not highlighted in regex mode, since the
+browser would have to run the pattern); **Restore this version** on a Timeline commit (puts the file as that commit had it into the
+editor, unsaved, so undo and the usual save apply; a file renamed since then is not found under its old name). Also fixed: **a
+folder with nothing in it was not listed** (git lists files, not folders), so a new empty folder vanished from the tree.
+**Not done:** replace in many files, comparing an old version with the file on disk, outlines and highlighting for more languages
+(new packages), find references and rename symbol (they change many files and need the same care as replace).
+
