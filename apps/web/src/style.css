@@ -826,3 +826,9 @@ button, .button { border-radius: 8px; }
 .human-step p { margin: 0; }
 .human-instructions { white-space: pre-wrap; color: var(--muted); }
 .new-where { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.inbox-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0.75rem; }
+.inbox-main { display: grid; gap: 0.15rem; min-width: 0; }
+.inbox-main .row-title { overflow-wrap: anywhere; }
+.inbox-tabs { display: flex; gap: 0.4rem; margin: 0.6rem 0; }
+.inbox-tabs .active { border-color: var(--accent); color: var(--text); }
+#inbox-project { width: auto; min-width: 12rem; flex: 1; }

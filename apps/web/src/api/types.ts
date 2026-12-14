@@ -113,6 +113,9 @@ export type UsageOverview = {
 
 export type QuotaRow = { adapter: string; window: string; utilization: number | null; resets_at: string | null; exhausted: boolean; seen_at: string };
 
+export type InboxIssue = { number: number; title: string; url: string; labels: string[]; author: string; updated_at: string };
+export type InboxPr = { number: number; title: string; url: string; draft: boolean; author: string; updated_at: string; review: string };
+
 export type PushInfo = { https: boolean; public_key: string | null; subscribed: boolean; approval?: boolean; done?: boolean; failed?: boolean };
 
 export type FileEntry = { name: string; kind: "dir" | "file" | "link"; size?: number; hidden?: "secret" };

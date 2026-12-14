@@ -6,6 +6,7 @@ export { DEFAULT_SETUP_TIMEOUT_MS, MAX_OUTPUT_BYTES, runSetup, type SetupOptions
 export { PASSTHROUGH_ENV, commandArgv, minimalEnv, redactedTail, runCommand, type CommandOptions, type CommandResult } from "./command.ts";
 export { CommitError, commitWorkspace, suggestMessage, type Committed } from "./commit.ts";
 export { PullRequestError, openDraftPr, type OpenedPr } from "./pr.ts";
+export { GithubError, MAX_ISSUE_BODY, getIssue, listIssues, listPrs, type InboxIssue, type InboxPr, type IssueText } from "./github.ts";
 export { changedFiles } from "./changes.ts";
 export { MAX_FILES, MAX_LINES_PER_FILE, parseUnifiedDiff, workspaceDiff, type DiffHunk, type DiffLine, type FileDiff, type WorkspaceDiff } from "./diff.ts";
 export { createEntry, deleteEntry, fileAtCommit, fileCommitPatch, fileHistory, listPaths, renameEntry, searchText, MAX_HITS, MAX_PATHS, type FileCommit, type SearchHit } from "./files.ts";

@@ -63,7 +63,7 @@ describe("watchKeyboard", () => {
 });
 
 const page = { template: "<div>page</div>" };
-const routerFor = () => createRouter({ history: createMemoryHistory(), routes: ["home", "workspaces", "devices", "settings", "agents", "flows", "overview", "more"].map((name) => ({ path: name === "home" ? "/" : `/${name}`, name, component: name === "more" ? MoreView : page })).concat([{ path: "/runs/:runRef", name: "run", component: page }, { path: "/workspaces/:workspaceId", name: "project", component: page }, { path: "/sign-in", name: "sign-in", component: page }]) });
+const routerFor = () => createRouter({ history: createMemoryHistory(), routes: ["home", "workspaces", "devices", "settings", "agents", "flows", "inbox", "overview", "more"].map((name) => ({ path: name === "home" ? "/" : `/${name}`, name, component: name === "more" ? MoreView : page })).concat([{ path: "/runs/:runRef", name: "run", component: page }, { path: "/workspaces/:workspaceId", name: "project", component: page }, { path: "/sign-in", name: "sign-in", component: page }]) });
 
 describe("the phone bottom bar and More", () => {
   beforeEach(() => {
@@ -79,7 +79,7 @@ describe("the phone bottom bar and More", () => {
     const w = mount(App, { global: { plugins: [router] } });
     await flushPromises();
     expect(w.findAll(".tabbar a").map((a) => a.text())).toEqual(["Runs", "Projects", "Agents", "Overview", "More"]);
-    expect(w.findAll(".more-list a").map((a) => a.text().split(/\s{2,}|(?<=s)(?=[A-Z])/)[0]!.slice(0, 8))).toEqual(["Devices", "Settings"]);
+    expect(w.findAll(".more-list a").map((a) => a.text().split(/\s{2,}|(?<=s)(?=[A-Z])/)[0]!.slice(0, 8))).toEqual(["GitHub I", "Devices", "Settings"]);
     expect(w.find(".tabbar a:last-child").classes()).toContain("router-link-active");
   });
 });

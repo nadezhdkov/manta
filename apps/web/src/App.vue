@@ -74,6 +74,7 @@ onUnmounted(() => (window.removeEventListener("keydown", onKey), stop(), clearTi
       <RouterLink :to="{ name: 'overview' }" class="rail-btn" title="Overview" aria-label="Overview"><NavIcon name="overview" /></RouterLink>
       <RouterLink :to="{ name: 'agents' }" class="rail-btn" title="Agents" aria-label="Agents"><NavIcon name="agents" /></RouterLink>
       <RouterLink :to="{ name: 'flows' }" class="rail-btn" title="Flows" aria-label="Flows"><NavIcon name="flows" /></RouterLink>
+      <RouterLink :to="{ name: 'inbox' }" class="rail-btn" title="GitHub Inbox" aria-label="GitHub Inbox"><NavIcon name="inbox" /></RouterLink>
       <RouterLink :to="{ name: 'devices' }" class="rail-btn" title="Devices" aria-label="Devices"><NavIcon name="devices" /></RouterLink>
       <span class="rail-gap"></span>
       <RouterLink :to="{ name: 'settings' }" class="rail-btn" title="Settings" aria-label="Settings"><NavIcon name="settings" /></RouterLink>
