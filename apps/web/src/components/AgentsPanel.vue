@@ -26,7 +26,7 @@ const pickedTask = computed(() => picked.value?.task);
 const STATE_MARK = { done: "✓", running: "●", pending: "○", problem: "!" } as const;
 
 /** What the agent did, newest last: progress lines, step changes, denials and approvals. */
-const FEED = new Set(["task.progress", "task.status_changed", "task.completed", "policy.denied", "approval.requested", "approval.decided"]);
+const FEED = new Set(["task.progress", "task.status_changed", "task.completed", "policy.denied", "approval.requested", "approval.decided", "team.member_finished"]);
 const events = ref<MantaEvent[]>([]);
 const diffFiles = ref<FileDiff[] | null>(null);
 const feed = computed(() => {

@@ -1,0 +1,34 @@
+# Team mode (ADR 0021): a lead agent plans, members do the parts one after another in the run's workspace, the checks run, and the
+# lead decides the next turn until it says the work is done. Then the checks must pass once more. Ends where `task` does.
+apiVersion: manta/v1
+kind: Flow
+metadata:
+  name: team
+  description: A lead agent splits the work, delegates it to members one at a time, reads their results and the checks, and decides until it is done.
+params:
+  max_turns: { type: int, default: 6 }
+
+nodes:
+  - id: team_loop
+    type: loop
+    max_iterations: ${{ params.max_turns }}
+    until: ${{ nodes.lead.outputs.done }}
+    body:
+      - id: lead
+        type: agent
+        profile: lead
+        inputs:
+          member_results: ${{ nodes.delegate.outputs.results }}
+          check_failures: ${{ nodes.verify.outputs.blocking_failures }}
+      - id: delegate
+        type: action
+        uses: team.delegate
+      - id: verify
+        type: action
+        uses: verification.run
+  - id: final_check
+    type: action
+    uses: verification.run
+
+edges:
+  - team_loop -> final_check

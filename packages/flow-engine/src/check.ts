@@ -5,7 +5,7 @@ import { isNode, LineCounter, parseDocument, type Document } from "yaml";
 import { exprPaths, isExpression, parseExpr } from "./expr.ts";
 
 /** Operations an `action` node may name; the daemon registers an executor for each. */
-export const KNOWN_USES: readonly string[] = ["verification.run", "github.pr.create"];
+export const KNOWN_USES: readonly string[] = ["verification.run", "github.pr.create", "team.delegate"];
 
 /** What a Flow may name, from the daemon; a check is skipped when its list is not given. */
 export type FlowCatalog = {

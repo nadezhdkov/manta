@@ -85,6 +85,8 @@ export function describeEvent(e: MantaEvent, nodes: ReadonlyMap<string, string> 
       return clip(String(p.message), 160);
     case "task.completed":
       return `${node} finished (${p.status})${p.summary ? `: ${clip(String(p.summary), 140)}` : ""}`;
+    case "team.member_finished":
+      return `Member ${p.member_id} ${p.status}${p.summary ? `: ${clip(String(p.summary), 120)}` : ""}`;
     case "model.call.completed":
       return `Model call ${p.model}: ${money(Number(p.cost))}`;
     case "approval.requested":
