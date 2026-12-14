@@ -4,6 +4,7 @@ import {
   EVENT_SCHEMA_VERSION,
   newId,
   parsePayload,
+  redactDeep,
   type MantaEvent,
   type NewEvent,
   type RunStatus,
@@ -11,7 +12,7 @@ import {
 } from "@manta/contracts";
 import { chainHash, chainTip, verifyChain, type ChainReport } from "./chain.ts";
 import { applyEvent } from "./projections.ts";
-import { dropProjections, eventsTable, PROJECTION_VERSION, projectionTables } from "./schema.ts";
+import { dropProjections, eventsTable, PROJECTION_VERSION, projectionTables, runPromptsTable } from "./schema.ts";
 
 export type EventListener = (event: MantaEvent) => void;
 
@@ -122,6 +123,7 @@ export class EventStore {
     this.db = new DatabaseSync(path);
     this.db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;");
     this.db.exec(eventsTable);
+    this.db.exec(runPromptsTable);
     const version = Number((this.db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
     if (version === PROJECTION_VERSION) {
       this.db.exec(projectionTables);
@@ -142,6 +144,19 @@ export class EventStore {
     return () => this.listeners.delete(listener);
   }
 
+  /** The run's prompt as written, when the log holds a masked one (ADR 0017). */
+  rawPrompt(runId: string): string | undefined {
+    return (this.db.prepare("SELECT prompt FROM run_prompts WHERE run_id = ?").get(runId) as { prompt: string } | undefined)?.prompt;
+  }
+
+  setRawPrompt(runId: string, prompt: string): void {
+    this.db.prepare("INSERT OR REPLACE INTO run_prompts (run_id, prompt) VALUES (?, ?)").run(runId, prompt);
+  }
+
+  dropRawPrompt(runId: string): void {
+    this.db.prepare("DELETE FROM run_prompts WHERE run_id = ?").run(runId);
+  }
+
   /** Appends events atomically; throws (and writes nothing) if any is invalid or cannot be applied. */
   append(events: NewEvent[]): MantaEvent[] {
     const stored: MantaEvent[] = [];
@@ -152,7 +167,8 @@ export class EventStore {
     try {
       let tip = chainTip(this.db);
       for (const e of events) {
-        const payload = parsePayload(e.type, e.payload);
+        // Secrets never reach the log, whoever appends (ADR 0017): masked before the hash is taken and before listeners see it.
+        const payload = redactDeep(parsePayload(e.type, e.payload));
         const id = newId("evt");
         const ts = this.clock().toISOString();
         const actorJson = JSON.stringify(e.actor);

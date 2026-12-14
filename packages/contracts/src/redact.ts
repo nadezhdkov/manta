@@ -3,9 +3,16 @@
  * Secret redaction for logs and event payloads (spec §6.1.5, threat T7).
  * Patterns cover well-known token formats; values registered at runtime are redacted verbatim.
  */
+/**
+ * `sk-` is also the end of ordinary words (`task-`, `risk-`, `disk-`), so an `sk-` key does not start in the middle of a word:
+ * `manta/task-run_01…` and `risk-assessment-for-the-release` must come out as they went in (branch names and paths the store keeps).
+ * The other prefixes (`ghp_`, `github_pat_`, `xox?-`, `AKIA`, `mtd_`) are not the end of any ordinary word, and a token glued to the
+ * text before it is still a token, so they have no such rule.
+ */
+const NOT_IN_WORD = "(?<![A-Za-z0-9])";
 const patterns: RegExp[] = [
-  /sk-ant-[A-Za-z0-9_-]{10,}/g,
-  /sk-(?:proj-)?[A-Za-z0-9_-]{20,}/g,
+  new RegExp(`${NOT_IN_WORD}sk-ant-[A-Za-z0-9_-]{10,}`, "g"),
+  new RegExp(`${NOT_IN_WORD}sk-(?:proj-)?[A-Za-z0-9_-]{20,}`, "g"),
   /gh[pousr]_[A-Za-z0-9]{20,}/g,
   /github_pat_[A-Za-z0-9_]{20,}/g,
   /xox[abprs]-[A-Za-z0-9-]{10,}/g,
@@ -51,4 +58,17 @@ export function redact(text: string): string {
   for (const value of known) out = out.split(value).join("[REDACTED]");
   for (const pattern of patterns) out = out.replace(pattern, "[REDACTED]");
   return redactPrivateKeys(out);
+}
+
+/**
+ * `redact` applied to every string inside a JSON value (arrays and plain objects included), returning a new value of the same shape.
+ * Keys are left alone. The event store runs this on every payload it writes, so no caller has to remember to.
+ */
+export function redactDeep<T>(value: T): T {
+  if (typeof value === "string") return redact(value) as T;
+  if (Array.isArray(value)) return value.map(redactDeep) as T;
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, redactDeep(v)])) as T;
+  }
+  return value;
 }

@@ -25,6 +25,18 @@ CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events
   BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
 `;
 
+/**
+ * The prompt of a run exactly as the owner wrote it, kept only when the event log had to mask something in it (ADR 0017). Not a
+ * projection: nothing rebuilds it, so it is not dropped with them. The agent gets this text; everything that is shown or logged gets
+ * the masked one. A row lives until its run ends.
+ */
+export const runPromptsTable = `
+CREATE TABLE IF NOT EXISTS run_prompts (
+  run_id TEXT PRIMARY KEY,
+  prompt TEXT NOT NULL
+);
+`;
+
 /** Derived tables: every row can be rebuilt by replaying the log. */
 export const projectionTables = `
 CREATE TABLE IF NOT EXISTS projects (
