@@ -72,6 +72,17 @@ describe("Flow Studio: drafts and versions", () => {
     expect((await json("POST", "/api/studio/flows/nope/publish", { base_revision: 1 })).status).toBe(404);
   });
 
+  it("serves the YAML of a built-in and of a published Flow, for a copy to start from", async () => {
+    const { json } = await start();
+    const builtin = (await (await json("GET", "/api/flows/task/source")).json()) as { source: string; yaml: string };
+    expect(builtin.source).toBe("builtin");
+    expect(builtin.yaml).toBe(readFileSync(join(FLOWS_DIR, "task.yaml"), "utf8"));
+    expect((await json("GET", "/api/flows/mine/source")).status).toBe(404);
+    await json("PUT", "/api/studio/flows/mine", { yaml: mine, base_revision: 0 });
+    await json("POST", "/api/studio/flows/mine/publish", { base_revision: 1 });
+    expect(await (await json("GET", "/api/flows/mine/source")).json()).toMatchObject({ source: "studio", version: 1, yaml: mine });
+  });
+
   it("does not let an owner's Flow take a built-in's name or a bad name", async () => {
     const { json } = await start();
     expect((await json("PUT", "/api/studio/flows/task", { yaml: mine, base_revision: 0 })).status).toBe(409);

@@ -38,7 +38,9 @@ and run it. The `human` node ([ADR 0014](0014-human-node.md)) is the first node 
 
 1. The check API and this ADR (done).
 2. Drafts, publish and the run resolving published Flows (events, projections, policy) (done).
-3. The web page: Flow list and a YAML editor with problems under the text (the own editor's CodeMirror).
+3. The web page: Flow list and a YAML editor with problems under the text (the own editor's CodeMirror) (done: `/flows`,
+   owner at a computer; a phone only reads. The daemon also serves a Flow's YAML at `GET /api/flows/:name/source`, so a new Flow
+   starts as a renamed copy of a built-in or of a published one. Not checked in a real browser, only in component tests).
 4. The canvas (draw the chain, edit the properties) and a dry run (`simulate`) that walks the engine's `next()`.
 
 ## Not decided here

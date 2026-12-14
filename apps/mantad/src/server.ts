@@ -620,6 +620,16 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     return flow;
   });
 
+  // The YAML text of a Flow a run can use: a built-in's file, or the latest published version (read-only; the Studio starts copies from it).
+  app.get("/api/flows/:name/source", async (req) => {
+    const { name } = req.params as { name: string };
+    const builtin = daemon.flowTexts.get(name);
+    if (builtin !== undefined) return { name, source: "builtin", yaml: builtin };
+    const row = store.getFlowVersion(name);
+    if (!row) throw new HttpError(404, "unknown_flow", `no flow named ${name}`);
+    return { name, source: "studio", version: row.version, yaml: row.yaml };
+  });
+
   // Checks a Flow's YAML text (Flow Studio, ADR 0015): nothing is stored or run, so it needs no policy decision beyond signing in.
   app.post("/api/flows/validate", async (req) => {
     const { yaml } = z.strictObject({ yaml: z.string().max(64 * 1024) }).parse(req.body);

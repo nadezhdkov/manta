@@ -46,10 +46,12 @@ export function parsePublicUrl(text: string): string {
 }
 
 /** Loads every `*.yaml` Flow of a directory; an invalid one stops the daemon from starting. */
-export function loadFlows(dir: string = FLOWS_DIR): Map<string, FlowDefinition> {
+export function loadFlows(dir: string = FLOWS_DIR, texts?: Map<string, string>): Map<string, FlowDefinition> {
   const flows = new Map<string, FlowDefinition>();
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".yaml")).sort()) {
-    const flow = parseFlow(readFileSync(join(dir, file), "utf8"), `flows/${file}`);
+    const text = readFileSync(join(dir, file), "utf8");
+    const flow = parseFlow(text, `flows/${file}`);
+    texts?.set(flow.metadata.name, text);
     if (flows.has(flow.metadata.name)) throw new Error(`flows/${file}: a flow named ${flow.metadata.name} already exists`);
     flows.set(flow.metadata.name, flow);
   }
@@ -95,6 +97,8 @@ export class Daemon {
   readonly orchestrator: Orchestrator;
   /** The Flows a run can use, by name (read-only: `GET /api/flows/:name`). */
   readonly flows: ReadonlyMap<string, FlowDefinition>;
+  /** The YAML text of each built-in Flow, so the Studio can start a copy from it. */
+  readonly flowTexts = new Map<string, string>();
   readonly policy = new PolicyEngine();
   /** What a Flow may name (agent profiles and adapters), so a check can say "unknown profile". */
   get flowCatalog(): FlowCatalog {
@@ -167,7 +171,7 @@ export class Daemon {
       adapters: new Map(this.adapters.map((a) => [a.id, a])),
       publish: (event) => void this.store.append([event]),
     });
-    this.flows = loadFlows(options.flowsDir);
+    this.flows = loadFlows(options.flowsDir, this.flowTexts);
     this.orchestrator = new Orchestrator({
       store: this.store,
       runtime,

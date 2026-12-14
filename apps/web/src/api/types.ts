@@ -84,6 +84,12 @@ export type Approval = {
 /** A Flow as `GET /api/flows/:name` returns it: a chain of nodes, a `loop` node holding a body of nodes. */
 export type FlowNodeDef = { id: string; type: string; name?: string; instructions?: string; profile?: string; uses?: string; until?: string; max_iterations?: number | string; body?: FlowNodeDef[] };
 export type FlowDef = { metadata: { name: string; description?: string }; params: Record<string, { default?: unknown }>; nodes: FlowNodeDef[]; edges: string[] };
+export type FlowListItem = { name: string; description: string; human_steps: number; source: "builtin" | "studio"; version?: number };
+export type FlowProblem = { severity: "error" | "warning"; message: string; node?: string; path?: (string | number)[]; line?: number };
+export type FlowCheck = { valid: boolean; problems: FlowProblem[] };
+export type StudioDraft = { name: string; revision: number; updated_at: string; yaml?: string };
+export type StudioListItem = { name: string; draft: StudioDraft | null; latest_version: number | null };
+export type StudioFlow = { name: string; draft: StudioDraft | null; versions: { version: number; published_at: string }[]; latest: { version: number; yaml: string; published_at: string } | null };
 export type RunDetail = { run: Run; workspace: Workspace | null; tasks: Task[]; approvals: Approval[] };
 export type MantaEvent = { id: string; seq: number; ts: string; type: string; run_id: string | null; task_id: string | null; actor: { kind: string; [k: string]: unknown }; payload: Record<string, unknown> };
 
