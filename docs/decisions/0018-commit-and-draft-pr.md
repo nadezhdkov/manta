@@ -1,8 +1,9 @@
 # 0018: Finishing a run: commit, then a draft pull request
 
-Status: **proposed, not built, not agreed by the owner.** Written on 2026-12-14 from the M5 plan (roadmap, "finish the job from
-the phone"). Nothing here is implemented: today no code commits a run's work or opens a pull request (checked in the repository;
-only the policy rule `github.pr.create` exists).
+Status: **accepted by the owner on 2026-12-14** ("pode fazer o uso dessas coisas para github"), including the GitHub credential in the
+OS keychain and the use of `git`/`gh`. **Built so far: decision 1 (commit from Review).** Not built: the `pull_request` node, the
+credential handling, the phone rule for the credential. Written on 2026-12-14 from the M5 plan (roadmap, "finish the job from the
+phone"). Before the first built part, no code committed a run's work or opened a pull request.
 
 ## Context
 
@@ -54,3 +55,11 @@ merges, releases or deploys on its own.
   and approval below autonomy 3.
 - 🟡 A new dependency may be needed for the keychain or the GitHub API (or `git`/`gh` through the allowlist); that needs the
   owner's yes before any code (project rules).
+
+## Built: commit from Review (2026-12-14)
+
+`POST /api/workspaces/:id/commit { message }` and `GET .../commit-suggestion`; policy action `workspace.commit` (owner and paired
+phone, never an agent); event `workspace.committed` (sha, branch, file count, message). It commits on the worktree's own `manta/*`
+branch only, refuses while an agent may be writing there (run `created`, `planning`, `executing`, `verifying`), refuses any file that
+looks like a secret (nothing is staged), and uses the owner's git identity, else a neutral one. The suggested message is the first
+line of the newest run's prompt, shown as a suggestion; the owner edits it. Nothing is pushed.
