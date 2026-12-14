@@ -46,7 +46,7 @@ paired phones. Nothing is hosted by us; there is no account and no hosted backen
 | T6 | Prompt injection from a repository, issue or file | rule 5; the human node and approvals (policy `require_approval` below autonomy level 2 for verification commands); nothing merges, releases or deploys on its own (rule 7) | not checked: every place agent or repository text is shown or reused (for example a summary used as a prompt, the review notes prompt) |
 | T7 | A client's path escapes the workspace | file routes clean and confine paths (`cleanPath`, `FileError`); the phone gets a restricted listing | not checked in depth (symlinks, race between check and use) |
 | T8 | Cross-site scripting in the web UI | strict CSP served by the daemon and nginx; the UI has no `v-html`; the service worker never caches `/api/` or `/code/` | CodeMirror and any markdown or log rendering: not checked |
-| T9 | Private files readable by other local users | `<home>` and `worktrees` created with mode 0700; `token` and `vapid.json` 0600; nginx config 0600 (it holds the token) | the SQLite database file mode is not set explicitly (it relies on the 0700 directory); backups and the future container volume are not covered |
+| T9 | Private files readable by other local users | `<home>` and `worktrees` created with mode 0700, and **made 0700 at every start if they already existed looser** (`private-files.ts`, tested; found by the first audit, 2026-12-14); the database files (`manta.db`, `-wal`, `-shm`) are set to 0600; `token` and `vapid.json` 0600; nginx config 0600 (it holds the token) | only group and other bits are removed (a stricter mode stays); not on Windows; a home on a shared or network folder, backups and the future container volume are not covered |
 | T10 | A malicious or compromised dependency | frozen lockfile; install scripts listed (`allowBuilds`); a new dependency needs the owner's approval; ported code listed in `THIRD_PARTY.md` | no scanner is configured (adding one is the owner's decision); `node-pty` is compiled on install |
 | T11 | Push notifications used to leak or to reach arbitrary hosts | opt-in per phone; content is Manta's own wording only; endpoints limited to known push services over https, no redirects, with a timeout (ADR 0012) | not tried on a real phone |
 
@@ -68,5 +68,5 @@ These are the assumptions the Docker ADR must start from; each one comes from a 
    event store, so it needs the owner's decision (and an ADR if it changes rule 2 or 4).
 2. Move the agent's environment from a denylist to an **allowlist**.
 3. Decide device-token expiry (the open item in ADR 0012).
-4. Set an explicit mode on the database file; add a test.
+4. ~~Set an explicit mode on the database file~~ (done: `fix/home-permissions`).
 5. A secret scanner in CI is a **new tool**: the owner decides.

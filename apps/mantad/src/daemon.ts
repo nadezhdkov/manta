@@ -17,6 +17,7 @@ import { LspHost } from "@manta/lsp";
 import { TerminalHost } from "@manta/terminal";
 import { detectTailscale, type TailscaleInfo } from "./tailscale.ts";
 import { PairingCodes } from "./pairing.ts";
+import { tightenPrivate } from "./private-files.ts";
 import { PushNotifier } from "./push-notifier.ts";
 import { loadVapid, type Vapid } from "./webpush.ts";
 import { Edge, type EdgeConfig } from "./nginx.ts";
@@ -149,9 +150,13 @@ export class Daemon {
     this.paths = runtimePaths(options.home);
     mkdirSync(this.paths.home, { recursive: true, mode: 0o700 });
     mkdirSync(this.paths.worktrees, { recursive: true, mode: 0o700 });
+    // The home holds the token and the event log: nobody else on this computer reads it, even if the folder was made earlier
+    // with another mode. Done before the database is opened, so its files are never reachable through a loose folder.
+    this.tightenHome();
     this.token = loadToken(this.paths.home);
     this.webRoot = options.edge ? undefined : options.webRoot;
     this.store = new EventStore(this.paths.database);
+    for (const file of [this.paths.database, `${this.paths.database}-wal`, `${this.paths.database}-shm`]) this.tighten(file, false);
     this.https = options.https === true;
     this.pushAllowHosts = options.push?.allowHosts ?? [];
     this.explicitPublicUrl = options.publicUrl === undefined ? undefined : parsePublicUrl(options.publicUrl);
@@ -226,6 +231,21 @@ export class Daemon {
         return { id: a.id, ok: h.ok, detail: redact(h.detail).slice(0, 200) };
       }),
     );
+  }
+
+  /** `announce`: say so when a folder that already existed was loose (the database files are always made by SQLite with the umask, so that is no news). */
+  private tighten(path: string, announce = true): void {
+    try {
+      const before = tightenPrivate(path);
+      if (before !== undefined && announce) console.warn(`mantad: made ${path} private (it was mode ${before.toString(8)}; it holds your token or event log)`);
+    } catch (err) {
+      console.warn(`mantad: could not make ${path} private (${err instanceof Error ? err.message : String(err)}); other users of this computer may be able to read it`);
+    }
+  }
+
+  private tightenHome(): void {
+    this.tighten(this.paths.home);
+    this.tighten(this.paths.worktrees);
   }
 
   async start(): Promise<void> {
