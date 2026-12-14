@@ -321,6 +321,14 @@ button, .button { border-radius: 8px; }
 .new-run .nav-icon, .side-nav .nav-icon { width: 18px; height: 18px; flex: none; }
 .side-nav { display: grid; gap: 0.1rem; }
 .side-title { margin: 0.5rem 0.4rem 0; font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.side-projects { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
+.side-projects summary { display: flex; align-items: center; gap: 0.55rem; padding: 0.35rem 0.6rem; border-radius: var(--radius); cursor: pointer; font-weight: 600; font-size: 0.9rem; min-height: 44px; list-style: none; color: var(--text); }
+.side-projects summary:hover { background: var(--raised); }
+.side-projects .side-recent { margin-left: 0.9rem; }
+.side-title { display: flex; align-items: center; gap: 0.4rem; }
+.side-add { margin-left: auto; display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--radius); color: var(--muted); }
+.side-add:hover { background: var(--raised); color: var(--text); }
+.side-add .nav-icon { width: 16px; height: 16px; }
 .side-recent { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
 .side-recent a { display: flex; align-items: center; gap: 0.55rem; padding: 0.35rem 0.6rem; border-radius: var(--radius); color: var(--text); text-decoration: none; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-recent a:hover, .side-recent a.on { background: var(--raised); }

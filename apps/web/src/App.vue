@@ -5,7 +5,7 @@ import CommandPalette from "./components/CommandPalette.vue";
 import NavIcon from "./components/NavIcon.vue";
 import Resizer from "./components/Resizer.vue";
 import { LIMITS, focusMode, layout, resetSize, setSize, toggleAgents, toggleSidebar } from "./layout.ts";
-import { recent, refreshRecent } from "./lib/recent.ts";
+import { projectTree, recent, refreshRecent } from "./lib/recent.ts";
 import { openPalette, togglePalette } from "./palette.ts";
 import { live, network, onLiveEvent, pending, session, signOut } from "./state.ts";
 
@@ -81,6 +81,25 @@ onUnmounted(() => (window.removeEventListener("keydown", onKey), stop(), clearTi
     <aside v-if="session.signedIn && layout.sidebar" class="sidebar" aria-label="Projects and sessions">
       <Resizer axis="x" :grow="1" :value="layout.sidebarW" :min="LIMITS.sidebarW[0]" :max="LIMITS.sidebarW[1]" label="Resize the sidebar" @size="setSize('sidebarW', $event)" @reset="resetSize('sidebarW')" />
       <RouterLink :to="{ name: 'home', query: { new: '1' } }" class="new-run"><NavIcon name="plus" />New run</RouterLink>
+      <h2 class="side-title">Projects <span class="side-count">{{ projectTree.length }}</span>
+        <RouterLink :to="{ name: 'home', hash: '#add-project' }" class="side-add" aria-label="Add a project" title="Add a project"><NavIcon name="plus" /></RouterLink>
+      </h2>
+      <ul class="side-projects">
+        <li v-for="p in projectTree" :key="p.id">
+          <details :open="p.workspaces.some((w) => w.id === here) || undefined">
+            <summary><span class="dot" :class="p.active ? 'st-executing' : 'st-idle'" aria-hidden="true"></span>{{ p.name }}<span class="side-count">{{ p.workspaces.length }}</span></summary>
+            <ul class="side-recent">
+              <li v-for="w in p.workspaces" :key="w.id">
+                <RouterLink :to="{ name: 'project', params: { workspaceId: w.id } }" :class="{ on: here === w.id }" :title="w.label">
+                  <span class="dot" :class="`st-${w.status ?? 'idle'}`" aria-hidden="true"></span>{{ w.label }}
+                </RouterLink>
+              </li>
+              <li v-if="!p.workspaces.length" class="muted small side-empty">No workspace yet. Start a run.</li>
+            </ul>
+          </details>
+        </li>
+        <li v-if="!projectTree.length" class="muted small side-empty">No project yet.</li>
+      </ul>
       <h2 class="side-title">Recent <span class="side-count">{{ recent.length }}</span></h2>
       <ul class="side-recent">
         <li v-for="r in recent" :key="r.workspace_id">
