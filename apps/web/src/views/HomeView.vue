@@ -127,7 +127,7 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
     </ul>
   </section>
 
-  <section class="list-section" aria-label="Projects">
+  <section id="add-project" class="list-section" aria-label="Projects">
     <h2>Projects</h2>
     <ul class="rows">
       <li v-for="p in projects" :key="p.id" class="row-plain"><strong>{{ p.name }}</strong> <code class="muted">{{ p.path }}</code></li>

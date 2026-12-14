@@ -4,7 +4,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FlowDef, Run, Task } from "../src/api/types.ts";
 
-const Api = vi.hoisted(() => ({ runs: vi.fn(), workspaces: vi.fn(), approvals: vi.fn(), check: vi.fn() }));
+const Api = vi.hoisted(() => ({ runs: vi.fn(), workspaces: vi.fn(), projects: vi.fn(), approvals: vi.fn(), check: vi.fn() }));
 vi.mock("../src/api/client.ts", async (original) => ({ ...(await original<typeof import("../src/api/client.ts")>()), Api }));
 
 import App from "../src/App.vue";
@@ -141,5 +141,22 @@ describe("signing in from the address (make start)", () => {
     check.mockClear();
     await signInFromAddress();
     expect(check).not.toHaveBeenCalled();
+  });
+});
+
+import { groupProjects } from "../src/lib/recent.ts";
+describe("groupProjects", () => {
+  const prj = (id: string, name: string, removed_at: string | null = null) => ({ id, name, repo: null, path: `/p/${name}`, added_at: "2026-01-01T00:00:00Z", removed_at });
+  const ws = (id: string, project_id: string, over: Record<string, unknown> = {}) => ({ id, project_id, name: id, kind: "worktree" as const, path: "/w", branch: null, base_commit: null, holder: "agent" as const, created_at: "2026-01-01T00:00:00Z", deleted_at: null, ...over });
+  it("lists projects by name with their live workspaces, newest first, branch as label", () => {
+    const tree = groupProjects(
+      [prj("p2", "zeta"), prj("p1", "alpha"), prj("p3", "gone", "2026-02-01T00:00:00Z")],
+      [ws("w1", "p1", { branch: "manta/a", created_at: "2026-01-01T00:00:00Z" }), ws("w2", "p1", { created_at: "2026-01-02T00:00:00Z" }), ws("w3", "p1", { deleted_at: "x" }), ws("w4", "p2")],
+      [run({ workspace_id: "w1", status: "executing", updated_at: "2026-01-03T00:00:00Z" }), run({ id: "c", workspace_id: "w2", status: "failed", flow_name: "chat" })],
+    );
+    expect(tree.map((p) => p.name)).toEqual(["alpha", "zeta"]);
+    expect(tree[0]!.workspaces.map((w) => [w.id, w.label, w.status])).toEqual([["w2", "w2", null], ["w1", "manta/a", "executing"]]);
+    expect(tree[0]!.active).toBe(true);
+    expect(tree[1]!.active).toBe(false);
   });
 });
