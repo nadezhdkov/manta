@@ -1,5 +1,6 @@
 // Adapted from Navarch (apps/daemon/src/daemon.ts, MIT, same owner): the process that owns the event store, the
 // orchestrator and the gateway. Navarch's schedulers, inbox, GitHub, relay, budgets and devices are not ported yet.
+import { AttachmentStore } from "./attachments.ts";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -129,6 +130,8 @@ export class Daemon {
   private vapidKeys: Vapid | undefined;
   /** One-time codes that pair a phone. In memory only. */
   readonly pairing = new PairingCodes();
+  /** Pictures waiting to go with a prompt (ADR 0020). */
+  readonly attachments: AttachmentStore;
   /** Shells of workspaces (M2): they outlive the page that opened them, not the daemon. */
   readonly terminals: TerminalHost;
   /** The TypeScript language servers, one per workspace whose files the owner has open (ADR 0013, E5). */
@@ -148,6 +151,7 @@ export class Daemon {
 
   constructor(options: DaemonOptions) {
     this.paths = runtimePaths(options.home);
+    this.attachments = new AttachmentStore(options.home);
     mkdirSync(this.paths.home, { recursive: true, mode: 0o700 });
     mkdirSync(this.paths.worktrees, { recursive: true, mode: 0o700 });
     // The home holds the token and the event log: nobody else on this computer reads it, even if the folder was made earlier

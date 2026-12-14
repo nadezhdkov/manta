@@ -13,4 +13,4 @@ What it cannot do, by design (the daemon refuses it, whatever the client sends):
 open pull requests, read files or diffs, add projects, pair devices, open terminals. A run it starts is its own workspace and
 branch, waits for **your** approval at the project's autonomy level, and nothing is merged. Revoke it in Devices at any time.
 
-Not built: an HTTP transport, tools to cancel or pause, and Manta using other MCP servers. Not yet tried against a real MCP client.
+Not built: an HTTP transport, tools to cancel or pause, and Manta using other MCP servers. Tried on 2026-12-14 with Claude Code 2.1 (`--mcp-config`): it listed the tools and called `list_projects`, `get_quota` and `list_pending_approvals`. Codex and Cursor were not tried.

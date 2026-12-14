@@ -90,6 +90,8 @@ export const defaultRules: PolicyRule[] = [
   // Committing a run's work on its own branch (ADR 0018): the owner, from a computer or a paired phone; never an agent.
   ...ownerOnly(["workspace.commit"], "the user commits the work of a run on its own manta/* branch"),
   // Reading a project's issues and pull requests with the owner's gh login: the owner, from a computer or a paired phone. Read-only.
+  // A photo to go with a prompt: the owner, from a computer or a paired phone; never an agent client.
+  ...ownerOnly(["attachment.add"], "the user attaches pictures to a prompt"),
   ...ownerOnly(["github.read"], "the user reads the issues and pull requests of their own project"),
   ...ownerOnly(["workspace.handoff"], "the user takes over a workspace from an agent, or hands it back"),
   // An editor with a terminal runs commands as the owner: the owner opens it, at a keyboard (phones get a viewer instead).
