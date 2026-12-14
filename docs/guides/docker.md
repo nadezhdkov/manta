@@ -42,6 +42,18 @@ When the owner pushes a version tag (`vX.Y.Z`), a workflow builds the image and 
 `X.Y` and `sha-<commit>`; `linux/amd64` only). **That has not happened yet**, so today you build it yourself as above. The repository is
 private, so the package is private: `docker login ghcr.io` with a GitHub token that may read packages, then `docker pull`.
 
+## What agents see of the environment
+
+An agent gets a short allowlist of the daemon's environment (`PATH`, `HOME`, locale, proxy and certificate variables,
+`ANTHROPIC_*`, `CLAUDE_*`, `OPENAI_*`, `CODEX_*`, `SSH_AUTH_SOCK`), not all of it. To let it see more, name the variables
+(a name ending in `*` is a prefix):
+
+```
+docker run ... -e MANTA_AGENT_ENV="AWS_PROFILE,AWS_REGION,MY_TOOL_*" -e AWS_PROFILE=work ...
+```
+
+`GITHUB_TOKEN`, `GH_TOKEN` and every `MANTA_SECRET_*` are never passed, even if named there. The same applies outside Docker.
+
 ## Stop, update, remove
 
 `docker stop manta` (the daemon stops its agents and terminals on `SIGTERM`). To update: `docker build -t manta .` again, then

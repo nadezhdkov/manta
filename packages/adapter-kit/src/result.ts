@@ -3,16 +3,55 @@ import type { ErrorKind, TaskResult, UsageRecord } from "@manta/contracts";
 import type { CliExit } from "./process.ts";
 import { retryAtFromText } from "./retry.ts";
 
-/** Environment variables removed before spawning an agent, so it never sees them. */
+/** Environment variables an agent never sees, even if the owner releases them with `MANTA_AGENT_ENV` and even if the allowlist covers them. */
 export const DEFAULT_SCRUB_ENV = ["GITHUB_TOKEN", "GH_TOKEN", "GITHUB_PAT", "MANTA_GITHUB_TOKEN", "OPENROUTER_API_KEY"];
 
 /** Variables with this prefix hold the daemon's own secrets; no agent or command ever gets them. */
 export const VAULT_ENV_PREFIX = "MANTA_SECRET_";
 
-export function scrubbedEnv(names: string[] = DEFAULT_SCRUB_ENV, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
-  const env = { ...process.env, ...extra };
-  for (const name of names) delete env[name];
-  for (const name of Object.keys(env)) if (name.startsWith(VAULT_ENV_PREFIX)) delete env[name];
+/**
+ * What an agent gets from the daemon's environment: these names, and nothing else. Whatever else is in the daemon's environment (a cloud
+ * key, an npm token, a database URL) stays with the daemon. The owner can add more with `MANTA_AGENT_ENV`.
+ * A name ending in `*` is a prefix.
+ */
+export const AGENT_ENV_ALLOW = [
+  "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "LC_*", "TZ", "TERM", "COLORTERM", "TMPDIR", "TMP", "TEMP",
+  "XDG_*",
+  // a proxy or a private certificate authority, or the agent cannot reach its own API
+  "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "no_proxy", "all_proxy",
+  "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR",
+  // the agents' own credentials and settings
+  "ANTHROPIC_*", "CLAUDE_*", "OPENAI_*", "CODEX_*",
+  // git over SSH
+  "SSH_AUTH_SOCK",
+  // Windows
+  "SYSTEMROOT", "COMSPEC", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "HOMEDRIVE", "HOMEPATH",
+];
+
+/** `MANTA_AGENT_ENV="AWS_PROFILE,AWS_REGION,MY_TOOL_*"` -> names and prefixes the owner lets agents see. */
+export function parseAgentEnv(value: string | undefined): string[] {
+  return (value ?? "").split(/[,\s]+/).map((n) => n.trim()).filter((n) => /^[A-Za-z_][A-Za-z0-9_]*\*?$/.test(n));
+}
+
+const matches = (patterns: readonly string[], name: string): boolean =>
+  patterns.some((p) => (p.endsWith("*") ? name.startsWith(p.slice(0, -1)) : name === p));
+
+/**
+ * The environment for an agent or a command: an allowlist (`AGENT_ENV_ALLOW` plus what the owner released with `MANTA_AGENT_ENV`).
+ * The names in `names` and every `MANTA_SECRET_*` are removed even if something allows them; `extra` is set by the caller and is
+ * added as it is, except `MANTA_SECRET_*`.
+ */
+export function scrubbedEnv(
+  names: string[] = DEFAULT_SCRUB_ENV,
+  extra: NodeJS.ProcessEnv = {},
+  released: string[] = parseAgentEnv(process.env.MANTA_AGENT_ENV),
+): NodeJS.ProcessEnv {
+  const allowed = [...AGENT_ENV_ALLOW, ...released];
+  const env: NodeJS.ProcessEnv = {};
+  for (const [name, value] of Object.entries({ ...process.env, ...extra })) {
+    if (value === undefined || name.startsWith(VAULT_ENV_PREFIX) || names.includes(name)) continue;
+    if (name in extra || matches(allowed, name)) env[name] = value;
+  }
   return env;
 }
 

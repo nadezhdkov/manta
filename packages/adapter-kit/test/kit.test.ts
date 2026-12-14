@@ -2,7 +2,7 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CliProcesses, classifyError, cliOutcome, epochToIso, retryAtFromText, scrubbedEnv } from "../src/index.ts";
+import { CliProcesses, classifyError, cliOutcome, epochToIso, parseAgentEnv, retryAtFromText, scrubbedEnv } from "../src/index.ts";
 
 describe("classifyError", () => {
   it("maps provider messages to retry classes", () => {
@@ -82,20 +82,59 @@ describe("cliOutcome", () => {
 });
 
 describe("scrubbedEnv", () => {
-  it("never passes MANTA_SECRET_* or the listed tokens to agents and commands", () => {
-    process.env.MANTA_SECRET_GITHUB_TOKEN = "github_pat_must_not_leak_123";
-    process.env.MANTA_SECRET_ANTHROPIC_API_KEY = "sk-must-not-leak";
-    process.env.GH_TOKEN = "gho_must_not_leak";
+  const withEnv = (vars: Record<string, string>, run: () => void) => {
+    for (const [k, v] of Object.entries(vars)) process.env[k] = v;
     try {
+      run();
+    } finally {
+      for (const k of Object.keys(vars)) delete process.env[k];
+    }
+  };
+
+  it("never passes MANTA_SECRET_* or the listed tokens to agents and commands", () => {
+    withEnv({ MANTA_SECRET_GITHUB_TOKEN: "github_pat_must_not_leak_123", MANTA_SECRET_ANTHROPIC_API_KEY: "sk-must-not-leak", GH_TOKEN: "gho_must_not_leak" }, () => {
       const env = scrubbedEnv();
       expect(Object.keys(env).filter((k) => /^MANTA_SECRET_/.test(k) || k === "GH_TOKEN")).toEqual([]);
       expect(scrubbedEnv([], { MANTA_SECRET_X: "y" }).MANTA_SECRET_X).toBeUndefined();
       expect(env.PATH).toBe(process.env.PATH);
-    } finally {
-      delete process.env.MANTA_SECRET_GITHUB_TOKEN;
-      delete process.env.MANTA_SECRET_ANTHROPIC_API_KEY;
-      delete process.env.GH_TOKEN;
-    }
+    });
+  });
+
+  it("passes only an allowlist: other secrets in the daemon's environment stay with the daemon", () => {
+    withEnv({ AWS_SECRET_ACCESS_KEY: "aws-must-not-leak", NPM_TOKEN: "npm-must-not-leak", DATABASE_URL: "postgres://u:p@h/db", ANTHROPIC_API_KEY: "the agent's own key", LC_ALL: "C.UTF-8", XDG_CONFIG_HOME: "/x" }, () => {
+      const env = scrubbedEnv();
+      expect(env.AWS_SECRET_ACCESS_KEY).toBeUndefined();
+      expect(env.NPM_TOKEN).toBeUndefined();
+      expect(env.DATABASE_URL).toBeUndefined();
+      expect(env.ANTHROPIC_API_KEY).toBe("the agent's own key");
+      expect(env.LC_ALL).toBe("C.UTF-8");
+      expect(env.XDG_CONFIG_HOME).toBe("/x");
+    });
+  });
+
+  it("lets the owner release names and prefixes, but never a listed token or a vault secret", () => {
+    withEnv({ AWS_PROFILE: "work", AWS_REGION: "sa-east-1", AWS_SECRET_ACCESS_KEY: "still-hidden", MY_TOOL_URL: "u", GH_TOKEN: "gho_no", MANTA_SECRET_K: "no" }, () => {
+      const env = scrubbedEnv(undefined, {}, parseAgentEnv("AWS_PROFILE, AWS_REGION MY_TOOL_* GH_TOKEN MANTA_SECRET_K"));
+      expect(env.AWS_PROFILE).toBe("work");
+      expect(env.AWS_REGION).toBe("sa-east-1");
+      expect(env.MY_TOOL_URL).toBe("u");
+      expect(env.AWS_SECRET_ACCESS_KEY).toBeUndefined();
+      expect(env.GH_TOKEN).toBeUndefined();
+      expect(env.MANTA_SECRET_K).toBeUndefined();
+    });
+  });
+
+  it("reads MANTA_AGENT_ENV by default, and ignores malformed names", () => {
+    withEnv({ MANTA_AGENT_ENV: "KEEP_ME;rm -rf,*,1BAD,GOOD_ONE", KEEP_ME: "a", GOOD_ONE: "b", OTHER: "c" }, () => {
+      expect(scrubbedEnv().GOOD_ONE).toBe("b");
+      expect(scrubbedEnv().KEEP_ME).toBeUndefined();
+      expect(scrubbedEnv().OTHER).toBeUndefined();
+    });
+    expect(parseAgentEnv("A,B*  C\nD")).toEqual(["A", "B*", "C", "D"]);
+  });
+
+  it("adds what the caller sets as it is", () => {
+    expect(scrubbedEnv(undefined, { NO_COLOR: "1" }).NO_COLOR).toBe("1");
   });
 });
 
