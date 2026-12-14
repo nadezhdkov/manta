@@ -839,3 +839,4 @@ button, .button { border-radius: 8px; }
 .pic-list li { position: relative; }
 .pic-list img { width: 3.5rem; height: 3.5rem; object-fit: cover; border-radius: 0.4rem; display: block; }
 .pic-list button { position: absolute; top: -0.4rem; right: -0.4rem; min-width: 1.6rem; min-height: 1.6rem; padding: 0; border-radius: 50%; line-height: 1; }
+.live-field { width: 100%; box-sizing: border-box; min-height: 44px; border: 0; border-top: 1px solid var(--line); background: var(--raised); color: var(--text); font: 16px var(--mono); padding: 0 0.75rem; }
