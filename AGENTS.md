@@ -21,5 +21,6 @@ Detailed rules: `.agents/rules/` (`git.md`, `architecture.md`, `safety.md`), mir
 - Language: everything in the repository is in English. Talk to the owner in Portuguese.
 - No new dependencies and no new tools without asking.
 - Honest status: documents say what is decided, proposed, or not done.
+- Project skills (how to audit code, how to build the container image): `.agents/skills/`, mirrored at `.claude/skills/`.
 - Reference clones for research live outside the repository, in `../manta-refs/` (nav, orca). Code ported from
   them keeps its license notice in `THIRD_PARTY.md`.
