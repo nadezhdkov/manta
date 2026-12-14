@@ -120,7 +120,7 @@ already marks **Keep**, with a column for what the phone can do.
 ### The matrix (state checked in the code and documents on 2026-12-14)
 
 "Phone" is what a paired phone may do **by default** according to the policy rules; "grant" means the owner can allow it per device at a computer
-([ADR 0008](decisions/0008-phone-files.md)); "never" means the rules deny it to a phone whatever the grant.
+([ADR 0008](decisions/0008-what-a-phone-may-do.md)); "never" means the rules deny it to a phone whatever the grant.
 
 | Capability (comparison.md) | State | Phone |
 |---|---|---|
