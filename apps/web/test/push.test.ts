@@ -45,6 +45,31 @@ describe("Settings notifications", () => {
   });
 });
 
+describe("the Notify switch", () => {
+  const stubPush = (permission: "granted" | "denied") => {
+    Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
+    Object.defineProperty(navigator, "serviceWorker", { value: { getRegistration: async () => undefined, register: async () => ({}), ready: Promise.resolve({}) }, configurable: true });
+    vi.stubGlobal("PushManager", class {});
+    vi.stubGlobal("Notification", { requestPermission: async () => permission });
+  };
+  it("goes back to off, with the reason, when the person refuses the browser's question", async () => {
+    stubPush("denied");
+    Api.pushInfo.mockResolvedValue({ https: true, public_key: "k", subscribed: false });
+    const w = mount(SettingsView, { attachTo: document.body });
+    await flushPromises();
+    const box = w.find('.notify input[type="checkbox"]');
+    const el = box.element as HTMLInputElement;
+    el.checked = true; // what a tap does, before anything is answered
+    await box.trigger("change");
+    await flushPromises();
+    expect(el.checked).toBe(false);
+    expect(w.find(".notify").text()).toContain("blocked for this site");
+    expect(Api.pushPut).not.toHaveBeenCalled();
+    w.unmount();
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("the service worker file", () => {
   const sw = readFileSync(join(process.cwd(), "public/sw.js"), "utf8");
   it("never caches the API or the editor, and opens only links inside the app", () => {
