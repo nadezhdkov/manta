@@ -1,0 +1,31 @@
+# A task that ends in a draft pull request: implement, verify and fix like `task`, then commit the work on the run's own branch,
+# push it and open a draft pull request with the owner's `gh` (ADR 0018). Below autonomy 3 the last step waits for an approval;
+# nothing merges and nothing is marked ready.
+apiVersion: manta/v1
+kind: Flow
+metadata:
+  name: pr
+  description: Implement a prompt, verify and fix until the checks pass, then open a draft pull request (asks first below autonomy 3).
+params:
+  max_fix_iterations: { type: int, default: 3 }
+
+nodes:
+  - id: implement_loop
+    type: loop
+    max_iterations: ${{ params.max_fix_iterations }}
+    until: ${{ nodes.verify.outputs.passed }}
+    body:
+      - id: implement
+        type: agent
+        profile: implementer
+        inputs:
+          previous_failures: ${{ nodes.verify.outputs.blocking_failures }}
+      - id: verify
+        type: action
+        uses: verification.run
+  - id: open_pr
+    type: action
+    uses: github.pr.create
+
+edges:
+  - implement_loop -> open_pr

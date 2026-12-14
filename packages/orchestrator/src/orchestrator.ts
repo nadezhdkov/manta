@@ -20,7 +20,7 @@ import {
 import type { EventStore, RunRecord, TaskRecord } from "@manta/event-store";
 import { chain, next, parseFlow, renderInputs, resolveParams, type RunContext } from "@manta/flow-engine";
 import { ALWAYS_DENIED_COMMANDS, type PolicyEngine } from "@manta/policy";
-import { branchFor, changedFiles, createWorktree, git, minimalEnv, ProjectConfigError, readProjectConfig, runSetup } from "@manta/runner";
+import { branchFor, changedFiles, CommitError, commitWorkspace, createWorktree, git, minimalEnv, openDraftPr, ProjectConfigError, PullRequestError, readProjectConfig, runSetup, suggestMessage } from "@manta/runner";
 import { verify } from "@manta/verification";
 
 export class OrchestratorError extends Error {
@@ -520,7 +520,38 @@ export class Orchestrator {
     return undefined;
   }
 
+  /**
+   * `github.pr.create` (ADR 0018): commit what the run changed on its own manta/* branch, push it and open a draft pull request
+   * with the owner's `gh`. The policy decided `github.pr.create` before this started (approval below autonomy 3); the push is
+   * decided here. The title comes from the prompt's first line; the body names the run and nothing else, because the pull
+   * request may live in a public repository.
+   */
+  private async openPullRequest(run: RunRecord): Promise<Done> {
+    const { store, policy } = this.d;
+    const ws = store.getWorkspace(run.workspace_id)!;
+    const branch = ws.branch ?? "";
+    const push = policy.decide(system, "git.push", ws.id, { autonomyLevel: run.autonomy_level ?? 0, branch });
+    if (push.effect !== "allow") return { status: "failed", summary: "", error: { kind: "fatal", message: `policy denied git.push: ${push.reason}` } };
+    const title = suggestMessage(redact(run.prompt));
+    try {
+      let committed: Awaited<ReturnType<typeof commitWorkspace>> | undefined;
+      try {
+        committed = await commitWorkspace(ws.path, title);
+      } catch (err) {
+        if (!(err instanceof CommitError && err.code === "nothing_to_commit")) throw err; // already committed: go on to the push
+      }
+      if (committed) store.append([this.event("workspace.committed", run.id, null, system, { workspace_id: ws.id, ...committed })]);
+      const opened = await openDraftPr(ws.path, { title, body: `Opened by Manta from run \`${run.name}\`.` });
+      store.append([this.event("github.pr_opened", run.id, null, system, { workspace_id: ws.id, branch: opened.branch, url: opened.url })]);
+      return { status: "succeeded", summary: `Opened a draft pull request: ${opened.url}`, outputs: { url: opened.url, branch: opened.branch } };
+    } catch (err) {
+      const message = redact(err instanceof Error ? err.message : String(err));
+      return { status: "failed", summary: "", error: { kind: err instanceof PullRequestError && err.code === "push_failed" ? "transient" : "fatal", message } };
+    }
+  }
+
   private async runAction(run: RunRecord, uses: string, signal: AbortSignal): Promise<Done> {
+    if (uses === "github.pr.create") return this.openPullRequest(run);
     if (uses !== "verification.run") return { status: "failed", summary: "", error: { kind: "fatal", message: `unknown action ${uses}` } };
     const { store } = this.d;
     const ws = store.getWorkspace(run.workspace_id)!;
