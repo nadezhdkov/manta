@@ -26,6 +26,13 @@ import { PushKeyError, checkSubscriptionKeys, endpointAllowed } from "./webpush.
 const OWNER: Actor = { kind: "user", via: "api" };
 /** A workspace id as it appears in a URL. */
 const WORKSPACE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** What an agent client (the MCP server, ADR 0019) may call, and nothing else: read, and start a run. Decided here, in the daemon, never in the client. */
+const AGENT_CLIENT_ROUTES: ReadonlyArray<readonly [string, RegExp]> = [
+  ["GET", /^\/api\/(projects|quota|approvals|runs)$/],
+  ["GET", /^\/api\/runs\/[^/]+(\/events)?$/],
+  ["POST", /^\/api\/runs$/],
+];
+const AGENT_CLIENT: Actor = { kind: "agent", profile: "mcp", adapter: "mcp" };
 const ALLOWED_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const BODY_LIMIT = 64 * 1024;
 const STREAM_BACKLOG_LIMIT = 1024 * 1024;
@@ -90,6 +97,11 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     }
     // A paired phone's token: found by its hash, so the lookup reveals nothing about the token. Header only.
     const device = header.startsWith("Bearer ") && DEVICE_TOKEN.test(given) ? store.deviceByTokenHash(hashToken(given)) : undefined;
+    if (device?.kind === "agent") {
+      if (!AGENT_CLIENT_ROUTES.some(([m, re]) => m === req.method && re.test(path))) return reply.code(403).send({ error: "policy_denied", message: "an agent client token may only read runs, projects and approvals and start a run" });
+      actors.set(req.raw, AGENT_CLIENT);
+      return;
+    }
     if (device) {
       actors.set(req.raw, { kind: "user", via: "mobile", device_id: device.id });
       return;
@@ -203,7 +215,8 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     const actor = actorOf(req);
     const decision = daemon.policy.decide(actor, "device.pair", "pairing", { autonomyLevel: 0 });
     if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
-    const { code, expiresAt } = daemon.pairing.create();
+    const asked = z.strictObject({ kind: z.enum(["phone", "agent"]).optional() }).parse(req.body ?? {});
+    const { code, expiresAt } = daemon.pairing.create(asked.kind ?? "phone");
     const expires_at = new Date(expiresAt).toISOString();
     store.append([{ type: "device.pairing_opened", run_id: null, task_id: null, actor, payload: { expires_at } }]);
     // The link a phone is told to open (and a QR code encodes), when the daemon knows its own public address.
@@ -222,7 +235,8 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     }
     const device_id = newId("dev");
     const token = newDeviceToken();
-    store.append([{ type: "device.paired", run_id: null, task_id: null, actor: { kind: "user", via: "mobile", device_id }, payload: { device_id, name: body.name, token_hash: hashToken(token) } }]);
+    const kind = result.kind;
+    store.append([{ type: "device.paired", run_id: null, task_id: null, actor: kind === "agent" ? AGENT_CLIENT : { kind: "user", via: "mobile", device_id }, payload: { device_id, name: body.name, token_hash: hashToken(token), ...(kind === "agent" ? { kind } : {}) } }]);
     return reply.code(201).send({ device_id, token });
   });
   // What a phone may do beyond the default: the owner, at a computer, grants or takes back the terminal (ADR 0008).
@@ -610,7 +624,10 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   // --- runs ---
   app.get("/api/runs", async () => store.listRuns());
   app.post("/api/runs", async (req, reply) => {
-    const run = await orchestrator.startRun(StartRun.parse(req.body), actorOf(req));
+    const body = StartRun.parse(req.body);
+    // An agent client does not set its own spending: the project's default budget applies.
+    if (actorOf(req).kind === "agent" && body.budget !== undefined) throw new HttpError(403, "policy_denied", "an agent client cannot set a run's budget");
+    const run = await orchestrator.startRun(body, actorOf(req));
     daemon.driveInBackground(run.id);
     return reply.code(202).send(run);
   });

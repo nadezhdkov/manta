@@ -25,10 +25,11 @@ export type PairingOptions = {
   now?: () => number;
 };
 
-export type Redeem = { ok: true } | { ok: false; reason: "invalid" | "locked" };
+export type DeviceKind = "phone" | "agent";
+export type Redeem = { ok: true; kind: DeviceKind } | { ok: false; reason: "invalid" | "locked" };
 
 export class PairingCodes {
-  private readonly codes = new Map<string, number>(); // code -> expires at
+  private readonly codes = new Map<string, { at: number; kind: DeviceKind }>();
   private failures: number[] = [];
   private lockedUntil = 0;
   private readonly o: Required<PairingOptions>;
@@ -38,12 +39,12 @@ export class PairingCodes {
   }
 
   /** A fresh code (formatted `ABCD-EFGH`) and when it stops working. The oldest is dropped past `maxOutstanding`. */
-  create(): { code: string; expiresAt: number } {
+  create(kind: DeviceKind = "phone"): { code: string; expiresAt: number } {
     this.expire();
     while (this.codes.size >= this.o.maxOutstanding) this.codes.delete(this.codes.keys().next().value as string);
     const raw = [...randomBytes(CODE_LENGTH)].map((b) => ALPHABET[b % ALPHABET.length]).join(""); // 248 is not a multiple of 31: the bias is under 4%, of no use against 5 tries
     const expiresAt = this.o.now() + this.o.ttlMs;
-    this.codes.set(raw, expiresAt);
+    this.codes.set(raw, { at: expiresAt, kind });
     return { code: `${raw.slice(0, 4)}-${raw.slice(4)}`, expiresAt };
   }
 
@@ -59,8 +60,9 @@ export class PairingCodes {
       if (timingSafeEqual(a, wanted) && given.replace(/[^A-Za-z0-9]/g, "").length === CODE_LENGTH) match = code;
     }
     if (match !== undefined) {
+      const kind = this.codes.get(match)!.kind;
       this.codes.delete(match);
-      return { ok: true };
+      return { ok: true, kind };
     }
     this.failures = this.failures.filter((t) => now - t < this.o.windowMs);
     this.failures.push(now);
@@ -80,6 +82,6 @@ export class PairingCodes {
 
   private expire(): void {
     const now = this.o.now();
-    for (const [code, at] of this.codes) if (at <= now) this.codes.delete(code);
+    for (const [code, c] of this.codes) if (c.at <= now) this.codes.delete(code);
   }
 }

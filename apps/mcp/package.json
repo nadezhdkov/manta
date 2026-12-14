@@ -1,0 +1,10 @@
+{
+  "name": "@manta/mcp",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Manta as an MCP server (stdio): a thin client of the Core API that acts as an agent client with a short list of allowed calls (ADR 0019).",
+  "bin": { "manta-mcp": "./src/main.ts" },
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@manta/contracts": "workspace:*" }
+}
