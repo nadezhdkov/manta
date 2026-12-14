@@ -28,6 +28,12 @@ describe("git and GitHub", () => {
     expect(decide(agent, "github.pr.create", { autonomyLevel: 3 })).toBe("allow");
   });
 
+  it("lets the owner open a draft PR by asking for it, from a phone too, while agents still wait for level 3", () => {
+    expect(decide(user, "github.pr.create", { autonomyLevel: 0 })).toBe("allow");
+    expect(decide(phone, "github.pr.create", { autonomyLevel: 0 })).toBe("allow");
+    expect(decide(agent, "github.pr.create", { autonomyLevel: 2 })).toBe("require_approval");
+  });
+
   it("runs verification on its own only from level 2", () => {
     expect(decide(system, "verification.run", { autonomyLevel: 1 })).toBe("require_approval");
     expect(decide(system, "verification.run", { autonomyLevel: 2 })).toBe("allow");

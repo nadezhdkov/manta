@@ -3,7 +3,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { saveComments, makeComment } from "../src/lib/review.ts";
 
-const Api = vi.hoisted(() => ({ diff: vi.fn(), sendReview: vi.fn(), commitSuggestion: vi.fn(), commit: vi.fn() }));
+const Api = vi.hoisted(() => ({ diff: vi.fn(), sendReview: vi.fn(), commitSuggestion: vi.fn(), commit: vi.fn(), openPullRequest: vi.fn() }));
 vi.mock("../src/api/client.ts", () => ({ Api, tokenStore: { get: () => "t" }, ApiError: class extends Error {} }));
 vi.mock("../src/state.ts", () => ({ onLiveEvent: () => () => {} }));
 import DiffReview from "../src/components/DiffReview.vue";
@@ -80,5 +80,26 @@ describe("committing from Review", () => {
     await flushPromises();
     expect(w.text()).toContain("looks like a secret");
     expect(w.find("form[aria-label='Commit']").exists()).toBe(true);
+  });
+});
+
+describe("opening a draft pull request after a commit", () => {
+  it("offers it only after a commit, titled with the commit message, and shows the address", async () => {
+    Api.commitSuggestion.mockResolvedValue({ message: "feat: add a flag" });
+    Api.commit.mockResolvedValue({ sha: "abcdef1234", branch: "manta/run_1/task", files: 1, message: "feat: add a flag" });
+    Api.openPullRequest.mockResolvedValue({ url: "https://github.com/o/r/pull/7", branch: "manta/run_1/task" });
+    const w = mount(DiffReview, { props: { workspaceId: "ws_1" } });
+    await flushPromises();
+    expect(w.text()).not.toContain("Open a draft pull request");
+    await w.findAll("button").find((b) => b.text() === "Commit…")!.trigger("click");
+    await flushPromises();
+    await w.find("form[aria-label='Commit']").trigger("submit");
+    await flushPromises();
+    await w.findAll("button").find((b) => b.text().startsWith("Open a draft pull request"))!.trigger("click");
+    expect((w.find("#pr-title").element as HTMLInputElement).value).toBe("feat: add a flag");
+    await w.find("form[aria-label='Pull request']").trigger("submit");
+    await flushPromises();
+    expect(Api.openPullRequest).toHaveBeenCalledWith("ws_1", "feat: add a flag");
+    expect(w.find("a[href='https://github.com/o/r/pull/7']").exists()).toBe(true);
   });
 });

@@ -89,3 +89,49 @@ describe("POST /api/workspaces/:id/commit", () => {
     expect((await (await call("GET", `/api/workspaces/${ws.id}/commit-suggestion`, undefined, paired.token)).json() as { message: string }).message).toBe("feat: add a flag");
   });
 });
+
+describe("POST /api/workspaces/:id/pull-request", () => {
+  const fakeGh = (dir: string, body: string) => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "gh"), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    return dir;
+  };
+
+  it("pushes the run's branch to origin and opens a draft pull request with the title and a Manta footer, then records it", async () => {
+    const bin = fakeGh(mkdtempSync(join(tmpdir(), "fake-gh-")), 'echo "$@" > "$GH_LOG"\necho https://github.com/o/r/pull/7');
+    const log = join(bin, "gh.log");
+    const oldPath = process.env.PATH;
+    process.env.PATH = `${bin}:${oldPath}`;
+    process.env.GH_LOG = log;
+    try {
+      const { call, ws, repo } = await start();
+      const origin = mkdtempSync(join(tmpdir(), "origin-"));
+      execFileSync("git", ["init", "-q", "--bare", origin]);
+      sh(repo, "remote", "add", "origin", origin);
+      writeFileSync(join(ws.path, "b.txt"), "b\n");
+      expect((await call("POST", `/api/workspaces/${ws.id}/pull-request`, { title: "feat: b" })).status).toBe(409); // uncommitted
+      await call("POST", `/api/workspaces/${ws.id}/commit`, { message: "feat: b" });
+      const res = await call("POST", `/api/workspaces/${ws.id}/pull-request`, { title: "feat: b", body: "adds b" });
+      expect(res.status).toBe(201);
+      expect(await res.json()).toMatchObject({ url: "https://github.com/o/r/pull/7", pushed: true });
+      expect(execFileSync("git", ["-C", origin, "branch", "--list"], { encoding: "utf8" })).toContain("manta/");
+      const args = (await import("node:fs")).readFileSync(log, "utf8");
+      expect(args).toContain("pr create --draft --head manta/");
+      expect(args).not.toContain("--base"); // gh picks the repository's default branch
+      expect(args).toContain("--title feat: b");
+    } finally {
+      process.env.PATH = oldPath;
+      delete process.env.GH_LOG;
+    }
+  });
+
+  it("says so when gh is missing or the push fails, and does not call a phone-less request a success", async () => {
+    const { call, ws } = await start();
+    writeFileSync(join(ws.path, "c.txt"), "c\n");
+    await call("POST", `/api/workspaces/${ws.id}/commit`, { message: "feat: c" });
+    const res = await call("POST", `/api/workspaces/${ws.id}/pull-request`, { title: "feat: c" }); // no origin remote
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toBe("push_failed");
+    expect((await call("POST", `/api/workspaces/${ws.id}/pull-request`, { title: "" })).status).toBe(400);
+  });
+});

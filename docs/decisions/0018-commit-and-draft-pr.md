@@ -1,8 +1,8 @@
 # 0018: Finishing a run: commit, then a draft pull request
 
 Status: **accepted by the owner on 2026-12-14** ("pode fazer o uso dessas coisas para github"), including the GitHub credential in the
-OS keychain and the use of `git`/`gh`. **Built so far: decision 1 (commit from Review).** Not built: the `pull_request` node, the
-credential handling, the phone rule for the credential. Written on 2026-12-14 from the M5 plan (roadmap, "finish the job from the
+OS keychain and the use of `git`/`gh`. **Built so far: decision 1 (commit from Review) and a button for decision 2 (push and open a draft PR), without a Flow node.** Not built: the
+`pull_request` Flow node, the Inbox. Written on 2026-12-14 from the M5 plan (roadmap, "finish the job from the
 phone"). Before the first built part, no code committed a run's work or opened a pull request.
 
 ## Context
@@ -63,3 +63,18 @@ phone, never an agent); event `workspace.committed` (sha, branch, file count, me
 branch only, refuses while an agent may be writing there (run `created`, `planning`, `executing`, `verifying`), refuses any file that
 looks like a secret (nothing is staged), and uses the owner's git identity, else a neutral one. The suggested message is the first
 line of the newest run's prompt, shown as a suggestion; the owner edits it. Nothing is pushed.
+
+## Built: push and open a draft pull request, with `gh` (2026-12-14)
+
+`POST /api/workspaces/:id/pull-request { title, body }`: pushes the worktree's own `manta/*` branch to `origin` and runs
+`gh pr create --draft --head <branch>` (the repository's default branch is the base). Policy: `git.push` on `manta/*` (as before) and
+`github.pr.create`, which the owner (computer or paired phone) now has by asking for it; an agent or a Flow still needs autonomy 3 or an
+approval. Event `github.pr_opened` (branch and address). The Review screen offers it after a commit.
+
+**A change from decision 3 above, on purpose:** Manta does not store a GitHub token at all. The credential is the owner's own `gh`
+login, which `gh` keeps in the OS keyring; Manta only runs `git push` and `gh` as the daemon (never as the agent, whose environment
+is scrubbed of GitHub tokens and whose `git push` is always denied). That is less to leak than a token of Manta's own and needs no new
+dependency. Limits: it works only where `gh` is installed and logged in on the daemon's machine (not in the container image: there, push
+from a terminal or pass a token the way the Docker guide describes for other secrets); the PR is opened with all of the owner's rights
+on that login, so the owner should log `gh` in with the scopes they are comfortable with. **Not tested against real GitHub in the
+test suite** (it uses a local bare repository and a stand-in `gh`); the first real use is the owner's.

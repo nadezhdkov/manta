@@ -88,6 +88,7 @@ export const Api = {
     api<Run>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/review`, { notes, ...(message?.trim() ? { message: message.trim() } : {}) }),
   commitSuggestion: (workspaceId: string) => api<{ message: string }>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/commit-suggestion`),
   commit: (workspaceId: string, message: string) => api<{ sha: string; branch: string; files: number; message: string }>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/commit`, { message }),
+  openPullRequest: (workspaceId: string, title: string, body = "") => api<{ url: string; branch: string }>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/pull-request`, { title, body }),
   files: (workspaceId: string, dir = "") => api<FileListing>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/files?dir=${encodeURIComponent(dir)}`),
   file: (workspaceId: string, path: string) => api<FileText>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/file?path=${encodeURIComponent(path)}`),
   saveFile: (workspaceId: string, body: { path: string; text: string; version: string }) => api<FileSaved>("PUT", `/api/workspaces/${encodeURIComponent(workspaceId)}/file`, body),

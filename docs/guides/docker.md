@@ -95,3 +95,7 @@ See the pull request that added this guide: the size, build times and the checks
 
 Not checked: Docker on macOS or Windows, a phone through `tailscale serve`, a longer or larger task than a two-file edit. `linux/arm64` is not
 built and is not planned (the owner does not use it).
+
+## Pushing and pull requests
+
+The image does not include the GitHub CLI or your GitHub login, so "Push and open a draft" in Review fails there with a clear message. Commit in Review, then push from a terminal of the workspace, or run the daemon on the host.
