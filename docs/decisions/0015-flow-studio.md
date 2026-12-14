@@ -1,6 +1,6 @@
 # 0015: Flow Studio: Flows the owner writes, stored in the event log
 
-Status: **accepted by the owner on 2026-12-14 (Navarch's design); steps 1 and 2 built, 3 and 4 not.** The owner asked to go on with M4 and with Flow Studio but did not
+Status: **accepted by the owner on 2026-12-14 (Navarch's design); steps 1, 2 and 3 built, and the dry run of step 4; the canvas is not.** The owner asked to go on with M4 and with Flow Studio but did not
 choose this design. It follows Navarch's ADR 0033 (`../manta-refs/nav/docs/adr/0033-flow-studio.md`) because it fits
 architecture rules 1 and 2; it can be changed. Nothing here is released.
 
@@ -40,8 +40,12 @@ and run it. The `human` node ([ADR 0014](0014-human-node.md)) is the first node 
 2. Drafts, publish and the run resolving published Flows (events, projections, policy) (done).
 3. The web page: Flow list and a YAML editor with problems under the text (the own editor's CodeMirror) (done: `/flows`,
    owner at a computer; a phone only reads. The daemon also serves a Flow's YAML at `GET /api/flows/:name/source`, so a new Flow
-   starts as a renamed copy of a built-in or of a published one. Not checked in a real browser, only in component tests).
-4. The canvas (draw the chain, edit the properties) and a dry run (`simulate`) that walks the engine's `next()`.
+   starts as a renamed copy of a built-in or of a published one). Checked on 2026-12-14 in a headless Chromium driven by a throwaway script
+   (not in the repository): list, a built-in opened read only, a new Flow made from `task`, the daemon's check, dry run, save, publish, and
+   the daemon then listing the Flow for runs. Not checked: a phone, other browsers, an invalid draft in the browser, two tabs.
+4. The dry run (done: `simulateFlow` in `packages/flow-engine` feeds the engine's own `next()` synthetic tasks that finish at once;
+   `POST /api/flows/simulate`; a panel under the editor where the owner chooses params and how often a check fails; it cannot know what an
+   agent writes or whether a real check would pass) and the canvas (draw the chain, edit the properties through the YAML document; **not built**).
 
 ## Not decided here
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { Api, ApiError } from "../api/client.ts";
-import type { FlowListItem, FlowProblem, StudioListItem } from "../api/types.ts";
+import type { FlowDef, FlowListItem, FlowProblem, Simulation, StudioListItem } from "../api/types.ts";
 import CodeEditor from "../components/CodeEditor.vue";
 import { nameProblem, renamed } from "../lib/flow-studio.ts";
 import { session } from "../state.ts";
@@ -35,6 +35,32 @@ const busy = ref(false);
 const problems = ref<FlowProblem[]>([]);
 const checked = ref(false);
 const reveal = ref<{ path: string; line: number; n: number } | undefined>();
+
+// Dry run (ADR 0015): the engine's own steps with no agent. Only what is chosen here is simulated: whether a check passes.
+const parsed = ref<FlowDef | null>(null);
+const simParams = reactive<Record<string, number | string | boolean>>({});
+/** Per check node: how many of its first runs fail (0 = passes at once); `never` = it never passes. */
+const failFirst = reactive<Record<string, number>>({});
+const neverPasses = reactive<Record<string, boolean>>({});
+const sim = ref<Simulation | null>(null);
+const simBusy = ref(false);
+const checkNodes = computed(() => (parsed.value?.nodes ?? []).flatMap((n) => [n, ...(n.body ?? [])]).filter((n) => n.type === "action").map((n) => n.id));
+const paramNames = computed(() => Object.keys(parsed.value?.params ?? {}));
+const outcomes = (): Record<string, boolean[]> =>
+  Object.fromEntries(checkNodes.value.filter((id) => neverPasses[id] || (failFirst[id] ?? 0) > 0).map((id) => [id, neverPasses[id] ? [false] : [...new Array(failFirst[id]).fill(false), true]]));
+
+async function dryRun(): Promise<void> {
+  simBusy.value = true;
+  try {
+    const res = await Api.simulateFlow(text.value, { ...simParams }, outcomes());
+    sim.value = res.simulation;
+    if (!res.simulation) problem.value = "The Flow has problems: fix them first.";
+  } catch (e) {
+    problem.value = message(e, "could not run the dry run");
+  } finally {
+    simBusy.value = false;
+  }
+}
 
 const newName = ref("");
 const newFrom = ref("task");
@@ -71,6 +97,9 @@ function show(next: Open, yaml: string, rev: number, draft: boolean): void {
   notice.value = "";
   problems.value = [];
   checked.value = false;
+  parsed.value = null;
+  sim.value = null;
+  for (const k of Object.keys(simParams)) delete simParams[k];
   void check();
 }
 
@@ -118,6 +147,10 @@ async function check(): Promise<void> {
     if (mine !== sequence) return;
     problems.value = result.problems;
     checked.value = true;
+    if (result.flow) {
+      parsed.value = result.flow;
+      for (const [name, p] of Object.entries(result.flow.params)) if (!(name in simParams) && p.default !== undefined) simParams[name] = p.default as number | string | boolean;
+    }
   } catch (e) {
     if (mine !== sequence) return;
     checked.value = false;
@@ -273,6 +306,32 @@ onMounted(() => void load());
             </li>
           </ul>
         </div>
+        <div class="dry" v-if="parsed">
+          <h3 class="small">Dry run</h3>
+          <p class="muted small">Walks the Flow with the engine's own rules and no agent. It cannot know what an agent writes or whether your checks would pass: you choose that here.</p>
+          <div class="dry-controls">
+            <label v-for="n in paramNames" :key="n" class="field small" :class="{ inline: typeof simParams[n] === 'boolean' }">
+              <span>{{ n }}</span>
+              <input v-if="typeof simParams[n] === 'boolean'" type="checkbox" v-model="simParams[n]" />
+              <input v-else-if="typeof simParams[n] === 'number'" type="number" v-model.number="simParams[n]" />
+              <input v-else v-model="simParams[n]" />
+            </label>
+            <div v-for="id in checkNodes" :key="id" class="check-node small">
+              <label class="field"><span>{{ id }} fails first</span><input type="number" min="0" max="20" v-model.number="failFirst[id]" :disabled="neverPasses[id]" aria-label="times it fails first" /></label>
+              <label class="field inline"><input type="checkbox" v-model="neverPasses[id]" /><span>never passes</span></label>
+            </div>
+          </div>
+          <button type="button" :disabled="simBusy || !checked || !!errors.length" @click="dryRun">Dry run</button>
+          <div v-if="sim" role="status" class="sim">
+            <ol class="list">
+              <li v-for="(s, i) in sim.steps" :key="i">
+                <template v-if="s.kind === 'run'">{{ s.node }} <span class="muted small">({{ s.type }}<template v-if="s.iteration > 1">, round {{ s.iteration }}</template>)</span> {{ s.passed ? "ok" : "reports failure" }}</template>
+                <template v-else>{{ s.node }} <span class="muted small">skipped: {{ s.reason }}</span></template>
+              </li>
+            </ol>
+            <p><strong>{{ sim.result === "done" ? "It would finish." : sim.result === "failed" ? "It would fail:" : "The dry run gave up:" }}</strong> {{ sim.reason }}</p>
+          </div>
+        </div>
       </template>
       <p v-else class="muted">Pick a Flow to read it{{ isOwner ? ", or make a new one" : "" }}.</p>
     </section>
@@ -286,6 +345,14 @@ onMounted(() => void load());
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.5rem 0; }
 .actions .danger { margin-top: 0; }
 .editor-box { height: 28rem; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.dry { margin-top: 0.75rem; }
+.dry-controls { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; align-items: flex-end; margin: 0.5rem 0 0.75rem; }
+.check-node { display: flex; gap: 0.75rem; align-items: flex-end; }
+.field { display: grid; gap: 0.2rem; margin: 0; }
+.field.inline { display: flex; align-items: center; gap: 0.4rem; min-height: 44px; }
+/* The app's base style makes every input full width and 44px tall; these small controls keep their own size. */
+.dry-controls input[type="number"], .dry-controls input:not([type]) { width: 6rem; }
+.dry-controls input[type="checkbox"] { width: 1.1rem; min-height: 0; padding: 0; margin: 0; }
 .new { display: grid; gap: 0.35rem; }
 .problems li.error strong { color: var(--danger); }
 button.row { width: 100%; text-align: left; background: none; border: 0; cursor: pointer; }

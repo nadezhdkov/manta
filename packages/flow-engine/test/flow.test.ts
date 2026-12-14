@@ -16,6 +16,7 @@ import {
   progress,
   renderInputs,
   resolveParams,
+  simulateFlow,
   stageOf,
   type RunContext,
   type TaskState,
@@ -351,5 +352,65 @@ describe("a human node (M4, ADR 0014)", () => {
     expect(() => parseFlow(withNode(`  - { id: a, type: human, instructions: "${"x".repeat(2001)}" }`))).toThrow();
     expect(() => parseFlow(withNode("  - id: a\n    type: loop\n    max_iterations: 2\n    until: ${{ true }}\n    body:\n      - { id: h, type: human }"))).toThrow();
     expect(parseFlow(withNode("  - { id: a, type: human }")).nodes[0]).toMatchObject({ type: "human" });
+  });
+});
+
+describe("simulateFlow (a dry run with the engine's own step function)", () => {
+  const task = () => parseFlow(builtin("task"), "task");
+
+  it("passes the checks at once: implement, verify, done", () => {
+    const sim = simulateFlow(task());
+    expect(sim.result).toBe("done");
+    expect(sim.steps).toEqual([
+      { kind: "run", node: "implement", type: "agent", iteration: 1, passed: true },
+      { kind: "run", node: "verify", type: "action", iteration: 1, passed: true },
+    ]);
+  });
+
+  it("goes round the fix loop while the checks fail, then stops when they pass", () => {
+    const sim = simulateFlow(task(), { outcomes: { verify: [false, false, true] } });
+    expect(sim.result).toBe("done");
+    expect(sim.steps.filter((s) => s.kind === "run" && s.node === "implement").map((s) => (s as { iteration: number }).iteration)).toEqual([1, 2, 3]);
+  });
+
+  it("fails when the loop runs out of rounds, and a param changes how many", () => {
+    const always = { verify: [false] };
+    const three = simulateFlow(task(), { outcomes: always });
+    expect(three.result).toBe("failed");
+    expect(three.reason).toMatch(/after 3 iteration/);
+    const one = simulateFlow(task(), { params: { max_fix_iterations: 1 }, outcomes: always });
+    expect(one.steps.filter((s) => s.kind === "run" && s.node === "implement")).toHaveLength(1);
+    expect(one.reason).toMatch(/after 1 iteration/);
+  });
+
+  it("skips a node whose `when` is false and says why; a param can turn it on; a human step counts as done", () => {
+    const flow = parseFlow(`${header}params:
+  review: { type: bool, default: false }
+nodes:
+  - { id: plan, type: agent, profile: planner }
+  - id: look
+    type: human
+    when: \${{ params.review }}
+  - { id: build, type: agent, profile: implementer }
+edges:
+  - plan -> look -> build
+`, "t");
+    const off = simulateFlow(flow);
+    expect(off.result).toBe("done");
+    expect(off.steps.map((s) => `${s.kind}:${s.node}`)).toEqual(["run:plan", "skip:look", "run:build"]);
+    expect(off.steps[1]).toMatchObject({ reason: "when params.review is false" });
+    const on = simulateFlow(flow, { params: { review: true } });
+    expect(on.steps.map((s) => `${s.kind}:${s.node}`)).toEqual(["run:plan", "run:look", "run:build"]);
+  });
+
+  it("stops a top-level node that reports a failed result", () => {
+    const flow = parseFlow(`${header}nodes:
+  - { id: build, type: agent, profile: implementer }
+edges:
+  - build
+`, "t");
+    const sim = simulateFlow(flow, { outcomes: { build: [false] } });
+    expect(sim.result).toBe("failed");
+    expect(sim.reason).toMatch(/failed result/);
   });
 });
