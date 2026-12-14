@@ -56,6 +56,30 @@ async function addProject(): Promise<void> {
   }
 }
 
+const newName = ref("");
+const newParent = ref("");
+const defaultParent = ref("");
+const showParent = ref(false);
+async function createProject(): Promise<void> {
+  addError.value = "";
+  try {
+    const p = await Api.createProject(newName.value.trim(), showParent.value && newParent.value.trim() !== defaultParent.value ? newParent.value.trim() : undefined);
+    newName.value = "";
+    projectId.value = p.id;
+    await load();
+  } catch (e) {
+    addError.value = e instanceof ApiError ? e.message : "could not create the project";
+  }
+}
+async function loadFolder(): Promise<void> {
+  if (session.role === "device") return;
+  try {
+    defaultParent.value = newParent.value = (await Api.projectsFolder()).dir;
+  } catch {
+    // The default folder is a convenience; creating still works without showing it.
+  }
+}
+
 async function start(): Promise<void> {
   busy.value = true;
   startError.value = "";
@@ -79,6 +103,7 @@ const stop = onLiveEvent((e) => {
 });
 onMounted(() => {
   void load();
+  void loadFolder();
   // "New run" in the sidebar and the palette land here asking for the prompt.
   if (route.query.new) void nextTick(() => document.getElementById("prompt")?.focus());
 });
@@ -137,6 +162,15 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
       <input id="path" v-model="projectPath" placeholder="/home/you/code/my-repo" required />
       <button type="submit">Add project</button>
     </form>
+    <form class="inline" aria-label="New project" @submit.prevent="createProject">
+      <label for="new-name" class="sr">Name of a new project</label>
+      <input id="new-name" v-model="newName" placeholder="a new project, from scratch" pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" title="Letters, digits, dots, dashes and underscores" required />
+      <button type="submit">Create project</button>
+    </form>
+    <p class="muted small new-where">In <code>{{ showParent ? "" : defaultParent }}</code>
+      <button v-if="!showParent" type="button" class="link" @click="showParent = true">Change folder</button>
+      <input v-else v-model="newParent" aria-label="Folder for new projects" />
+      · <RouterLink :to="{ name: 'welcome' }">Find repositories on this computer</RouterLink></p>
     <p v-if="addError" class="error" role="alert">{{ addError }}</p>
   </section>
 </template>

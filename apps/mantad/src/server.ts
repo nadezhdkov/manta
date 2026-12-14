@@ -13,6 +13,7 @@ import { ReviewError, parseNotes, reviewPrompt } from "./review-prompt.ts";
 import { RateLimiter } from "./rate-limit.ts";
 import { HttpError } from "./http-error.ts";
 import { registerFlowRoutes } from "./routes/flows.ts";
+import { registerProjectRoutes } from "./routes/projects.ts";
 import { DEVICE_TOKEN, hashToken, newDeviceToken } from "./pairing.ts";
 import { safeEqual } from "./token.ts";
 import { BrowseError, listDirectory, suggestRepos } from "./onboarding.ts";
@@ -592,6 +593,7 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   });
 
   registerFlowRoutes(app, { daemon, actorOf });
+  registerProjectRoutes(app, { daemon, actorOf });
 
   // --- usage (read-only; the Overview page) ---
   app.get("/api/usage", async (req) => {
