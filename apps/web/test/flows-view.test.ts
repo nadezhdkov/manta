@@ -1,0 +1,125 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from "@vue/test-utils";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { defineComponent, h } from "vue";
+
+const Api = vi.hoisted(() => ({
+  flows: vi.fn(),
+  studioFlows: vi.fn(),
+  studioFlow: vi.fn(),
+  flowSource: vi.fn(),
+  validateFlow: vi.fn(),
+  saveDraft: vi.fn(),
+  discardDraft: vi.fn(),
+  publishFlow: vi.fn(),
+}));
+vi.mock("../src/api/client.ts", async (original) => ({ ...(await original<typeof import("../src/api/client.ts")>()), Api }));
+
+import { ApiError } from "../src/api/client.ts";
+import { session } from "../src/state.ts";
+import FlowsView from "../src/views/FlowsView.vue";
+
+// The editor is its own component with its own tests; here it is a textarea that says what it was given.
+const Editor = defineComponent({
+  props: { modelValue: String, readonly: Boolean },
+  emits: ["update:modelValue"],
+  setup: (p, { emit }) => () => h("textarea", { "data-testid": "editor", readonly: p.readonly, value: p.modelValue, onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLTextAreaElement).value) }),
+});
+
+const builtin = [{ name: "task", description: "the task flow", human_steps: 0, source: "builtin" as const }];
+const taskYaml = "metadata:\n  name: task\nnodes: []\n";
+const ok = { valid: true, problems: [] };
+
+const view = async () => {
+  const w = mount(FlowsView, { global: { stubs: { CodeEditor: Editor } } });
+  await flushPromises();
+  return w;
+};
+const click = async (w: Awaited<ReturnType<typeof view>>, text: string) => {
+  await w.findAll("button").find((b) => b.text().includes(text))!.trigger("click");
+  await flushPromises();
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  session.role = "owner";
+  Api.flows.mockResolvedValue(builtin);
+  Api.studioFlows.mockResolvedValue([{ name: "mine", draft: { name: "mine", revision: 2, updated_at: "" }, latest_version: 1 }]);
+  Api.flowSource.mockResolvedValue({ name: "task", source: "builtin", yaml: taskYaml });
+  Api.validateFlow.mockResolvedValue(ok);
+  window.confirm = vi.fn(() => true);
+});
+
+describe("Flows page", () => {
+  it("lists the owner's Flows and the built-in ones, and opens a built-in read only", async () => {
+    const w = await view();
+    expect(w.text()).toContain("mine");
+    expect(w.text()).toContain("draft 2");
+    await click(w, "task");
+    expect(w.get("[data-testid=editor]").attributes("readonly")).toBeDefined();
+    expect(w.text()).toContain("Built in: read only");
+    expect(w.text()).not.toContain("Publish");
+  });
+
+  it("starts a new Flow as a renamed copy, saves it as revision 0 -> 1, and offers it to publish once it checks out", async () => {
+    Api.saveDraft.mockResolvedValue({ name: "fresh", revision: 1, updated_at: "" });
+    const w = await view();
+    await w.get("#flow-new-name").setValue("fresh");
+    await w.get("form.new").trigger("submit");
+    await flushPromises();
+    expect((w.get("[data-testid=editor]").element as HTMLTextAreaElement).value).toBe("metadata:\n  name: fresh\nnodes: []\n");
+    await click(w, "Save draft");
+    expect(Api.saveDraft).toHaveBeenCalledWith("fresh", "metadata:\n  name: fresh\nnodes: []\n", 0);
+    expect(w.text()).toContain("Draft saved (revision 1)");
+  });
+
+  it("refuses a taken or malformed name before asking the daemon", async () => {
+    const w = await view();
+    await w.get("#flow-new-name").setValue("task");
+    expect(w.text()).toContain("already a Flow named task");
+    expect(w.get("form.new button.primary").attributes("disabled")).toBeDefined();
+    await w.get("#flow-new-name").setValue("Bad Name");
+    expect(w.text()).toContain("lowercase");
+  });
+
+  it("shows the daemon's problems with their line, and does not offer Publish while there are errors", async () => {
+    Api.studioFlow.mockResolvedValue({ name: "mine", draft: { name: "mine", revision: 2, updated_at: "", yaml: "x: 1\n" }, versions: [{ version: 1, published_at: "" }], latest: { version: 1, yaml: "y", published_at: "" } });
+    Api.validateFlow.mockResolvedValue({ valid: false, problems: [{ severity: "error", message: "unknown agent profile \"wizard\"", node: "implement", line: 12 }] });
+    const w = await view();
+    await click(w, "mine");
+    expect(w.text()).toContain("1 problem");
+    expect(w.text()).toContain("line 12");
+    expect(w.text()).toContain("unknown agent profile");
+    expect(w.findAll("button").find((b) => b.text() === "Publish")!.attributes("disabled")).toBeDefined();
+  });
+
+  it("publishes a valid draft and says the version", async () => {
+    Api.studioFlow.mockResolvedValue({ name: "mine", draft: { name: "mine", revision: 2, updated_at: "", yaml: "x: 1\n" }, versions: [], latest: null });
+    Api.publishFlow.mockResolvedValue({ name: "mine", version: 1, problems: [] });
+    const w = await view();
+    await click(w, "mine");
+    await click(w, "Publish");
+    expect(Api.saveDraft).not.toHaveBeenCalled(); // nothing unsaved
+    expect(Api.publishFlow).toHaveBeenCalledWith("mine", 2);
+    expect(w.text()).toContain("Published “mine” as version 1");
+  });
+
+  it("says so when the draft was changed in another tab, and blocks saving", async () => {
+    Api.studioFlow.mockResolvedValue({ name: "mine", draft: { name: "mine", revision: 2, updated_at: "", yaml: "x: 1\n" }, versions: [], latest: null });
+    Api.saveDraft.mockRejectedValue(new ApiError(409, "stale_revision", "the draft is at revision 3, not 2: reload it"));
+    const w = await view();
+    await click(w, "mine");
+    await w.get("[data-testid=editor]").setValue("x: 2\n");
+    await click(w, "Save draft");
+    expect(w.text()).toContain("changed somewhere else");
+    expect(w.findAll("button").find((b) => b.text() === "Save draft")!.attributes("disabled")).toBeDefined();
+  });
+
+  it("is read only on a phone: no Studio list, no new Flow", async () => {
+    session.role = "device";
+    const w = await view();
+    expect(Api.studioFlows).not.toHaveBeenCalled();
+    expect(w.text()).toContain("written at a computer");
+    expect(w.find("form.new").exists()).toBe(false);
+  });
+});

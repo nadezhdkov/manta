@@ -1,4 +1,4 @@
-import type { AgentHealth, ConnectInfo, DirListing, RepoSuggestion, FileListing, FileSaved, FileText, SearchResult, FileCommit, PushInfo, UsageOverview, Approval, ChatTurn, Device, FlowDef, Me, Project, Run, RunDetail, MantaEvent, Workspace, TerminalInfo, WorkspaceDiff } from "./types.ts";
+import type { FlowCheck, FlowListItem, StudioDraft, StudioFlow, StudioListItem, AgentHealth, ConnectInfo, DirListing, RepoSuggestion, FileListing, FileSaved, FileText, SearchResult, FileCommit, PushInfo, UsageOverview, Approval, ChatTurn, Device, FlowDef, Me, Project, Run, RunDetail, MantaEvent, Workspace, TerminalInfo, WorkspaceDiff } from "./types.ts";
 
 const KEY = "manta.token";
 
@@ -111,7 +111,14 @@ export const Api = {
   usage: (days = 84) => api<UsageOverview>("GET", `/api/usage?days=${days}`),
   run: (ref: string) => api<RunDetail>("GET", `/api/runs/${encodeURIComponent(ref)}`),
   runEvents: (ref: string, after = 0) => api<MantaEvent[]>("GET", `/api/runs/${encodeURIComponent(ref)}/events?after=${after}&limit=500`),
-  flows: () => api<Array<{ name: string; description: string; human_steps: number }>>("GET", "/api/flows"),
+  flows: () => api<FlowListItem[]>("GET", "/api/flows"),
+  flowSource: (name: string) => api<{ name: string; source: "builtin" | "studio"; version?: number; yaml: string }>("GET", `/api/flows/${encodeURIComponent(name)}/source`),
+  validateFlow: (yaml: string) => api<FlowCheck>("POST", "/api/flows/validate", { yaml }),
+  studioFlows: () => api<StudioListItem[]>("GET", "/api/studio/flows"),
+  studioFlow: (name: string) => api<StudioFlow>("GET", `/api/studio/flows/${encodeURIComponent(name)}`),
+  saveDraft: (name: string, yaml: string, baseRevision: number) => api<StudioDraft>("PUT", `/api/studio/flows/${encodeURIComponent(name)}`, { yaml, base_revision: baseRevision }),
+  discardDraft: (name: string, baseRevision: number) => api<{ ok: true }>("DELETE", `/api/studio/flows/${encodeURIComponent(name)}`, { base_revision: baseRevision }),
+  publishFlow: (name: string, baseRevision: number) => api<{ name: string; version: number; problems: FlowCheck["problems"] }>("POST", `/api/studio/flows/${encodeURIComponent(name)}/publish`, { base_revision: baseRevision }),
   startRun: (req: { project_id: string; prompt: string; budget?: number; adapter?: string; flow?: string }) => api<Run>("POST", "/api/runs", req),
   chat: (workspaceId: string) => api<ChatTurn[]>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/chat`),
   sendChat: (workspaceId: string, message: string) => api<Run>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/chat`, { message }),
