@@ -2,7 +2,7 @@
 // approvals and events. Surfaces hold no logic (architecture rule 1): every route calls the store or the orchestrator.
 import { basename, isAbsolute } from "node:path";
 import { isTerminalRun, newId, type Actor, type FlowDefinition, type MantaEvent } from "@manta/contracts";
-import { checkFlow, parseFlow } from "@manta/flow-engine";
+import { checkFlow, parseFlow, simulateFlow } from "@manta/flow-engine";
 import { OrchestratorError } from "@manta/orchestrator";
 import { LspError } from "@manta/lsp";
 import { FileError, GitError, cleanPath, createEntry, deleteEntry, fileAtCommit, fileCommitPatch, fileHistory, listDir, listPaths, readText, renameEntry, searchText, toplevel, workspaceDiff, writeText } from "@manta/runner";
@@ -697,6 +697,19 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     const version = (store.getFlowVersion(name)?.version ?? 0) + 1;
     store.append([{ type: "flow.published", run_id: null, task_id: null, actor: actorOf(req), payload: { name, version, yaml: draft.yaml } }]);
     return { name, version, problems };
+  });
+
+  // A dry run of a Flow's YAML (Flow Studio, ADR 0015): the engine's own step function, no agent and no workspace, nothing stored.
+  const Simulate = z.strictObject({
+    yaml: z.string().max(64 * 1024),
+    params: z.record(z.string().max(60), z.union([z.number(), z.string().max(200), z.boolean()])).refine((r) => Object.keys(r).length <= 50).optional(),
+    outcomes: z.record(z.string().max(60), z.array(z.boolean()).max(20)).refine((r) => Object.keys(r).length <= 50).optional(),
+  });
+  app.post("/api/flows/simulate", async (req) => {
+    const body = Simulate.parse(req.body);
+    const { flow, problems } = checkFlow(body.yaml, daemon.flowCatalog);
+    if (!flow) return { valid: false, problems, simulation: null };
+    return { valid: true, problems, simulation: simulateFlow(flow, { ...(body.params ? { params: body.params } : {}), ...(body.outcomes ? { outcomes: body.outcomes } : {}) }) };
   });
 
   // --- usage (read-only; the Overview page) ---

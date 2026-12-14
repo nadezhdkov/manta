@@ -12,6 +12,7 @@ const Api = vi.hoisted(() => ({
   saveDraft: vi.fn(),
   discardDraft: vi.fn(),
   publishFlow: vi.fn(),
+  simulateFlow: vi.fn(),
 }));
 vi.mock("../src/api/client.ts", async (original) => ({ ...(await original<typeof import("../src/api/client.ts")>()), Api }));
 
@@ -121,5 +122,28 @@ describe("Flows page", () => {
     expect(Api.studioFlows).not.toHaveBeenCalled();
     expect(w.text()).toContain("written at a computer");
     expect(w.find("form.new").exists()).toBe(false);
+  });
+});
+
+describe("Flows page: dry run", () => {
+  const flowDef = { metadata: { name: "mine" }, params: { max_fix_iterations: { default: 3 } }, nodes: [{ id: "loop", type: "loop", body: [{ id: "implement", type: "agent" }, { id: "verify", type: "action" }] }], edges: ["loop"] };
+
+  it("sends the chosen outcomes and shows the steps and how it ends", async () => {
+    Api.studioFlow.mockResolvedValue({ name: "mine", draft: { name: "mine", revision: 2, updated_at: "", yaml: "x: 1\n" }, versions: [], latest: null });
+    Api.validateFlow.mockResolvedValue({ valid: true, problems: [], flow: flowDef });
+    Api.simulateFlow.mockResolvedValue({
+      valid: true,
+      problems: [],
+      simulation: { result: "done", steps: [{ kind: "run", node: "implement", type: "agent", iteration: 1, passed: true }, { kind: "run", node: "verify", type: "action", iteration: 1, passed: false }, { kind: "run", node: "implement", type: "agent", iteration: 2, passed: true }, { kind: "run", node: "verify", type: "action", iteration: 2, passed: true }] },
+    });
+    const w = await view();
+    await click(w, "mine");
+    expect(w.text()).toContain("verify fails first");
+    await w.get('input[aria-label="times it fails first"]').setValue(1);
+    await click(w, "Dry run");
+    expect(Api.simulateFlow).toHaveBeenCalledWith("x: 1\n", { max_fix_iterations: 3 }, { verify: [false, true] });
+    expect(w.text()).toContain("round 2");
+    expect(w.text()).toContain("reports failure");
+    expect(w.text()).toContain("It would finish.");
   });
 });

@@ -92,3 +92,32 @@ describe("POST /api/flows/validate", () => {
     expect((await post({ yaml: "x", extra: 1 })).status).toBe(400);
   });
 });
+
+describe("POST /api/flows/simulate", () => {
+  const start = async () => {
+    const daemon = new Daemon({ home: mkdtempSync(join(tmpdir(), "mantad-sim-")), port: 0, adapters: [adapter] });
+    daemons.push(daemon);
+    await daemon.start();
+    return (body: unknown, bearer: string | null = daemon.token) =>
+      fetch(`${daemon.url}/api/flows/simulate`, { method: "POST", headers: { "content-type": "application/json", ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) }, body: JSON.stringify(body) });
+  };
+  const task = readFileSync(join(FLOWS_DIR, "task.yaml"), "utf8");
+
+  it("walks the Flow and reports the rounds of the fix loop", async () => {
+    const post = await start();
+    const out = (await (await post({ yaml: task, outcomes: { verify: [false, true] } })).json()) as { valid: boolean; simulation: { result: string; steps: { node: string; iteration: number }[] } };
+    expect(out.valid).toBe(true);
+    expect(out.simulation.result).toBe("done");
+    expect(out.simulation.steps.map((s) => `${s.node}#${s.iteration}`)).toEqual(["implement#1", "verify#1", "implement#2", "verify#2"]);
+  });
+
+  it("says a Flow that does not check cannot be simulated, and needs a token and a well-formed body", async () => {
+    const post = await start();
+    const bad = (await (await post({ yaml: task.replace("profile: implementer", "profile: wizard") })).json()) as { valid: boolean; simulation: unknown; problems: unknown[] };
+    expect(bad.valid).toBe(false);
+    expect(bad.simulation).toBeNull();
+    expect((await post({ yaml: task }, null)).status).toBe(401);
+    expect((await post({ yaml: task, outcomes: { verify: new Array(21).fill(true) } })).status).toBe(400);
+    expect((await post({ yaml: task, extra: 1 })).status).toBe(400);
+  });
+});

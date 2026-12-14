@@ -1,4 +1,4 @@
-import type { FlowCheck, FlowListItem, StudioDraft, StudioFlow, StudioListItem, AgentHealth, ConnectInfo, DirListing, RepoSuggestion, FileListing, FileSaved, FileText, SearchResult, FileCommit, PushInfo, UsageOverview, Approval, ChatTurn, Device, FlowDef, Me, Project, Run, RunDetail, MantaEvent, Workspace, TerminalInfo, WorkspaceDiff } from "./types.ts";
+import type { FlowCheck, Simulation, FlowListItem, StudioDraft, StudioFlow, StudioListItem, AgentHealth, ConnectInfo, DirListing, RepoSuggestion, FileListing, FileSaved, FileText, SearchResult, FileCommit, PushInfo, UsageOverview, Approval, ChatTurn, Device, FlowDef, Me, Project, Run, RunDetail, MantaEvent, Workspace, TerminalInfo, WorkspaceDiff } from "./types.ts";
 
 const KEY = "manta.token";
 
@@ -114,6 +114,7 @@ export const Api = {
   flows: () => api<FlowListItem[]>("GET", "/api/flows"),
   flowSource: (name: string) => api<{ name: string; source: "builtin" | "studio"; version?: number; yaml: string }>("GET", `/api/flows/${encodeURIComponent(name)}/source`),
   validateFlow: (yaml: string) => api<FlowCheck>("POST", "/api/flows/validate", { yaml }),
+  simulateFlow: (yaml: string, params: Record<string, number | string | boolean>, outcomes: Record<string, boolean[]>) => api<{ valid: boolean; problems: FlowCheck["problems"]; simulation: Simulation | null }>("POST", "/api/flows/simulate", { yaml, params, outcomes }),
   studioFlows: () => api<StudioListItem[]>("GET", "/api/studio/flows"),
   studioFlow: (name: string) => api<StudioFlow>("GET", `/api/studio/flows/${encodeURIComponent(name)}`),
   saveDraft: (name: string, yaml: string, baseRevision: number) => api<StudioDraft>("PUT", `/api/studio/flows/${encodeURIComponent(name)}`, { yaml, base_revision: baseRevision }),
