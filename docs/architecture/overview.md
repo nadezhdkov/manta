@@ -1,6 +1,7 @@
 # Architecture overview
 
-Status: accepted, nothing implemented yet. Built on [ADR 0002](../decisions/0002-foundation.md) (Navarch's core),
+Status: accepted. The rules below are the ones the code is held to (`.agents/rules/architecture.md`); the package list is the M1 plan, and
+the [roadmap](../roadmap.md) says what was built since. The VS Code integration of ADR 0003 was removed (ADR 0013). Built on [ADR 0002](../decisions/0002-foundation.md) (Navarch's core),
 [ADR 0003](../decisions/0003-vscode-in-the-browser.md) (VS Code) and [ADR 0004](../decisions/0004-mobile-pwa-first.md) (PWA).
 
 ## The picture
