@@ -69,7 +69,7 @@ export const Api = {
   me: () => api<Me>("GET", "/api/me"),
   /** Trades a pairing code for a device token (this call needs no token). */
   pair: (code: string, name: string) => api<{ device_id: string; token: string }>("POST", "/api/pair", { code, name }, null),
-  startPairing: () => api<{ code: string; expires_at: string; link?: string }>("POST", "/api/devices/pairing"),
+  startPairing: (kind?: "agent") => api<{ code: string; expires_at: string; link?: string }>("POST", "/api/devices/pairing", kind ? { kind } : undefined),
   devices: () => api<Device[]>("GET", "/api/devices"),
   grantDevice: (id: string, grants: { terminal?: boolean; edit?: boolean }) => api<Device>("POST", `/api/devices/${encodeURIComponent(id)}/grants`, grants),
   revokeDevice: (id: string) => api<{ revoked: boolean }>("DELETE", `/api/devices/${encodeURIComponent(id)}`),

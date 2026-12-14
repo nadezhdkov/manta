@@ -231,7 +231,7 @@ export function applyEvent(db: DatabaseSync, event: MantaEvent): void {
       return; // audit only
     case "device.paired": {
       const p = payloadOf<"device.paired">(event);
-      db.prepare("INSERT INTO devices (id, name, token_hash, paired_at) VALUES (?, ?, ?, ?)").run(p.device_id, p.name, p.token_hash, ts);
+      db.prepare("INSERT INTO devices (id, name, token_hash, paired_at, kind) VALUES (?, ?, ?, ?, ?)").run(p.device_id, p.name, p.token_hash, ts, p.kind ?? "phone");
       return;
     }
     case "device.grants_changed": {

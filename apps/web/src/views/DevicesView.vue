@@ -37,6 +37,16 @@ async function load(): Promise<void> {
   }
 }
 
+const agentCode = ref("");
+async function startAgentPairing(): Promise<void> {
+  problem.value = "";
+  try {
+    agentCode.value = (await Api.startPairing("agent")).code;
+  } catch (e) {
+    problem.value = e instanceof Error ? e.message : "could not make a code";
+  }
+}
+
 async function startPairing(): Promise<void> {
   busy.value = true;
   problem.value = "";
@@ -70,7 +80,7 @@ async function revoke(d: Device): Promise<void> {
 
 const stop = onLiveEvent((e) => {
   if (!e.type.startsWith("device.")) return;
-  if (e.type === "device.paired") pairing.value = null; // the code was used
+  if (e.type === "device.paired") (pairing.value = null), (agentCode.value = ""); // the code was used
   void load();
 });
 onMounted(() => void load());
@@ -96,6 +106,13 @@ onUnmounted(stop);
     </div>
   </section>
 
+  <section v-if="isOwner" class="card">
+    <h2>Connect an agent tool (MCP)</h2>
+    <p class="muted">Lets Claude Code, Codex or another MCP client start runs and read their state. It cannot approve, cancel, merge or change anything else: you do that here. On this computer run <code>pnpm --filter @manta/mcp exec manta-mcp pair CODE</code> with the code below (five minutes, once).</p>
+    <button v-if="!agentCode" type="button" @click="startAgentPairing">Make a code for an agent tool</button>
+    <p v-else class="code" role="status" aria-label="Agent client pairing code">{{ agentCode }}</p>
+  </section>
+
   <section v-if="!install.standalone && (install.available || install.iosManual)" class="card">
     <h2>Install Manta on this phone</h2>
     <p v-if="install.available" class="muted">Installed, it opens like an app and keeps you signed in between launches.</p>
@@ -104,17 +121,17 @@ onUnmounted(stop);
   </section>
 
   <section class="card">
-    <h2>Paired phones</h2>
+    <h2>Paired devices</h2>
     <p v-if="loaded && !devices.length" class="muted">None yet.</p>
     <ul class="list">
       <li v-for="d in devices" :key="d.id" class="row plain">
         <span class="row-main">
-          <strong>{{ d.name }}<span v-if="d.id === session.deviceId" class="muted"> (this phone)</span></strong>
+          <strong>{{ d.name }}<span v-if="d.id === session.deviceId" class="muted"> (this phone)</span><span v-if="d.kind === 'agent'" class="muted"> (agent tool)</span></strong>
           <span class="muted small">paired {{ ago(d.paired_at) }}<template v-if="d.terminal"> · may use terminals</template><template v-if="d.edit"> · may edit files</template></span>
         </span>
         <span class="row-side">
-          <button v-if="isOwner" type="button" :aria-pressed="d.terminal" :title="d.terminal ? 'This phone can open terminals (a shell with your rights)' : 'Terminals are off for this phone'" @click="allow(d, { terminal: !d.terminal })">{{ d.terminal ? "Take back terminal" : "Allow terminal" }}</button>
-          <button v-if="isOwner" type="button" :aria-pressed="d.edit" :title="d.edit ? 'This phone can edit files of a workspace you hold (not while an agent holds it)' : 'File edits are off for this phone: it can only read files'" @click="allow(d, { edit: !d.edit })">{{ d.edit ? "Take back file edits" : "Allow file edits" }}</button>
+          <button v-if="isOwner && d.kind !== 'agent'" type="button" :aria-pressed="d.terminal" :title="d.terminal ? 'This phone can open terminals (a shell with your rights)' : 'Terminals are off for this phone'" @click="allow(d, { terminal: !d.terminal })">{{ d.terminal ? "Take back terminal" : "Allow terminal" }}</button>
+          <button v-if="isOwner && d.kind !== 'agent'" type="button" :aria-pressed="d.edit" :title="d.edit ? 'This phone can edit files of a workspace you hold (not while an agent holds it)' : 'File edits are off for this phone: it can only read files'" @click="allow(d, { edit: !d.edit })">{{ d.edit ? "Take back file edits" : "Allow file edits" }}</button>
           <button v-if="isOwner" class="danger" type="button" @click="revoke(d)">Sign out</button>
         </span>
       </li>

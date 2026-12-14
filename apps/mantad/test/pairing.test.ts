@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { DEVICE_TOKEN, PairingCodes, hashToken, newDeviceToken } from "../src/pairing.ts";
 
 describe("PairingCodes", () => {
+  it("remembers what the code was asked for", () => {
+    const codes = new PairingCodes();
+    expect(codes.redeem(codes.create("agent").code)).toEqual({ ok: true, kind: "agent" });
+  });
   const clock = () => {
     let t = 1_000_000;
     return { now: () => t, advance: (ms: number) => (t += ms) };
@@ -11,14 +15,14 @@ describe("PairingCodes", () => {
     const pc = new PairingCodes();
     const { code } = pc.create();
     expect(code).toMatch(/^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
-    expect(pc.redeem(code)).toEqual({ ok: true });
+    expect(pc.redeem(code)).toEqual({ ok: true, kind: "phone" });
     expect(pc.redeem(code)).toEqual({ ok: false, reason: "invalid" });
   });
 
   it("accepts the code as typed: lowercase, spaces, no dash", () => {
     const pc = new PairingCodes();
     const { code } = pc.create();
-    expect(pc.redeem(` ${code.toLowerCase().replace("-", " ")} `)).toEqual({ ok: true });
+    expect(pc.redeem(` ${code.toLowerCase().replace("-", " ")} `)).toEqual({ ok: true, kind: "phone" });
   });
 
   it("refuses a prefix, an extension and the empty string", () => {
@@ -28,7 +32,7 @@ describe("PairingCodes", () => {
     expect(pc.redeem(raw.slice(0, 7)).ok).toBe(false);
     expect(pc.redeem(`${raw}2`).ok).toBe(false);
     expect(pc.redeem("").ok).toBe(false);
-    expect(pc.redeem(code)).toEqual({ ok: true }); // none of that spent it
+    expect(pc.redeem(code)).toEqual({ ok: true, kind: "phone" }); // none of that spent it
   });
 
   it("stops working after its time", () => {
@@ -61,7 +65,7 @@ describe("PairingCodes", () => {
     c.advance(30_000);
     expect(pc.redeem(code)).toEqual({ ok: false, reason: "invalid" }); // burned
     const fresh = pc.create();
-    expect(pc.redeem(fresh.code)).toEqual({ ok: true });
+    expect(pc.redeem(fresh.code)).toEqual({ ok: true, kind: "phone" });
   });
 
   it("forgets old failures", () => {
@@ -72,7 +76,7 @@ describe("PairingCodes", () => {
     c.advance(61_000);
     const { code } = pc.create();
     expect(pc.redeem("CCCC-CCCC")).toEqual({ ok: false, reason: "invalid" });
-    expect(pc.redeem(code)).toEqual({ ok: true });
+    expect(pc.redeem(code)).toEqual({ ok: true, kind: "phone" });
   });
 });
 

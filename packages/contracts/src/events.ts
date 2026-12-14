@@ -104,7 +104,8 @@ export const EventPayloads = {
    */
   "device.pairing_opened": z.object({ expires_at: z.string() }),
   /** A phone paired. Only the SHA-256 of its token is recorded: the token itself is shown once, to the phone. */
-  "device.paired": z.object({ device_id: z.string(), name: z.string(), token_hash: z.string().regex(/^[0-9a-f]{64}$/) }),
+  /** `kind`: a phone (default) or an agent client such as the MCP server (ADR 0019), which is paired the same way but acts as an agent with a short list of allowed calls. */
+  "device.paired": z.object({ device_id: z.string(), name: z.string(), token_hash: z.string().regex(/^[0-9a-f]{64}$/), kind: z.enum(["phone", "agent"]).optional() }),
   "device.revoked": z.object({ device_id: z.string() }),
   /** Flow Studio (ADR 0015): the owner saved the draft of a Flow they write; `revision` counts saves of this draft (1, 2, ...). */
   "flow.draft_saved": z.object({ name: z.string(), yaml: z.string(), revision: z.number().int().positive() }),
