@@ -3,7 +3,7 @@ import { resolveMantaHome } from "@manta/contracts";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { DEFAULT_PORT, Daemon, WEB_DIR, parsePublicUrl } from "./daemon.ts";
-import { findNginx } from "./nginx.ts";
+import { findNginx, resolveBind } from "./nginx.ts";
 import { parentPidFrom, watchParent } from "./parent-watch.ts";
 
 const home = resolveMantaHome(process.env, homedir());
@@ -16,6 +16,8 @@ if (!["auto", "on", "off"].includes(mode)) throw new Error(`MANTA_NGINX must be 
 const nginx = mode === "off" ? undefined : (process.env.MANTA_NGINX_BIN || findNginx());
 if (mode === "on" && !nginx) throw new Error("MANTA_NGINX=on but nginx was not found on PATH (set MANTA_NGINX_BIN to its path)");
 if (mode === "auto" && !nginx) console.warn("mantad: nginx not found; serving directly on 127.0.0.1 (the daemon rate-limits and checks the token itself)");
+// MANTA_BIND: the address nginx listens on (default 127.0.0.1). Beyond loopback it needs the nginx edge; the container image sets 0.0.0.0 (ADR 0016).
+const bind = resolveBind(process.env.MANTA_BIND, !!nginx);
 // MANTA_PUBLIC_URL: the address a phone reaches Manta by; pairing links and the QR code on the Devices screen use it.
 const publicUrl = process.env.MANTA_PUBLIC_URL ? parsePublicUrl(process.env.MANTA_PUBLIC_URL) : undefined;
 const hosts = (process.env.MANTA_HOSTS ?? "").split(",").map((h) => h.trim()).filter(Boolean);
@@ -35,7 +37,7 @@ if (process.env.MANTA_HTTPS !== undefined && !["0", "1"].includes(process.env.MA
 // MANTA_TAILSCALE_BIN: the tailscale program to look at (default: `tailscale` on PATH); MANTA_TAILSCALE=off: do not look.
 const tailscale = process.env.MANTA_TAILSCALE === "off" ? { off: true } : process.env.MANTA_TAILSCALE_BIN ? { bin: process.env.MANTA_TAILSCALE_BIN } : {};
 
-const daemon = new Daemon({ home, port, https, hosts, tailscale, ...(publicUrl ? { publicUrl } : {}), ...(nginx ? { edge: { nginx, hosts, ...(hasUi ? { webRoot } : {}) } } : hasUi ? { webRoot } : {}) });
+const daemon = new Daemon({ home, port, https, hosts, tailscale, ...(publicUrl ? { publicUrl } : {}), ...(nginx ? { edge: { nginx, hosts, bind, ...(hasUi ? { webRoot } : {}) } } : hasUi ? { webRoot } : {}) });
 await daemon.start();
 // The token is never printed; it is in <home>/token (mode 0600).
 console.log(`mantad listening on ${daemon.url}${nginx ? ` behind nginx (${nginx})` : ""} (home ${home}, token in ${daemon.paths.home}/token)`);
