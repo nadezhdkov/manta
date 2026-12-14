@@ -18,7 +18,7 @@ import {
   type TaskStatus,
 } from "@manta/contracts";
 import type { EventStore, RunRecord, TaskRecord } from "@manta/event-store";
-import { chain, next, renderInputs, resolveParams, type RunContext } from "@manta/flow-engine";
+import { chain, next, parseFlow, renderInputs, resolveParams, type RunContext } from "@manta/flow-engine";
 import { ALWAYS_DENIED_COMMANDS, type PolicyEngine } from "@manta/policy";
 import { branchFor, changedFiles, createWorktree, git, minimalEnv, ProjectConfigError, readProjectConfig, runSetup } from "@manta/runner";
 import { verify } from "@manta/verification";
@@ -80,6 +80,8 @@ type Stop = "stop" | "continue";
 export class Orchestrator {
   private readonly d: OrchestratorDeps;
   private readonly queue = new Map<string, Promise<void>>();
+  /** Parsed owner's Flows by `name@version`: a published version never changes, so this never goes stale. */
+  private readonly published = new Map<string, FlowDefinition>();
   private readonly aborts = new Map<string, AbortController>();
   /** Runs whose agent is being stopped for a take-over: what ends is `paused`, not `cancelled`. */
   private readonly pausing = new Set<string>();
@@ -89,13 +91,32 @@ export class Orchestrator {
     this.d = deps;
   }
 
+  /** The Flow a run executes: a built-in by name, else the published version the run recorded. */
+  private flowOf(run: RunRecord): FlowDefinition | undefined {
+    const name = run.flow_name ?? "task";
+    const builtin = this.d.flows.get(name);
+    if (builtin) return builtin;
+    if (run.flow_version === null) return undefined;
+    const key = `${name}@${run.flow_version}`;
+    let flow = this.published.get(key);
+    if (!flow) {
+      const row = this.d.store.getFlowVersion(name, run.flow_version);
+      if (!row) return undefined;
+      flow = parseFlow(row.yaml, key);
+      this.published.set(key, flow);
+    }
+    return flow;
+  }
+
   /** Creates the workspace and the run. Nothing runs until `drive`. */
   async startRun(req: StartRun, actor: Actor): Promise<RunRecord> {
     const { store, policy } = this.d;
     const project = store.getProject(req.project_id);
     if (!project || project.removed_at) throw new OrchestratorError("unknown_project", `no project ${req.project_id}`);
     const flowName = req.flow ?? "task";
-    if (!this.d.flows.has(flowName)) throw new OrchestratorError("unknown_flow", `no flow named ${flowName}`);
+    // A built-in Flow shadows an owner's Flow of the same name; otherwise the latest published version is used (ADR 0015).
+    const published = this.d.flows.has(flowName) ? undefined : store.getFlowVersion(flowName);
+    if (!this.d.flows.has(flowName) && !published) throw new OrchestratorError("unknown_flow", `no flow named ${flowName}`);
     const adapter = req.adapter ?? this.d.defaultAdapter;
     if (!this.d.adapters.includes(adapter)) {
       throw new OrchestratorError("unknown_adapter", `adapter "${adapter}" is not enabled; available: ${this.d.adapters.join(", ") || "none"}`);
@@ -143,6 +164,7 @@ export class Orchestrator {
         setup_commands: existing ? [] : config.setup,
         ...(req.model ? { model: req.model } : {}),
         flow_name: flowName,
+        ...(published ? { flow_version: published.version } : {}),
         autonomy_level: autonomy,
         protected_paths: config.protected_paths,
       }),
@@ -250,7 +272,7 @@ export class Orchestrator {
     if (decision.effect !== "allow") throw new OrchestratorError("policy_denied", decision.reason);
     if (run.status !== "paused") throw new OrchestratorError("invalid_state", `run ${run.name} is not paused`);
     store.append([this.event("workspace.handoff", run.id, null, actor, { workspace_id: run.workspace_id, to: "agent", ...(note ? { note: redact(note).slice(0, 1000) } : {}) })]);
-    const flow = this.d.flows.get(run.flow_name ?? "task");
+    const flow = this.flowOf(run);
     for (const task of store.tasksOfRun(run.id)) {
       if (task.status !== "paused") continue;
       if (flow && findNode(flow, task.node_id)?.type === "human") {
@@ -289,7 +311,7 @@ export class Orchestrator {
     for (;;) {
       const run = store.getRun(runId)!;
       if (isTerminalRun(run.status) || run.status === "paused" || run.status === "budget_exceeded" || signal.aborted) return;
-      const flow = this.d.flows.get(run.flow_name ?? "task");
+      const flow = this.flowOf(run);
       if (!flow) return void this.setRun(run, "failed", `no flow named ${run.flow_name}`);
 
       if (run.status === "created" && run.setup_commands.length && (await this.setup(run)) === "stop") return;

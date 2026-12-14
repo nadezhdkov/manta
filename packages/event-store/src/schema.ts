@@ -1,7 +1,7 @@
 // Adapted from Navarch (apps/daemon/src/events/schema.ts, MIT, same owner), trimmed to the v1 core.
 
 /** Bump when a projection table changes: the store rebuilds every projection from the log on the next open. */
-export const PROJECTION_VERSION = 6;
+export const PROJECTION_VERSION = 7;
 
 /** The append-only event log, with its hash chain. Always created with the hash column: Manta has no unhashed legacy. */
 export const eventsTable = `
@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS runs (
   setup_commands TEXT NOT NULL DEFAULT '[]',
   model TEXT,
   flow_name TEXT,
+  flow_version INTEGER,
   autonomy_level INTEGER,
   protected_paths TEXT NOT NULL DEFAULT '[]',
   created_at TEXT NOT NULL,
@@ -108,6 +109,19 @@ CREATE TABLE IF NOT EXISTS devices (
   terminal INTEGER NOT NULL DEFAULT 0,
   edit INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS flow_drafts (
+  name TEXT PRIMARY KEY,
+  yaml TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS flow_versions (
+  name TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  yaml TEXT NOT NULL,
+  published_at TEXT NOT NULL,
+  PRIMARY KEY (name, version)
+);
 CREATE TABLE IF NOT EXISTS push_subs (
   device_id TEXT PRIMARY KEY,
   endpoint TEXT NOT NULL,
@@ -150,6 +164,8 @@ CREATE INDEX IF NOT EXISTS usage_run ON usage(run_id);
 `;
 
 export const dropProjections = `
+DROP TABLE IF EXISTS flow_versions;
+DROP TABLE IF EXISTS flow_drafts;
 DROP TABLE IF EXISTS push_subs;
 DROP TABLE IF EXISTS devices;
 DROP TABLE IF EXISTS usage;

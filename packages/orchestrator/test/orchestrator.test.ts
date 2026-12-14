@@ -451,3 +451,40 @@ async function vi_waitFor(condition: () => boolean, ms = 5_000): Promise<void> {
     await new Promise((r) => setTimeout(r, 10));
   }
 }
+
+describe("a Flow the owner published (Flow Studio, ADR 0015)", () => {
+  const yaml = readFileSync(new URL("../../../flows/task.yaml", import.meta.url), "utf8").replace(/name: task\b/, "name: mine");
+  const publish = (store: EventStore, version: number, text: string) => store.append([{ type: "flow.published", run_id: null, task_id: null, actor: user, payload: { name: "mine", version, yaml: text } }]);
+
+  it("runs the version that was latest when the run started, and a later version does not change it", async () => {
+    const { store, orch } = setup(writesOk);
+    await expect(orch.startRun({ ...request, flow: "mine" }, user)).rejects.toMatchObject({ code: "unknown_flow" });
+    publish(store, 1, yaml);
+    const run = await orch.startRun({ ...request, flow: "mine" }, user);
+    expect(run.flow_version).toBe(1);
+    publish(store, 2, yaml.replace("default: 3", "default: 1")); // a new version while the run has not driven yet
+    await orch.drive(run.id);
+    expect(store.getRun(run.id)?.status).toBe("done");
+    expect(store.getRun(run.id)?.flow_version).toBe(1);
+    expect((await orch.startRun({ ...request, flow: "mine" }, user)).flow_version).toBe(2);
+  });
+
+  it("lets a built-in Flow shadow a published one of the same name", async () => {
+    const { store, orch } = setup(writesOk);
+    store.append([{ type: "flow.published", run_id: null, task_id: null, actor: user, payload: { name: "task", version: 1, yaml } }]);
+    const run = await orch.startRun(request, user);
+    expect(run.flow_version).toBeNull();
+  });
+
+  it("rejects a save out of order and a version out of order", () => {
+    const { store } = setup(writesOk);
+    const save = (revision: number) => store.append([{ type: "flow.draft_saved", run_id: null, task_id: null, actor: user, payload: { name: "mine", yaml: "x", revision } }]);
+    expect(() => save(2)).toThrow();
+    save(1);
+    expect(() => save(1)).toThrow();
+    save(2);
+    expect(() => publish(store, 2, yaml)).toThrow();
+    publish(store, 1, yaml);
+    expect(store.getFlowDraft("mine")).toBeUndefined(); // publishing consumes the draft
+  });
+});

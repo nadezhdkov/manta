@@ -91,8 +91,8 @@ export function applyEvent(db: DatabaseSync, event: MantaEvent): void {
       if (!ws || ws.deleted_at) throw new ProjectionError(`unknown or deleted workspace ${p.workspace_id}`);
       const id = runId(event);
       db.prepare(
-        `INSERT INTO runs (id, name, status, workspace_id, prompt, budget, adapter, profile, allow_commands, setup_commands, model, flow_name, autonomy_level, protected_paths, created_at, updated_at)
-         VALUES (?, ?, 'created', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO runs (id, name, status, workspace_id, prompt, budget, adapter, profile, allow_commands, setup_commands, model, flow_name, flow_version, autonomy_level, protected_paths, created_at, updated_at)
+         VALUES (?, ?, 'created', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         id,
         p.name ?? codename(id),
@@ -105,6 +105,7 @@ export function applyEvent(db: DatabaseSync, event: MantaEvent): void {
         JSON.stringify(p.setup_commands ?? []),
         p.model ?? null,
         p.flow_name ?? null,
+        p.flow_version ?? null,
         p.autonomy_level ?? null,
         JSON.stringify(p.protected_paths ?? []),
         ts,
@@ -245,6 +246,26 @@ export function applyEvent(db: DatabaseSync, event: MantaEvent): void {
     }
     case "notification.sent":
       return; // audit only
+    case "flow.draft_saved": {
+      const p = payloadOf<"flow.draft_saved">(event);
+      const row = db.prepare("SELECT revision FROM flow_drafts WHERE name = ?").get(p.name) as { revision: number } | undefined;
+      if (p.revision !== (row?.revision ?? 0) + 1) throw new ProjectionError(`draft ${p.name} is at revision ${row?.revision ?? 0}, not ${p.revision - 1}`);
+      db.prepare("INSERT OR REPLACE INTO flow_drafts (name, yaml, revision, updated_at) VALUES (?, ?, ?, ?)").run(p.name, p.yaml, p.revision, ts);
+      return;
+    }
+    case "flow.draft_discarded": {
+      const p = payloadOf<"flow.draft_discarded">(event);
+      if (db.prepare("DELETE FROM flow_drafts WHERE name = ?").run(p.name).changes === 0) throw new ProjectionError(`no draft of ${p.name}`);
+      return;
+    }
+    case "flow.published": {
+      const p = payloadOf<"flow.published">(event);
+      const last = db.prepare("SELECT MAX(version) AS v FROM flow_versions WHERE name = ?").get(p.name) as { v: number | null };
+      if (p.version !== (last.v ?? 0) + 1) throw new ProjectionError(`flow ${p.name} is at version ${last.v ?? 0}, not ${p.version - 1}`);
+      db.prepare("INSERT INTO flow_versions (name, version, yaml, published_at) VALUES (?, ?, ?, ?)").run(p.name, p.version, p.yaml, ts);
+      db.prepare("DELETE FROM flow_drafts WHERE name = ?").run(p.name);
+      return;
+    }
     case "device.revoked": {
       const p = payloadOf<"device.revoked">(event);
       db.prepare("DELETE FROM push_subs WHERE device_id = ?").run(p.device_id);
