@@ -82,11 +82,19 @@ export type Approval = {
   created_at: string;
 };
 /** A Flow as `GET /api/flows/:name` returns it: a chain of nodes, a `loop` node holding a body of nodes. */
-export type FlowNodeDef = { id: string; type: string; name?: string; instructions?: string; profile?: string; uses?: string; until?: string; max_iterations?: number | string; body?: FlowNodeDef[] };
+export type FlowNodeDef = { id: string; type: string; name?: string; when?: string; instructions?: string; profile?: string; uses?: string; until?: string; max_iterations?: number | string; body?: FlowNodeDef[] };
 export type FlowDef = { metadata: { name: string; description?: string }; params: Record<string, { default?: unknown }>; nodes: FlowNodeDef[]; edges: string[] };
 export type FlowListItem = { name: string; description: string; human_steps: number; source: "builtin" | "studio"; version?: number };
 export type FlowProblem = { severity: "error" | "warning"; message: string; node?: string; path?: (string | number)[]; line?: number };
-export type FlowCheck = { valid: boolean; problems: FlowProblem[]; flow?: FlowDef | null };
+export type FlowCatalog = { profiles?: string[]; adapters?: string[] };
+export type FlowCheck = { valid: boolean; problems: FlowProblem[]; flow?: FlowDef | null; readable?: FlowDef | null; catalog?: FlowCatalog };
+/** One gesture of the canvas; the daemon applies it to the YAML text (ADR 0015) and sends the text back. */
+export type FlowEditField = "name" | "when" | "profile" | "uses" | "instructions" | "until" | "max_iterations";
+export type FlowEdit =
+  | { op: "set"; node: string; field: FlowEditField; value: string | number | null }
+  | { op: "move"; node: string; by: -1 | 1 }
+  | { op: "add"; type: "agent" | "action" | "human"; after: string | null }
+  | { op: "remove"; node: string };
 export type SimStep = { kind: "run"; node: string; type: string; iteration: number; passed: boolean } | { kind: "skip"; node: string; reason: string };
 export type Simulation = { steps: SimStep[]; result: "done" | "failed" | "stuck"; reason?: string };
 export type StudioDraft = { name: string; revision: number; updated_at: string; yaml?: string };

@@ -121,3 +121,34 @@ describe("POST /api/flows/simulate", () => {
     expect((await post({ yaml: task, extra: 1 })).status).toBe(400);
   });
 });
+
+describe("POST /api/flows/edit", () => {
+  const start = async () => {
+    const daemon = new Daemon({ home: mkdtempSync(join(tmpdir(), "mantad-edit-")), port: 0, adapters: [adapter] });
+    daemons.push(daemon);
+    await daemon.start();
+    return (body: unknown, bearer: string | null = daemon.token) =>
+      fetch(`${daemon.url}/api/flows/edit`, { method: "POST", headers: { "content-type": "application/json", ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) }, body: JSON.stringify(body) });
+  };
+  const task = readFileSync(join(FLOWS_DIR, "task.yaml"), "utf8");
+
+  it("returns the text with only the gesture's change", async () => {
+    const post = await start();
+    const res = await post({ yaml: task, edit: { op: "set", node: "implement", field: "profile", value: "reviewer" } });
+    expect(res.status).toBe(200);
+    const out = (await res.json()) as { yaml: string };
+    expect(out.yaml).toBe(task.replace("profile: implementer", "profile: reviewer"));
+    const added = (await (await post({ yaml: task, edit: { op: "add", type: "human", after: "implement_loop" } })).json()) as { node: string; yaml: string };
+    expect(added.node).toBe("human_step");
+  });
+
+  it("says why a gesture cannot be applied, and needs a token and a well-formed body", async () => {
+    const post = await start();
+    const bad = await post({ yaml: task, edit: { op: "move", node: "implement", by: 1 } });
+    expect(bad.status).toBe(422);
+    expect(JSON.stringify(await bad.json())).toContain("inside a loop");
+    expect((await post({ yaml: task, edit: { op: "remove", node: "x" } }, null)).status).toBe(401);
+    expect((await post({ yaml: task, edit: { op: "set", node: "implement", field: "id", value: "x" } })).status).toBe(400);
+    expect((await post({ yaml: task, edit: { op: "move", node: "a", by: 2 } })).status).toBe(400);
+  });
+});

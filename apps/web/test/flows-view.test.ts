@@ -13,6 +13,7 @@ const Api = vi.hoisted(() => ({
   discardDraft: vi.fn(),
   publishFlow: vi.fn(),
   simulateFlow: vi.fn(),
+  editFlow: vi.fn(),
 }));
 vi.mock("../src/api/client.ts", async (original) => ({ ...(await original<typeof import("../src/api/client.ts")>()), Api }));
 
@@ -145,5 +146,87 @@ describe("Flows page: dry run", () => {
     expect(w.text()).toContain("round 2");
     expect(w.text()).toContain("reports failure");
     expect(w.text()).toContain("It would finish.");
+  });
+});
+
+describe("Flows page: canvas", () => {
+  const def = {
+    metadata: { name: "mine" },
+    params: {},
+    nodes: [{ id: "plan", type: "agent", profile: "planner" }, { id: "build", type: "agent", profile: "implementer" }],
+    edges: ["plan -> build"],
+  };
+  const open = async () => {
+    Api.studioFlow.mockResolvedValue({ name: "mine", draft: { name: "mine", revision: 2, updated_at: "", yaml: "old\n" }, versions: [], latest: null });
+    Api.validateFlow.mockResolvedValue({ valid: true, problems: [], flow: def, catalog: { profiles: ["planner", "implementer", "reviewer"] } });
+    const w = await view();
+    await click(w, "mine");
+    return w;
+  };
+
+  it("draws the Flow once the text checks, and shows a step's properties when it is clicked", async () => {
+    const w = await open();
+    expect(w.findAll("g.card")).toHaveLength(2);
+    expect(w.text()).toContain("Click a step to edit it here");
+    await w.findAll("g.card")[0]!.trigger("click");
+    expect(w.get(".props").text()).toContain("plan");
+    expect((w.get("select[id^=p-profile]").element as HTMLSelectElement).value).toBe("planner");
+  });
+
+  it("sends a gesture to the daemon and puts the text it returns into the editor, then checks it", async () => {
+    const w = await open();
+    Api.editFlow.mockResolvedValue({ yaml: "new text\n", node: "plan" });
+    await w.findAll("g.card")[0]!.trigger("click");
+    const select = w.get("select[id^=p-profile]");
+    (select.element as HTMLSelectElement).value = "reviewer";
+    await select.trigger("change");
+    await flushPromises();
+    expect(Api.editFlow).toHaveBeenCalledWith("old\n", { op: "set", node: "plan", field: "profile", value: "reviewer" });
+    expect((w.get("[data-testid=editor]").element as HTMLTextAreaElement).value).toBe("new text\n");
+    expect(Api.validateFlow).toHaveBeenLastCalledWith("new text\n");
+  });
+
+  it("adds a step after the selected one, and a refused gesture says why and changes nothing", async () => {
+    const w = await open();
+    await w.findAll("g.card")[1]!.trigger("click");
+    Api.editFlow.mockRejectedValueOnce(new ApiError(422, "cannot_edit", "\"build\" is already last"));
+    await click(w, "Move earlier");
+    expect(w.text()).toContain("already last");
+    expect((w.get("[data-testid=editor]").element as HTMLTextAreaElement).value).toBe("old\n");
+    Api.editFlow.mockResolvedValue({ yaml: "added\n", node: "agent" });
+    await click(w, "Add after build");
+    expect(Api.editFlow).toHaveBeenLastCalledWith("old\n", { op: "add", type: "agent", after: "build" });
+  });
+
+  it("is read only for a built-in: no tools and disabled fields", async () => {
+    Api.validateFlow.mockResolvedValue({ valid: true, problems: [], flow: def, catalog: {} });
+    const w = await view();
+    await click(w, "task");
+    expect(w.findAll("g.card")).toHaveLength(2);
+    expect(w.text()).not.toContain("Add a step");
+    await w.findAll("g.card")[0]!.trigger("click");
+    expect(w.get("input[id^=p-name]").attributes("disabled")).toBeDefined();
+    expect(w.text()).not.toContain("Remove");
+  });
+
+  it("keeps drawing a Flow that reads but has a problem, and marks the step the checker names", async () => {
+    const w = await open();
+    Api.validateFlow.mockResolvedValue({ valid: false, problems: [{ severity: "error", message: "unknown action", node: "build", line: 5 }], flow: null, readable: def });
+    await w.get("[data-testid=editor]").setValue("changed");
+    await new Promise((r) => setTimeout(r, 450));
+    await flushPromises();
+    expect(w.findAll("g.card")).toHaveLength(2);
+    expect(w.findAll("g.card.error")).toHaveLength(1);
+    expect(w.get("g.card.error").text()).toContain("build");
+  });
+
+  it("shows no picture of text that does not parse", async () => {
+    const w = await open();
+    Api.validateFlow.mockResolvedValue({ valid: false, problems: [{ severity: "error", message: "bad yaml", line: 1 }], flow: null });
+    await w.get("[data-testid=editor]").setValue("garbage: [");
+    await new Promise((r) => setTimeout(r, 450));
+    await flushPromises();
+    expect(w.findAll("g.card")).toHaveLength(0);
+    expect(w.text()).toContain("fix the problems first");
   });
 });

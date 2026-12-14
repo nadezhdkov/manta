@@ -2,7 +2,7 @@
 // approvals and events. Surfaces hold no logic (architecture rule 1): every route calls the store or the orchestrator.
 import { basename, isAbsolute } from "node:path";
 import { isTerminalRun, newId, type Actor, type FlowDefinition, type MantaEvent } from "@manta/contracts";
-import { checkFlow, parseFlow, simulateFlow } from "@manta/flow-engine";
+import { checkFlow, editFlow, parseFlow, simulateFlow } from "@manta/flow-engine";
 import { OrchestratorError } from "@manta/orchestrator";
 import { LspError } from "@manta/lsp";
 import { FileError, GitError, cleanPath, createEntry, deleteEntry, fileAtCommit, fileCommitPatch, fileHistory, listDir, listPaths, readText, renameEntry, searchText, toplevel, workspaceDiff, writeText } from "@manta/runner";
@@ -633,8 +633,26 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   // Checks a Flow's YAML text (Flow Studio, ADR 0015): nothing is stored or run, so it needs no policy decision beyond signing in.
   app.post("/api/flows/validate", async (req) => {
     const { yaml } = z.strictObject({ yaml: z.string().max(64 * 1024) }).parse(req.body);
-    const { flow, problems } = checkFlow(yaml, daemon.flowCatalog);
-    return { valid: !problems.some((p) => p.severity === "error"), problems, flow };
+    const { flow, problems, readable } = checkFlow(yaml, daemon.flowCatalog);
+    return { valid: !problems.some((p) => p.severity === "error"), problems, flow, readable: readable ?? null, catalog: daemon.flowCatalog };
+  });
+
+  // One gesture of the canvas as an edit of the YAML text (ADR 0015, decision 5): the text comes back with only that change, and the
+  // canvas puts it in the editor. Nothing is stored; saving and publishing stay owner-only and go through their own routes.
+  const Edit = z.strictObject({
+    yaml: z.string().max(64 * 1024),
+    edit: z.discriminatedUnion("op", [
+      z.strictObject({ op: z.literal("set"), node: z.string().max(60), field: z.enum(["name", "when", "profile", "uses", "instructions", "until", "max_iterations"]), value: z.union([z.string().max(2000), z.number().int().positive(), z.null()]) }),
+      z.strictObject({ op: z.literal("move"), node: z.string().max(60), by: z.union([z.literal(-1), z.literal(1)]) }),
+      z.strictObject({ op: z.literal("add"), type: z.enum(["agent", "action", "human"]), after: z.string().max(60).nullable() }),
+      z.strictObject({ op: z.literal("remove"), node: z.string().max(60) }),
+    ]),
+  });
+  app.post("/api/flows/edit", async (req) => {
+    const body = Edit.parse(req.body);
+    const result = editFlow(body.yaml, body.edit);
+    if (!result.ok) throw new HttpError(422, "cannot_edit", result.error);
+    return { yaml: result.yaml, node: result.node ?? null };
   });
 
   // --- Flow Studio: the owner's Flows, drafts and versions (ADR 0015) ---
