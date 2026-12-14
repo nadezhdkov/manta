@@ -15,6 +15,7 @@ const Api = vi.hoisted(() => ({
   run: vi.fn(),
   runEvents: vi.fn(),
   startRun: vi.fn(),
+  attachPicture: vi.fn(),
   cancel: vi.fn(),
   pause: vi.fn(),
   resume: vi.fn(),
@@ -344,6 +345,37 @@ describe("choosing a flow on Home", () => {
     await w.find("form").trigger("submit");
     await flushPromises();
     expect(Api.startRun.mock.calls[1]![0]).toMatchObject({ flow: "review" });
+  });
+});
+
+describe("pictures on Home", () => {
+  it("uploads a chosen picture, shows it, sends its id with the run, and a refusal is shown", async () => {
+    Api.projects.mockResolvedValue([project]);
+    Api.runs.mockResolvedValue([]);
+    Api.flows.mockResolvedValue([]);
+    Api.startRun.mockResolvedValue(run());
+    Object.defineProperty(URL, "createObjectURL", { value: () => "blob:x", configurable: true });
+    Object.defineProperty(URL, "revokeObjectURL", { value: () => {}, configurable: true });
+    const router = routerFor(HomeView);
+    await router.push("/");
+    const w = mount(HomeView, { global: { plugins: [router] } });
+    await flushPromises();
+    const choose = async (name: string) => {
+      const input = w.find('input[type="file"]');
+      Object.defineProperty(input.element, "files", { value: [new File([new Uint8Array(8)], name, { type: "image/gif" })], configurable: true });
+      await input.trigger("change");
+      await flushPromises();
+    };
+    Api.attachPicture.mockRejectedValueOnce(new Error("only PNG, JPEG, GIF and WebP pictures can be attached"));
+    await choose("bad.gif");
+    expect(w.find('[role="alert"]').text()).toContain("only PNG");
+    Api.attachPicture.mockResolvedValueOnce({ id: "att_1", type: "gif", size: 8 });
+    await choose("ok.gif");
+    expect(w.findAll(".pic-list li")).toHaveLength(1);
+    await w.find("#prompt").setValue("like this");
+    await w.find("form").trigger("submit");
+    await flushPromises();
+    expect(Api.startRun.mock.calls[0]![0]).toMatchObject({ prompt: "like this", attachments: ["att_1"] });
   });
 });
 

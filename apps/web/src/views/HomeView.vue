@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { shrink } from "../lib/pictures.ts";
 import { Api, ApiError } from "../api/client.ts";
 import type { Project, Run } from "../api/types.ts";
 import StatusBadge from "../components/StatusBadge.vue";
@@ -80,13 +81,40 @@ async function loadFolder(): Promise<void> {
   }
 }
 
+// Pictures to go with the prompt (up to 4): uploaded as soon as they are chosen, shown as small previews.
+type Pic = { id: string; name: string; url: string };
+const pics = ref<Pic[]>([]);
+const picBusy = ref(false);
+async function addPictures(ev: Event): Promise<void> {
+  const input = ev.target as HTMLInputElement;
+  const files = [...(input.files ?? [])].slice(0, 4 - pics.value.length);
+  input.value = "";
+  if (!files.length) return;
+  picBusy.value = true;
+  startError.value = "";
+  try {
+    for (const f of files) {
+      const sent = await Api.attachPicture(await shrink(f));
+      pics.value.push({ id: sent.id, name: f.name, url: URL.createObjectURL(f) });
+    }
+  } catch (e) {
+    startError.value = e instanceof Error ? e.message : "could not attach the picture";
+  } finally {
+    picBusy.value = false;
+  }
+}
+function dropPicture(p: Pic): void {
+  URL.revokeObjectURL(p.url);
+  pics.value = pics.value.filter((x) => x.id !== p.id);
+}
+
 async function start(): Promise<void> {
   busy.value = true;
   startError.value = "";
   try {
     const limit = budget.value.trim() === "" ? undefined : Number(budget.value);
     if (limit !== undefined && !(limit >= 0)) throw new ApiError(0, "invalid", "the budget must be a number, zero or more");
-    const run = await Api.startRun({ project_id: projectId.value, prompt: prompt.value, ...(flowName.value !== "task" ? { flow: flowName.value } : {}), ...(limit !== undefined ? { budget: limit } : {}) });
+    const run = await Api.startRun({ project_id: projectId.value, prompt: prompt.value, ...(flowName.value !== "task" ? { flow: flowName.value } : {}), ...(limit !== undefined ? { budget: limit } : {}), ...(pics.value.length ? { attachments: pics.value.map((p) => p.id) } : {}) });
     await router.push({ name: "run", params: { runRef: run.name } });
   } catch (e) {
     startError.value = e instanceof Error ? e.message : "could not start the run";
@@ -132,8 +160,17 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
       </div>
       <label for="prompt" class="sr">What should the agent do?</label>
       <textarea id="prompt" v-model="prompt" rows="3" maxlength="100000" placeholder="What should the agent do? Add a --version flag to the CLI and a test for it"></textarea>
+      <div class="pictures">
+        <label v-if="pics.length < 4" class="button-like">
+          <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple class="sr" aria-label="Attach pictures" :disabled="picBusy" @change="addPictures" />
+          <span>{{ picBusy ? "Sending…" : "Attach a picture" }}</span>
+        </label>
+        <ul v-if="pics.length" class="pic-list" aria-label="Attached pictures">
+          <li v-for="p in pics" :key="p.id"><img :src="p.url" :alt="p.name" /><button type="button" :aria-label="'Remove ' + p.name" @click="dropPicture(p)">×</button></li>
+        </ul>
+      </div>
       <p v-if="startError" class="error" role="alert">{{ startError }}</p>
-      <button class="primary" type="submit" :disabled="!canStart">{{ busy ? "Starting…" : "Start run" }}</button>
+      <button class="primary" type="submit" :disabled="!canStart || picBusy">{{ busy ? "Starting…" : "Start run" }}</button>
     </form>
   </section>
 

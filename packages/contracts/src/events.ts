@@ -155,6 +155,8 @@ export const EventPayloads = {
     /** From `.manta/project.yaml` at the base commit, else the daemon's default. */
     autonomy_level: z.number().int().min(0).max(4).optional(),
     protected_paths: z.array(z.string()).optional(),
+    /** Pictures the owner attached (ADR 0020): paths inside the workspace, shown to the agent as data. */
+    attachments: z.array(z.string()).optional(),
   }),
   "run.status_changed": z.object({ from: RunStatus, to: RunStatus, reason: z.string().optional() }),
   "task.created": z.object({

@@ -129,7 +129,20 @@ export const Api = {
   saveDraft: (name: string, yaml: string, baseRevision: number) => api<StudioDraft>("PUT", `/api/studio/flows/${encodeURIComponent(name)}`, { yaml, base_revision: baseRevision }),
   discardDraft: (name: string, baseRevision: number) => api<{ ok: true }>("DELETE", `/api/studio/flows/${encodeURIComponent(name)}`, { base_revision: baseRevision }),
   publishFlow: (name: string, baseRevision: number) => api<{ name: string; version: number; problems: FlowCheck["problems"] }>("POST", `/api/studio/flows/${encodeURIComponent(name)}/publish`, { base_revision: baseRevision }),
-  startRun: (req: { project_id: string; prompt: string; budget?: number; adapter?: string; flow?: string }) => api<Run>("POST", "/api/runs", req),
+  /** Sends one picture (the raw bytes) to wait for a prompt; the daemon checks what it really is. */
+  attachPicture: async (pic: Blob): Promise<{ id: string; type: string; size: number }> => {
+    const token = tokenStore.get();
+    let res: Response;
+    try {
+      res = await fetch("/api/attachments", { method: "POST", headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), "content-type": pic.type }, body: pic });
+    } catch {
+      throw new ApiError(0, "network", "cannot reach the daemon");
+    }
+    const data = (await res.json().catch(() => ({}))) as { id?: string; type?: string; size?: number; error?: string; message?: string };
+    if (!res.ok || !data.id) throw new ApiError(res.status, data.error ?? "error", data.message ?? `upload failed (${res.status})`);
+    return { id: data.id, type: data.type ?? "", size: data.size ?? 0 };
+  },
+  startRun: (req: { project_id: string; prompt: string; budget?: number; adapter?: string; flow?: string; attachments?: string[] }) => api<Run>("POST", "/api/runs", req),
   chat: (workspaceId: string) => api<ChatTurn[]>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/chat`),
   sendChat: (workspaceId: string, message: string) => api<Run>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/chat`, { message }),
   pause: (ref: string) => api<Run>("POST", `/api/runs/${encodeURIComponent(ref)}/pause`),

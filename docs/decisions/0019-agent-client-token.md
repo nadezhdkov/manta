@@ -35,5 +35,5 @@ server either would make a prompt-injected agent act as the owner, and a client-
 ## Built
 
 `apps/mcp` with six tools (`list_projects`, `start_run`, `list_runs`, `get_run`, `list_pending_approvals`, `get_quota`); the Devices
-page can make an agent code. Tested against a real in-process daemon, including what the token cannot do. Not tried against a real
-MCP client such as Claude Code.
+page can make an agent code. Tested against a real in-process daemon, including what the token cannot do. Tried with Claude Code 2.1 on
+2026-12-14 (three read tools); other clients were not tried.

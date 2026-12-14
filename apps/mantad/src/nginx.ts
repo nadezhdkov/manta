@@ -201,6 +201,13 @@ ${typesBlock}  }
       proxy_read_timeout 15s;
     }
 
+    # A photo for a prompt (ADR 0020): the one call with a larger body; the daemon checks size, type and content again.
+    location = /api/attachments {
+      limit_except POST { deny all; }
+      client_max_body_size 6m;${authenticated}${proxy}
+      proxy_read_timeout 60s;
+    }
+
     location /api/ {${authenticated}${proxy}
       proxy_read_timeout 60s;
     }

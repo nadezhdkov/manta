@@ -16,6 +16,7 @@ import { registerFlowRoutes } from "./routes/flows.ts";
 import { registerCommitRoutes } from "./routes/commit.ts";
 import { registerInboxRoutes } from "./routes/inbox.ts";
 import { registerProjectRoutes } from "./routes/projects.ts";
+import { AttachmentError, MAX_ATTACHMENT_BYTES } from "./attachments.ts";
 import { DEVICE_TOKEN, hashToken, newDeviceToken } from "./pairing.ts";
 import { safeEqual } from "./token.ts";
 import { BrowseError, listDirectory, suggestRepos } from "./onboarding.ts";
@@ -46,6 +47,7 @@ const StartRun = z.strictObject({
   adapter: z.string().min(1).optional(),
   model: z.string().min(1).optional(),
   budget: z.number().nonnegative().optional(),
+  attachments: z.array(z.string().max(40)).max(4).optional(),
 });
 const Pair = z.strictObject({
   code: z.string().min(1).max(32),
@@ -131,6 +133,7 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof HttpError) return reply.code(err.status).send({ error: err.code, message: err.message });
     if (err instanceof z.ZodError) return reply.code(400).send({ error: "invalid_request", message: err.issues[0] ? `${err.issues[0].path.join(".") || "(body)"}: ${err.issues[0].message}` : "invalid request" });
+    if (err instanceof AttachmentError) return reply.code(err.code === "unknown_attachment" ? 404 : err.code === "too_large" ? 413 : 400).send({ error: err.code, message: err.message });
     if (err instanceof OrchestratorError) {
       const status = err.code.startsWith("unknown_") ? 404 : err.code === "policy_denied" ? 403 : err.code === "already_decided" || err.code === "invalid_state" ? 409 : 400;
       return reply.code(status).send({ error: err.code, message: err.message });
@@ -622,12 +625,28 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   app.get("/api/quota", async () => store.listQuota());
 
   // --- runs ---
+  // A picture for a prompt (ADR 0020): the raw bytes of one PNG, JPEG, GIF or WebP, checked by content here.
+  app.addContentTypeParser(/^image\/(png|jpeg|gif|webp)$/, { parseAs: "buffer", bodyLimit: MAX_ATTACHMENT_BYTES + 1024 }, (_req, body, done) => done(null, body));
+  app.post("/api/attachments", { bodyLimit: MAX_ATTACHMENT_BYTES + 1024 }, async (req, reply) => {
+    const decision = daemon.policy.decide(actorOf(req), "attachment.add", "picture", { autonomyLevel: 0 });
+    if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
+    if (!Buffer.isBuffer(req.body)) throw new HttpError(415, "unsupported_media_type", "send the picture's bytes with its image/* content type");
+    try {
+      return reply.code(201).send(daemon.attachments.add(req.body));
+    } catch (e) {
+      if (e instanceof AttachmentError) throw new HttpError(e.code === "too_large" ? 413 : 415, e.code, e.message);
+      throw e;
+    }
+  });
   app.get("/api/runs", async () => store.listRuns());
   app.post("/api/runs", async (req, reply) => {
     const body = StartRun.parse(req.body);
     // An agent client does not set its own spending: the project's default budget applies.
     if (actorOf(req).kind === "agent" && body.budget !== undefined) throw new HttpError(403, "policy_denied", "an agent client cannot set a run's budget");
-    const run = await orchestrator.startRun(body, actorOf(req));
+    if (actorOf(req).kind === "agent" && body.attachments?.length) throw new HttpError(403, "policy_denied", "an agent client cannot attach pictures");
+    const { attachments: ids, ...rest } = body;
+    const run = await orchestrator.startRun({ ...rest, ...(ids?.length ? { attachments: daemon.attachments.resolve(ids) } : {}) }, actorOf(req));
+    if (ids?.length) daemon.attachments.release(ids);
     daemon.driveInBackground(run.id);
     return reply.code(202).send(run);
   });

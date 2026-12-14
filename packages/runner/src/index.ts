@@ -11,3 +11,4 @@ export { changedFiles } from "./changes.ts";
 export { MAX_FILES, MAX_LINES_PER_FILE, parseUnifiedDiff, workspaceDiff, type DiffHunk, type DiffLine, type FileDiff, type WorkspaceDiff } from "./diff.ts";
 export { createEntry, deleteEntry, fileAtCommit, fileCommitPatch, fileHistory, listPaths, renameEntry, searchText, MAX_HITS, MAX_PATHS, type FileCommit, type SearchHit } from "./files.ts";
 export { FileError, MAX_EDIT_BYTES, MAX_LIST_ENTRIES, MAX_READ_BYTES, cleanPath, listDir, looksSecret, readText, writeText, type Entry, type FileErrorCode, type FileText, type Listing } from "./files.ts";
+export { ATTACHMENT_DIR, placeAttachments } from "./attachments.ts";
