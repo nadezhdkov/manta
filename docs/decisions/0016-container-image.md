@@ -1,6 +1,6 @@
 # 0016: Running Manta in a container
 
-Status: **accepted by the owner on 2026-12-14 for the image, option A for the agents and GHCR as the registry; built so far: `MANTA_BIND` (decision 1). The Dockerfile and the publishing workflow are not built.** The owner asked to run Manta through
+Status: **accepted by the owner on 2026-12-14 for the image, option A for the agents and GHCR as the registry; built so far: `MANTA_BIND` (decision 1) and the `Dockerfile` with `.dockerignore` (decisions 2 to 5, measured below). The publishing workflow (decision 6) is not built.** The owner asked to run Manta through
 Docker, so there is nothing to download and install, and to publish the image. The owner also chose to keep **only the Docker image** in the project: no `docker compose` file, no Docker Hub. This ADR is the design the first pull request
 would follow. It is checked against the code on `main` and against the [threat model](../architecture/threat-model.md); every
 number is left out until it is measured (skill `manta-docker`).
@@ -55,6 +55,26 @@ Five facts in the code decide the design:
 7. **Measured, not claimed.** The first pull request records the real image size, build time (cold and warm), context size and
    what each layer costs, and checks that the container starts, serves the UI, opens a terminal, runs `git` in a mounted
    project and runs as non-root. A size budget is set from that number, never before.
+
+## Measured (2026-12-14, `linux/amd64`, one machine, Docker 29.10.1)
+
+From real output of the first build, not estimates. Not measured: `linux/arm64`, other machines, a registry pull.
+
+- **Size.** The layers add up to about 1.14 GB (`docker history`; `du` of the filesystem says 1.1 GB); `docker images` and
+  `docker image inspect` report 1.6 GB for the same image, and the difference was **not investigated**. By layer: base Node image
+  and Debian about 248 MB, `git` + `nginx` + `tini` 109 MB, **the agent programs 725 MB** (`claude` 305 MB and `codex` 300 MB plus a
+  59 MB helper, native binaries from their packages, not reducible by us), production dependencies 62 MB, the app itself under 3 MB.
+  So about 63% of the image is the two agents (option A has this price).
+- **One saving found by measuring:** `node-pty` ships 58 MB of prebuilt macOS and Windows binaries that Linux never loads; the `prod`
+  stage deletes them (the dependencies layer went from 122 MB to 62 MB).
+- **Build time.** Cold (nothing cached, packages downloaded): 3 min 19 s. After changing one source file: 27 s. Build context: about 16 kB.
+- **Checked running** (a throwaway volume and a git repository, port published on loopback): reports `healthy`; runs as `node` (uid
+  1000); `/data` 700, `token` and `manta.db` 600 (the home was made private at start, as `fix/home-permissions` does); `/health` and the UI
+  answer without a token, `/api/projects` gives 401 without and 200 with the token; a request with an unknown `Host` gets its connection closed;
+  `docker port` shows `127.0.0.1` only; adding a project through the API works (so `git` works); `node-pty` opens a shell; `claude --version`
+  and `codex --version` run; `docker stop` takes 1.3 s and exits 0 after `SIGTERM`.
+- **Not checked:** a real agent run inside the container, a phone through `tailscale serve`, macOS or Windows file sharing, a run as another
+  uid, the image from a registry. No size budget is set: one number from one build is not yet a budget.
 
 ## Alternatives
 
