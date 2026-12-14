@@ -10,7 +10,8 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && pnpm --filter @manta/web typecheck",
     "test": "vitest run && pnpm --filter @manta/web test",
-    "web:build": "pnpm --filter @manta/web build"
+    "web:build": "pnpm --filter @manta/web build",
+    "manta": "node apps/cli/src/main.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",
