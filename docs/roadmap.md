@@ -141,7 +141,7 @@ already marks **Keep**, with a column for what the phone can do.
 | **SSH hosts** (Later, but in the charter's M4 criterion) | not started | - |
 | Add a project, pair a device, grant rights | done | **never** from a phone (a lost phone must not widen itself) |
 | Extensions in the editor | none (VS Code was dropped; an own system is an idea for later) | - |
-| CLI and MCP server (charter principle 4; MCP is Later in comparison.md) | no such app or package | - |
+| CLI and MCP server (charter principle 4; MCP is Later in comparison.md) | **CLI built** (`apps/cli`, [guide](guides/cli.md)): status, projects, runs, run (`--wait`), show, approvals, approve/reject, cancel, quota. MCP server not built | - |
 
 ### Order proposed, from the owner's goals
 

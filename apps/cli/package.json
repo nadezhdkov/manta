@@ -1,0 +1,16 @@
+{
+  "name": "@manta/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The manta command: a thin client of the daemon's Core API (architecture rule 1). No logic of its own.",
+  "bin": {
+    "manta": "./src/main.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@manta/contracts": "workspace:*"
+  }
+}
