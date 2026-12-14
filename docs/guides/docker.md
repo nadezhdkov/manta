@@ -36,6 +36,12 @@ docker exec manta node apps/mantad/src/launch.ts login
 
 prints a link that signs your browser in (it contains the token: do not share it).
 
+## The published image
+
+When the owner pushes a version tag (`vX.Y.Z`), a workflow builds the image and pushes it to `ghcr.io/nadezhdkov/manta` (tags `X.Y.Z`,
+`X.Y` and `sha-<commit>`; `linux/amd64` only). **That has not happened yet**, so today you build it yourself as above. The repository is
+private, so the package is private: `docker login ghcr.io` with a GitHub token that may read packages, then `docker pull`.
+
 ## Stop, update, remove
 
 `docker stop manta` (the daemon stops its agents and terminals on `SIGTERM`). To update: `docker build -t manta .` again, then
