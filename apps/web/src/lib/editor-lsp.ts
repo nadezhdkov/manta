@@ -18,7 +18,7 @@ export type LspClient = {
 };
 
 /** The two calls this needs from the API client; a test passes a stand-in. */
-export type LspApi = (workspaceId: string, body: { op: string; path: string; text?: string; line?: number; character?: number }) => Promise<any>;
+export type LspApi = (workspaceId: string, body: { op: string; path: string; text?: string; line?: number; character?: number }) => Promise<unknown>;
 
 /** Files the server understands, by name (the daemon checks again). */
 export const lspHandles = (path: string): boolean => /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i.test(path);
