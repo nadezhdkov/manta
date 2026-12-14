@@ -111,38 +111,50 @@ with the owner when the shell exists.
 
 ## M5 plan (proposed on 2026-12-14; **not agreed by the owner**)
 
-Exit criterion, from the [charter](../CHARTER.md): **daily use by the owner for a month without falling back to Navarch or Orca.** That is a
-test of use, not a list of features, so the plan starts from use and lets the owner's own friction decide the order.
+**What Manta is for, in the owner's words (2026-12-14):** bring what Navarch and Orca do into one place, so the owner depends on one program
+instead of several; be able to leave the desk (an emergency, an errand) and **run the work from the phone**, not depend on the computer; be easy
+to use; have a pleasant interface; good features. The charter's exit criterion for M5 (a month of daily use without falling back to Navarch or
+Orca) is how that is checked, not the goal itself. So the plan is a **parity matrix** over what [comparison.md](research/comparison.md)
+already marks **Keep**, with a column for what the phone can do.
 
-### What is known to be missing
+### The matrix (state checked in the code and documents on 2026-12-14)
 
-Checked in the code and the documents on 2026-12-14, so the owner does not have to rediscover it:
+"Phone" is what a paired phone may do **by default** according to the policy rules; "grant" means the owner can allow it per device at a computer
+([ADR 0008](decisions/0008-phone-files.md)); "never" means the rules deny it to a phone whatever the grant.
 
-| Gap | Evidence | Where it comes from |
+| Capability (comparison.md) | State | Phone |
 |---|---|---|
-| **GitHub: no issue inbox, no pull request from a run** | no code reads issues or opens a PR (the orchestrator's own header says so); the policy has a rule for `github.pr.create` that nothing executes; the built-in Flows are `chat`, `review`, `task`, and `task` says "No PR" | charter §1 (the flow ends in a draft PR); `comparison.md`: GitHub Inbox and "commit and PR drafts" are **Keep** |
-| **Team mode and remote hosts over SSH** | the M4 row says not started | charter M4 exit criterion (so M4 is **not** fully done) |
-| **The relay** | not started, optional, Tailscale stays the default | M3 row |
-| **CLI and MCP server** | no such app or package; only the web UI, the desktop window and `mantad` | charter principle 4 names them as clients of the Core API |
-| **Never used by the owner in practice** | M2 in the browser; Web Push on a real phone | M2 and M3 rows |
-| **Codex cannot work inside the container** | found by a real run, see [the Docker guide](guides/docker.md) | ADR 0016, open options |
+| Worktree per task, runs, Flows in YAML, approvals, autonomy 0-3, Policy Engine, event log | done (M1-M2) | starts, steers, pauses, stops and approves runs |
+| Flow Studio (write, check, dry-run, draw, publish) | done (M4) | **never** saves or publishes a Flow; reads |
+| Claude Code and Codex, terminal and chat | adapters, terminals and chat done; **Codex does not work in the container** ([guide](guides/docker.md)) | terminal: grant |
+| PTY terminals that survive reloads | done (M2) | grant; accessory key row built |
+| Diff review with notes sent back to the agent | done (M2) | yes |
+| **Commit, and a draft PR from a run** ("commit and PR drafts", Keep M2; the charter's flow ends here) | **not found in the code**; the policy has `github.pr.create` and nothing executes it | - |
+| **GitHub Inbox** (issues, triage; Keep) | **not built** | - |
+| Own editor (replaces Monaco and VS Code, [ADR 0013](decisions/0013-own-code-editor.md)) | built, with a phone viewer | edit text: grant; **never** create, move, delete files or use the language server |
+| Budgets and **quota waits** (Keep, M2) | budgets done; the adapters detect a rate limit and its retry time, but I found nothing in the orchestrator that waits and resumes | - |
+| Phone: PWA, Tailscale, Web Push, offline shell | built; **Web Push never run on a real phone** | - |
+| Phone: **own relay** (Keep, M3) | not started, optional | - |
+| Phone: **Live mode, dictation, attachments** (Keep, M3) | not found in the web code | - |
+| Chat and terminal on the same session; fork (fork is Later) | not checked | - |
+| **Team mode** with a lead; worker messages as a Flow node (Keep) | not started | - |
+| **SSH hosts** (Later, but in the charter's M4 criterion) | not started | - |
+| Add a project, pair a device, grant rights | done | **never** from a phone (a lost phone must not widen itself) |
+| Extensions in the editor | none (VS Code was dropped; an own system is an idea for later) | - |
+| CLI and MCP server (charter principle 4; MCP is Later in comparison.md) | no such app or package | - |
 
-### Proposal
+### Order proposed, from the owner's goals
 
-1. **Start using Manta for real work now, and keep a fallback log** (a short file, for example `docs/dogfood.md`, or the owner's own notes): each
-   time the owner opens Navarch or Orca instead of Manta, one line: what for, and what Manta lacked. This is the only way to know which gaps
-   above matter. The month of the exit criterion counts from a day the log starts being kept.
-2. **Build in the order the log asks for.** Before there is a log, the likeliest blocker is the first row (a run that ends in a draft pull
-   request, then the issue inbox), because it is where the charter's own flow ends and where Manta stops today. The policy side exists
-   (autonomy level 3, `github.pr.create`); what is missing is the GitHub credential from the OS keychain, a Flow node that opens the draft
-   PR, and the approval in front of it (architecture rules 3, 4, 7: nothing merges on its own).
-3. **Decide what leaves v1.0.** Team mode, SSH hosts, the relay, a CLI and an MCP server are each a large piece. Each either gets its own ADR
-   and a place in the plan, or is moved after 1.0 in the charter, honestly, so the exit criterion is about what the owner will use.
+1. **Finish the job from the phone (the emergency case).** Today a phone can start, steer and approve a run, but nothing ends it: there is no
+   commit and no draft PR, and no way to start from an issue. This is the first slice: **commit from the review, then a Flow node that opens a
+   draft PR** (GitHub credential from the OS keychain, the approval in front of it below autonomy 3; nothing merges on its own, architecture
+   rules 3, 4, 7), then the **GitHub Inbox**. It needs an ADR first (credentials, what the node may do).
+2. **Make runs survive real life:** quota waits (wait for the retry time and resume), and the first run of Web Push on a real phone.
+3. **Close the phone's blind spots by design, not by exception:** an owner-granted, time-limited "emergency" grant for what a phone never
+   does today (add a project, edit a Flow, create files). This changes ADR 0008's rule that those are never a phone's, so it is proposed
+   with its risk (a lost phone) and needs the owner's decision in an ADR.
+4. **Parity leftovers:** Live mode, dictation and attachments for the phone; team mode; SSH hosts; the relay; then the surfaces (CLI, MCP).
+5. **Polish, checked on a phone-sized screen:** every screen is looked at at 390 px with a real screenshot (the method used for the
+   images of 2026-12-14), because ease of use and a pleasant interface are goals, not a final coat.
 
-### Questions for the owner
-
-- Which Navarch or Orca features do you reach for most days? (This is the list the plan really needs.)
-- Are team mode and SSH hosts blockers for you, or can they wait past v1.0?
-- Do you want a CLI and an MCP server in v1.0, or is the web UI and the phone enough?
-- What counts as "falling back": opening Navarch or Orca for any reason, or only for work Manta should have done?
-- Is Codex inside the container wanted, or is running it on the host acceptable?
+Nothing here changes code, the charter or an ADR. The matrix marks "not checked" and "not found" where that is all that is known.
