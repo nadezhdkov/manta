@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { shrink } from "../lib/pictures.ts";
+import DictateButton from "../components/DictateButton.vue";
 import { Api, ApiError } from "../api/client.ts";
 import type { Project, Run } from "../api/types.ts";
 import StatusBadge from "../components/StatusBadge.vue";
@@ -161,6 +162,7 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
       <label for="prompt" class="sr">What should the agent do?</label>
       <textarea id="prompt" v-model="prompt" rows="3" maxlength="100000" placeholder="What should the agent do? Add a --version flag to the CLI and a test for it"></textarea>
       <div class="pictures">
+        <DictateButton v-model="prompt" />
         <label v-if="pics.length < 4" class="button-like">
           <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple class="sr" aria-label="Attach pictures" :disabled="picBusy" @change="addPictures" />
           <span>{{ picBusy ? "Sending…" : "Attach a picture" }}</span>

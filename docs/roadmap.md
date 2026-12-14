@@ -135,7 +135,7 @@ already marks **Keep**, with a column for what the phone can do.
 | Budgets and **quota waits** (Keep, M2) | budgets done; the adapters detect a rate limit and its retry time, but I found nothing in the orchestrator that waits and resumes | - |
 | Phone: PWA, Tailscale, Web Push, offline shell | built; **Web Push never run on a real phone** | - |
 | Phone: **own relay** (Keep, M3) | not started, optional | - |
-| Phone: **Live mode, dictation, attachments** (Keep, M3) | **attachments built** (pictures on a prompt, [ADR 0020](decisions/0020-picture-attachments.md)); **Live mode built** ([guide](guides/phone-terminal.md)); dictation not found in the web code | - |
+| Phone: **Live mode, dictation, attachments** (Keep, M3) | **attachments built** (pictures on a prompt, [ADR 0020](decisions/0020-picture-attachments.md)); **Live mode built** ([guide](guides/phone-terminal.md)); **dictation built** (a microphone on the prompt and the chat, [guide](guides/dictation.md)), not yet tried on a real phone | - |
 | Chat and terminal on the same session; fork (fork is Later) | not checked | - |
 | **Team mode** with a lead; worker messages as a Flow node (Keep) | not started | - |
 | **SSH hosts** (Later, but in the charter's M4 criterion) | not started | - |

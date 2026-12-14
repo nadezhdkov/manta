@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DictateButton from "./DictateButton.vue";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { Api } from "../api/client.ts";
 import type { ChatTurn } from "../api/types.ts";
@@ -71,6 +72,7 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
     </ol>
     <form class="chat-form" @submit.prevent="send">
       <label class="sr-only" for="chat-message">Message to the agent</label>
+      <DictateButton v-model="text" />
       <textarea id="chat-message" v-model="text" rows="2" maxlength="20000" placeholder="Message the agent" @keydown.enter.exact.prevent="send"></textarea>
       <button class="primary" type="submit" :disabled="sending || waiting || !text.trim()">Send</button>
     </form>
