@@ -20,6 +20,8 @@ type Row = Record<string, unknown>;
 /** A paired phone. The token is never stored, only its hash. */
 /** `terminal`, `edit`: what the owner let this phone do beyond the default, terminals and file edits (off by default). */
 /** A phone's notification subscription: where the push service delivers, and which events it wants. */
+export type FlowDraftRecord = { name: string; yaml: string; revision: number; updated_at: string };
+export type FlowVersionRecord = { name: string; version: number; yaml: string; published_at: string };
 export type PushSubRecord = { device_id: string; endpoint: string; p256dh: string; auth: string; approval: boolean; done: boolean; failed: boolean };
 export type DeviceRecord = { id: string; name: string; paired_at: string; revoked_at: string | null; terminal: boolean; edit: boolean };
 export type ProjectRecord = { id: string; name: string; repo: string | null; path: string; added_at: string; removed_at: string | null };
@@ -51,6 +53,7 @@ export type RunRecord = {
   setup_commands: string[];
   model: string | null;
   flow_name: string | null;
+  flow_version: number | null;
   autonomy_level: number | null;
   protected_paths: string[];
   created_at: string;
@@ -249,6 +252,36 @@ export class EventStore {
     return row ? toDevice(row) : undefined;
   }
 
+  // --- Flow Studio: the owner's Flows (ADR 0015) ---
+
+  getFlowDraft(name: string): FlowDraftRecord | undefined {
+    const row = this.db.prepare("SELECT name, yaml, revision, updated_at FROM flow_drafts WHERE name = ?").get(name);
+    return row ? toDraft(row) : undefined;
+  }
+
+  listFlowDrafts(): FlowDraftRecord[] {
+    return this.db.prepare("SELECT name, yaml, revision, updated_at FROM flow_drafts ORDER BY name").all().map(toDraft);
+  }
+
+  /** The published versions of one Flow, oldest first (without the text). */
+  listFlowVersions(name: string): { version: number; published_at: string }[] {
+    return this.db.prepare("SELECT version, published_at FROM flow_versions WHERE name = ? ORDER BY version").all(name).map((r) => ({ version: Number(r.version), published_at: String(r.published_at) }));
+  }
+
+  /** One version of a Flow, or the latest when `version` is not given. */
+  getFlowVersion(name: string, version?: number): FlowVersionRecord | undefined {
+    const row = version === undefined
+      ? this.db.prepare("SELECT name, version, yaml, published_at FROM flow_versions WHERE name = ? ORDER BY version DESC LIMIT 1").get(name)
+      : this.db.prepare("SELECT name, version, yaml, published_at FROM flow_versions WHERE name = ? AND version = ?").get(name, version);
+    return row ? { name: String(row.name), version: Number(row.version), yaml: String(row.yaml), published_at: String(row.published_at) } : undefined;
+  }
+
+  /** The latest version of every published Flow. */
+  listPublishedFlows(): FlowVersionRecord[] {
+    return this.db.prepare("SELECT f.name, f.version, f.yaml, f.published_at FROM flow_versions f WHERE f.version = (SELECT MAX(version) FROM flow_versions WHERE name = f.name) ORDER BY f.name").all()
+      .map((row) => ({ name: String(row.name), version: Number(row.version), yaml: String(row.yaml), published_at: String(row.published_at) }));
+  }
+
   getPushSub(deviceId: string): PushSubRecord | undefined {
     const row = this.db.prepare("SELECT device_id, endpoint, p256dh, auth, approval, done, failed FROM push_subs WHERE device_id = ?").get(deviceId);
     return row ? toPushSub(row) : undefined;
@@ -411,6 +444,8 @@ const toWorkspace = (r: Row): WorkspaceRecord => ({
   deleted_at: str(r.deleted_at),
 });
 
+const toDraft = (r: Row): FlowDraftRecord => ({ name: String(r.name), yaml: String(r.yaml), revision: Number(r.revision), updated_at: String(r.updated_at) });
+
 const toRun = (r: Row): RunRecord => ({
   id: String(r.id),
   name: String(r.name),
@@ -426,6 +461,7 @@ const toRun = (r: Row): RunRecord => ({
   setup_commands: json(r.setup_commands),
   model: str(r.model),
   flow_name: str(r.flow_name),
+  flow_version: r.flow_version === null || r.flow_version === undefined ? null : Number(r.flow_version),
   autonomy_level: r.autonomy_level === null ? null : Number(r.autonomy_level),
   protected_paths: json(r.protected_paths),
   created_at: String(r.created_at),

@@ -106,6 +106,11 @@ export const EventPayloads = {
   /** A phone paired. Only the SHA-256 of its token is recorded: the token itself is shown once, to the phone. */
   "device.paired": z.object({ device_id: z.string(), name: z.string(), token_hash: z.string().regex(/^[0-9a-f]{64}$/) }),
   "device.revoked": z.object({ device_id: z.string() }),
+  /** Flow Studio (ADR 0015): the owner saved the draft of a Flow they write; `revision` counts saves of this draft (1, 2, ...). */
+  "flow.draft_saved": z.object({ name: z.string(), yaml: z.string(), revision: z.number().int().positive() }),
+  "flow.draft_discarded": z.object({ name: z.string() }),
+  /** A draft became an immutable version (1, 2, ...) that new runs use; the draft is gone. */
+  "flow.published": z.object({ name: z.string(), version: z.number().int().positive(), yaml: z.string() }),
   /**
    * A paired phone turned on notifications, or changed which ones (opt-in, ADR 0012). The endpoint and keys are the push
    * service's address for this phone: needed to rebuild the projection, useless without the daemon's VAPID private key,
@@ -140,6 +145,8 @@ export const EventPayloads = {
     model: z.string().optional(),
     /** The Flow this run executes (the flow engine arrives in M1 #4). */
     flow_name: z.string().optional(),
+    /** The published version of an owner's Flow (Flow Studio, ADR 0015); absent for a built-in Flow. */
+    flow_version: z.number().int().positive().optional(),
     /** From `.manta/project.yaml` at the base commit, else the daemon's default. */
     autonomy_level: z.number().int().min(0).max(4).optional(),
     protected_paths: z.array(z.string()).optional(),
