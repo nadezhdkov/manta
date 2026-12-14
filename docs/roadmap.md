@@ -148,7 +148,7 @@ already marks **Keep**, with a column for what the phone can do.
 1. **Finish the job from the phone (the emergency case).** Today a phone can start, steer and approve a run, but nothing ends it: there is no
    commit and no draft PR, and no way to start from an issue. This is the first slice: **commit from the review, then a Flow node that opens a
    draft PR** (GitHub credential from the OS keychain, the approval in front of it below autonomy 3; nothing merges on its own, architecture
-   rules 3, 4, 7), then the **GitHub Inbox**. It needs an ADR first (credentials, what the node may do).
+   rules 3, 4, 7), then the **GitHub Inbox**. The ADR is written and **proposed, not agreed**: [0018](decisions/0018-commit-and-draft-pr.md).
 2. **Make runs survive real life:** quota waits (wait for the retry time and resume), and the first run of Web Push on a real phone.
 3. **Close the phone's blind spots by design, not by exception:** an owner-granted, time-limited "emergency" grant for what a phone never
    does today (add a project, edit a Flow, create files). This changes ADR 0008's rule that those are never a phone's, so it is proposed
