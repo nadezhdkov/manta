@@ -1,6 +1,6 @@
 # 0016: Running Manta in a container
 
-Status: **accepted by the owner on 2026-12-14 for the image, option A for the agents and GHCR as the registry; built so far: `MANTA_BIND` (decision 1) and the `Dockerfile` with `.dockerignore` (decisions 2 to 5, measured below). The publishing workflow (decision 6) is not built.** The owner asked to run Manta through
+Status: **accepted by the owner on 2026-12-14 for the image, option A for the agents and GHCR as the registry; built so far: `MANTA_BIND` (decision 1) and the `Dockerfile` with `.dockerignore` (decisions 2 to 5, measured below). The publishing workflow (decision 6) is written (`.github/workflows/docker.yml`); its publish job has never run.** The owner asked to run Manta through
 Docker, so there is nothing to download and install, and to publish the image. The owner also chose to keep **only the Docker image** in the project: no `docker compose` file, no Docker Hub. This ADR is the design the first pull request
 would follow. It is checked against the code on `main` and against the [threat model](../architecture/threat-model.md); every
 number is left out until it is measured (skill `manta-docker`).
@@ -55,6 +55,19 @@ Five facts in the code decide the design:
 7. **Measured, not claimed.** The first pull request records the real image size, build time (cold and warm), context size and
    what each layer costs, and checks that the container starts, serves the UI, opens a terminal, runs `git` in a mounted
    project and runs as non-root. A size budget is set from that number, never before.
+
+## The publishing workflow (written 2026-12-14, `ci/docker-ghcr`)
+
+`.github/workflows/docker.yml`, approved by the owner. Two jobs. **`smoke`** (a pull request that touches `Dockerfile`, `.dockerignore`,
+`pnpm-lock.yaml` or the workflow; every merge into `main`; a version tag): builds the image, starts it with the port published on
+loopback, waits for `healthy`, and checks that it is not root, that `/api/projects` gives 401 without a token, that `/data` is 700 and
+the token 600, and that `git`, `claude` and `codex` run. **`publish`** (only a pushed tag `vX.Y.Z`, after `smoke` passes): refuses a
+commit that is not on `main`, logs in to GHCR with the workflow's own `GITHUB_TOKEN`, and pushes `ghcr.io/<owner>/manta` tagged
+`X.Y.Z`, `X.Y` and `sha-<commit>` (never `latest`), `linux/amd64` only, with provenance and an SBOM. Nothing publishes on a merge;
+the owner creates the tag. The actions are pinned by commit SHA like the existing workflows.
+
+Not checked: the `publish` job (it needs a real tag, and the repository is **private**, so the package will be private and a pull needs a
+login with a token that may read packages); arm64 is left out because it was never built or run.
 
 ## Measured (2026-12-14, `linux/amd64`, one machine, Docker 29.10.1)
 
