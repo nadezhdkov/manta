@@ -76,6 +76,8 @@ export type TaskRecord = {
   summary: string | null;
   error: string | null;
   not_before: string | null;
+  /** How many times the task waited for a plan limit to reset. */
+  rate_limit_waits: number;
   iteration: number;
   stage: string | null;
   uses: string | null;
@@ -508,6 +510,7 @@ const toTask = (r: Row): TaskRecord => ({
   summary: str(r.summary),
   error: str(r.error),
   not_before: str(r.not_before),
+  rate_limit_waits: Number(r.rate_limit_waits ?? 0),
   iteration: Number(r.iteration),
   stage: str(r.stage),
   uses: str(r.uses),

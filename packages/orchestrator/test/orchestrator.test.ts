@@ -52,7 +52,7 @@ function fakeAdapter(handler: Handler, cancel: (id: string) => Promise<void> = a
   };
 }
 
-function setup(handler: Handler, repoPath = repo(), opts: { cancel?: (id: string) => Promise<void>; autonomy?: number; extraFlows?: Array<[string, typeof flow]> } = {}) {
+function setup(handler: Handler, repoPath = repo(), opts: { cancel?: (id: string) => Promise<void>; quotaWait?: { marginMs?: number; maxMs?: number; maxWaits?: number }; autonomy?: number; extraFlows?: Array<[string, typeof flow]> } = {}) {
   const store = new EventStore(":memory:");
   const { adapter, contexts } = fakeAdapter(handler, opts.cancel);
   const policy = new PolicyEngine();
@@ -66,6 +66,7 @@ function setup(handler: Handler, repoPath = repo(), opts: { cancel?: (id: string
       defaultAdapter: "fake",
       home: mkdtempSync(join(tmpdir(), "manta-orch-home-")),
       verifyTimeoutMs: 10_000,
+      ...(opts.quotaWait ? { quotaWait: opts.quotaWait } : {}),
       ...(opts.autonomy !== undefined ? { defaultAutonomy: opts.autonomy } : {}),
     });
   store.append([{ type: "project.added", run_id: null, task_id: null, actor: user, payload: { project_id: "prj_1", name: "demo", repo: null, path: repoPath } }]);
@@ -175,6 +176,43 @@ describe("a run of the task Flow", () => {
     expect(store.getRun(run.id)?.status).toBe("done");
     expect(contexts.map((c) => [c.attempt, c.resumeToken])).toEqual([[1, undefined], [2, "sess-1"]]);
     expect(store.tasksOfRun(run.id)[0]).toMatchObject({ status: "succeeded", attempt: 2 });
+  });
+
+  it("waits for the plan limit to reset, then runs the task again and finishes the run", async () => {
+    const limited = (ms: number): TaskResult => ({ ...ok, status: "failed", error: { kind: "rate_limited", message: "limit reached", retry_at: new Date(Date.now() + ms).toISOString() } });
+    const { store, orch, contexts } = setup((ctx, io, call) => (call === 1 ? limited(400) : writesOk(ctx, io, call)), repo(), { quotaWait: { marginMs: 0 } });
+    const run = await orch.startRun(request, user);
+    const started = Date.now();
+    await orch.drive(run.id);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(350); // it really waited
+    expect(contexts).toHaveLength(2);
+    expect(store.getRun(run.id)?.status).toBe("done");
+    expect(store.tasksOfRun(run.id)[0]).toMatchObject({ status: "succeeded", rate_limit_waits: 1 });
+    const waiting = store.events({ runId: run.id }).find((e) => e.type === "task.status_changed" && (e.payload as { not_before?: string }).not_before);
+    expect((waiting!.payload as { reason: string }).reason).toContain("waiting for it to reset");
+  });
+
+  it("does not wait for a reset further away than the limit, or more than the allowed number of times", async () => {
+    const far = setup(() => ({ ...ok, status: "failed", error: { kind: "rate_limited", message: "weekly limit", retry_at: new Date(Date.now() + 5 * 86_400_000).toISOString() } }));
+    const r1 = await far.orch.startRun(request, user);
+    await far.orch.drive(r1.id);
+    expect(far.contexts).toHaveLength(1);
+    expect(far.store.getRun(r1.id)?.status).toBe("failed");
+    const again = setup(() => ({ ...ok, status: "failed", error: { kind: "rate_limited", message: "limit", retry_at: new Date(Date.now() + 50).toISOString() } }), repo(), { quotaWait: { marginMs: 0, maxWaits: 2 } });
+    const r2 = await again.orch.startRun(request, user);
+    await again.orch.drive(r2.id);
+    expect(again.contexts).toHaveLength(3); // the first try and two waits, then it gives up
+    expect(again.store.getRun(r2.id)?.status).toBe("failed");
+  });
+
+  it("stops waiting at once when the run is cancelled", async () => {
+    const { store, orch } = setup(() => ({ ...ok, status: "failed", error: { kind: "rate_limited", message: "limit", retry_at: new Date(Date.now() + 60_000).toISOString() } }));
+    const run = await orch.startRun(request, user);
+    const driving = orch.drive(run.id);
+    await new Promise((r) => setTimeout(r, 400));
+    await orch.cancel(run.id, user);
+    await driving;
+    expect(store.getRun(run.id)?.status).toBe("cancelled");
   });
 
   it("does not retry a fatal failure, and fails the run", async () => {
