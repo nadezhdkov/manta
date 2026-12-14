@@ -108,3 +108,41 @@ requests with the owner merging between them. Proposed order; nothing here is do
 
 After R6 the rest of M3 (Web Push, offline shell, the phone code viewer, the relay) continues; ADR 0010 and ADR 0011 are decided
 with the owner when the shell exists.
+
+## M5 plan (proposed on 2026-12-14; **not agreed by the owner**)
+
+Exit criterion, from the [charter](../CHARTER.md): **daily use by the owner for a month without falling back to Navarch or Orca.** That is a
+test of use, not a list of features, so the plan starts from use and lets the owner's own friction decide the order.
+
+### What is known to be missing
+
+Checked in the code and the documents on 2026-12-14, so the owner does not have to rediscover it:
+
+| Gap | Evidence | Where it comes from |
+|---|---|---|
+| **GitHub: no issue inbox, no pull request from a run** | no code reads issues or opens a PR (the orchestrator's own header says so); the policy has a rule for `github.pr.create` that nothing executes; the built-in Flows are `chat`, `review`, `task`, and `task` says "No PR" | charter §1 (the flow ends in a draft PR); `comparison.md`: GitHub Inbox and "commit and PR drafts" are **Keep** |
+| **Team mode and remote hosts over SSH** | the M4 row says not started | charter M4 exit criterion (so M4 is **not** fully done) |
+| **The relay** | not started, optional, Tailscale stays the default | M3 row |
+| **CLI and MCP server** | no such app or package; only the web UI, the desktop window and `mantad` | charter principle 4 names them as clients of the Core API |
+| **Never used by the owner in practice** | M2 in the browser; Web Push on a real phone | M2 and M3 rows |
+| **Codex cannot work inside the container** | found by a real run, see [the Docker guide](guides/docker.md) | ADR 0016, open options |
+
+### Proposal
+
+1. **Start using Manta for real work now, and keep a fallback log** (a short file, for example `docs/dogfood.md`, or the owner's own notes): each
+   time the owner opens Navarch or Orca instead of Manta, one line: what for, and what Manta lacked. This is the only way to know which gaps
+   above matter. The month of the exit criterion counts from a day the log starts being kept.
+2. **Build in the order the log asks for.** Before there is a log, the likeliest blocker is the first row (a run that ends in a draft pull
+   request, then the issue inbox), because it is where the charter's own flow ends and where Manta stops today. The policy side exists
+   (autonomy level 3, `github.pr.create`); what is missing is the GitHub credential from the OS keychain, a Flow node that opens the draft
+   PR, and the approval in front of it (architecture rules 3, 4, 7: nothing merges on its own).
+3. **Decide what leaves v1.0.** Team mode, SSH hosts, the relay, a CLI and an MCP server are each a large piece. Each either gets its own ADR
+   and a place in the plan, or is moved after 1.0 in the charter, honestly, so the exit criterion is about what the owner will use.
+
+### Questions for the owner
+
+- Which Navarch or Orca features do you reach for most days? (This is the list the plan really needs.)
+- Are team mode and SSH hosts blockers for you, or can they wait past v1.0?
+- Do you want a CLI and an MCP server in v1.0, or is the web UI and the phone enough?
+- What counts as "falling back": opening Navarch or Orca for any reason, or only for work Manta should have done?
+- Is Codex inside the container wanted, or is running it on the host acceptable?
