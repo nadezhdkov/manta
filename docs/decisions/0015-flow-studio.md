@@ -1,6 +1,6 @@
 # 0015: Flow Studio: Flows the owner writes, stored in the event log
 
-Status: **accepted by the owner on 2026-12-14 (Navarch's design); steps 1, 2 and 3 built, and the dry run of step 4; the canvas is not.** The owner asked to go on with M4 and with Flow Studio but did not
+Status: **accepted by the owner on 2026-12-14 (Navarch's design); all four steps built (the canvas in its first form: see step 4).** The owner asked to go on with M4 and with Flow Studio but did not
 choose this design. It follows Navarch's ADR 0033 (`../manta-refs/nav/docs/adr/0033-flow-studio.md`) because it fits
 architecture rules 1 and 2; it can be changed. Nothing here is released.
 
@@ -28,7 +28,8 @@ and run it. The `human` node ([ADR 0014](0014-human-node.md)) is the first node 
    built-in Flow is looked up first, so it shadows an owner's Flow of the same name. `GET /api/flows` lists both, with
    `source` and `version`. **Built (step 2).**
 5. **Lossless editing**: the canvas edits the YAML document (the `yaml` library's `Document`, already a dependency of
-   `flow-engine`), never re-serializes from an object, so what a gesture did not touch stays byte for byte. **Not built.**
+   `flow-engine`), never re-serializes from an object, so what a gesture did not touch stays byte for byte. **Built (step 4):** `editFlow` in
+   `packages/flow-engine` does it and `POST /api/flows/edit` serves it, so the web page holds no editing logic (architecture rule 1).
 6. **Only the owner at a computer edits Flows** (`flow.save`, `flow.publish`): never a phone, an agent or the daemon. A Flow
    cannot raise privileges: it names known profiles and adapters, and the Policy Engine decides every step by its own rules
    whatever the Flow says. A draft's revision guards against two tabs overwriting each other (409); the projection refuses an out-of-order revision
@@ -45,7 +46,13 @@ and run it. The `human` node ([ADR 0014](0014-human-node.md)) is the first node 
    the daemon then listing the Flow for runs. Not checked: a phone, other browsers, an invalid draft in the browser, two tabs.
 4. The dry run (done: `simulateFlow` in `packages/flow-engine` feeds the engine's own `next()` synthetic tasks that finish at once;
    `POST /api/flows/simulate`; a panel under the editor where the owner chooses params and how often a check fails; it cannot know what an
-   agent writes or whether a real check would pass) and the canvas (draw the chain, edit the properties through the YAML document; **not built**).
+   agent writes or whether a real check would pass) and the canvas (done, first form): the chain drawn left to right with a loop as a box around its body, a step selected to edit its
+   name, profile, action, instructions, `when`, and a loop's limit and `until`, and to add (agent, check, human step), move or remove
+   steps. Each gesture is one `FlowEdit` sent to the daemon, which returns the YAML text with only that change (changing a property
+   changes one line; adding and then removing a step gives the same text back); the page puts the text in the editor and checks it. A step the
+   checker has a problem with is outlined, and the text always stays the source of truth: the picture is read from the last text that could
+   be read. Checked in a headless Chromium on 2026-12-14. **Not built:** dragging cards, drawing a new arrow, parallel branches (no such node
+   yet), editing a node's `inputs`/`with`/`show` or params from the canvas (they stay text), a view for a phone (it only reads).
 
 ## Not decided here
 

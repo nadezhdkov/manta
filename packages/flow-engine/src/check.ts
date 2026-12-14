@@ -13,7 +13,12 @@ export type FlowCatalog = {
   adapters?: readonly string[];
 };
 
-export type FlowCheck = { flow: FlowDefinition | null; problems: FlowProblem[] };
+export type FlowCheck = {
+  flow: FlowDefinition | null;
+  problems: FlowProblem[];
+  /** The Flow as written when it has the right shape, even if it has problems a run could not live with (an unknown action, a missing node): enough to draw it. */
+  readable?: FlowDefinition;
+};
 
 type Path = (string | number)[];
 
@@ -58,7 +63,7 @@ export function checkFlow(text: string, catalog: FlowCatalog = {}): FlowCheck {
     const path = at.path ?? (at.node ? nodePath(flow, at.node) : undefined);
     problems.push({ severity, message, ...(at.node ? { node: at.node } : {}), ...(path ? { path, line: lineOf(path) } : {}) });
   });
-  return { flow: problems.some((p) => p.severity === "error") ? null : flow, problems };
+  return { flow: problems.some((p) => p.severity === "error") ? null : flow, problems, readable: flow };
 }
 
 type Report = (severity: FlowProblem["severity"], message: string, at?: { node?: string; path?: Path }) => void;

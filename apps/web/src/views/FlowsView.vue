@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { Api, ApiError } from "../api/client.ts";
-import type { FlowDef, FlowListItem, FlowProblem, Simulation, StudioListItem } from "../api/types.ts";
+import type { FlowCatalog, FlowDef, FlowEdit, FlowListItem, FlowProblem, Simulation, StudioListItem } from "../api/types.ts";
+import FlowCanvas from "../components/FlowCanvas.vue";
 import CodeEditor from "../components/CodeEditor.vue";
 import { nameProblem, renamed } from "../lib/flow-studio.ts";
 import { session } from "../state.ts";
@@ -38,6 +39,10 @@ const reveal = ref<{ path: string; line: number; n: number } | undefined>();
 
 // Dry run (ADR 0015): the engine's own steps with no agent. Only what is chosen here is simulated: whether a check passes.
 const parsed = ref<FlowDef | null>(null);
+// The canvas draws only what the last check could read: it never keeps a picture of text that no longer parses.
+const picture = ref<FlowDef | null>(null);
+const catalog = ref<FlowCatalog>({});
+const selected = ref("");
 const simParams = reactive<Record<string, number | string | boolean>>({});
 /** Per check node: how many of its first runs fail (0 = passes at once); `never` = it never passes. */
 const failFirst = reactive<Record<string, number>>({});
@@ -98,6 +103,8 @@ function show(next: Open, yaml: string, rev: number, draft: boolean): void {
   problems.value = [];
   checked.value = false;
   parsed.value = null;
+  picture.value = null;
+  selected.value = "";
   sim.value = null;
   for (const k of Object.keys(simParams)) delete simParams[k];
   void check();
@@ -147,6 +154,9 @@ async function check(): Promise<void> {
     if (mine !== sequence) return;
     problems.value = result.problems;
     checked.value = true;
+    picture.value = result.flow ?? result.readable ?? null;
+    if (result.catalog) catalog.value = result.catalog;
+    if (selected.value && !(picture.value?.nodes ?? []).some((n) => n.id === selected.value || n.body?.some((b) => b.id === selected.value))) selected.value = "";
     if (result.flow) {
       parsed.value = result.flow;
       for (const [name, p] of Object.entries(result.flow.params)) if (!(name in simParams) && p.default !== undefined) simParams[name] = p.default as number | string | boolean;
@@ -163,6 +173,20 @@ watch(text, () => {
   timer = setTimeout(() => void check(), 400);
 });
 onBeforeUnmount(() => clearTimeout(timer));
+
+/** A gesture on the canvas: the daemon edits the text, the text goes into the editor and is checked at once. */
+async function edit(e: FlowEdit): Promise<void> {
+  if (readonly.value) return;
+  await run(async () => {
+    const out = await Api.editFlow(text.value, e);
+    text.value = out.yaml;
+    if (out.node) selected.value = out.node;
+    else if (e.op === "remove") selected.value = "";
+    clearTimeout(timer);
+    await check();
+  }, "could not change the Flow");
+}
+const revealLine = (line: number): void => void (reveal.value = { path: "flow.yaml", line, n: (reveal.value?.n ?? 0) + 1 });
 
 function goTo(p: FlowProblem): void {
   if (p.line) reveal.value = { path: "flow.yaml", line: p.line, n: (reveal.value?.n ?? 0) + 1 };
@@ -293,6 +317,10 @@ onMounted(() => void load());
         </div>
         <p v-if="stale" class="error" role="alert">This draft changed somewhere else (another tab). <button type="button" @click="reload">Reload it</button> (your unsaved text here is lost).</p>
         <p v-if="notice" class="muted" role="status">{{ notice }}</p>
+        <div class="canvas-box">
+          <FlowCanvas v-if="picture" :flow="picture" :problems="problems" :catalog="catalog" :selected="selected" :readonly="readonly" :busy="busy" @select="selected = $event" @edit="edit" @reveal="revealLine" />
+          <p v-else class="muted small">{{ checked ? "The picture appears when the text below can be read: fix the problems first." : "Checking…" }}</p>
+        </div>
         <div class="editor-box">
           <CodeEditor v-model="text" path="flow.yaml" :readonly="readonly" :reveal="reveal" label="Flow YAML" />
         </div>
@@ -345,6 +373,7 @@ onMounted(() => void load());
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.5rem 0; }
 .actions .danger { margin-top: 0; }
 .editor-box { height: 28rem; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.canvas-box { margin: 0.5rem 0; }
 .dry { margin-top: 0.75rem; }
 .dry-controls { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; align-items: flex-end; margin: 0.5rem 0 0.75rem; }
 .check-node { display: flex; gap: 0.75rem; align-items: flex-end; }
