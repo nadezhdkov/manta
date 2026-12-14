@@ -189,6 +189,14 @@ export const EventPayloads = {
     outputs: z.record(z.string(), z.unknown()).optional(),
   }),
   "model.call.completed": UsageRecord,
+  /** What the agent's own tool reported about its plan limit (a window such as "5h"), as of this moment. Not a credential, not a bill. */
+  "agent.quota": z.object({
+    adapter: z.string(),
+    window: z.string().max(40),
+    utilization: z.number().optional(),
+    resets_at: z.string().optional(),
+    exhausted: z.boolean().optional(),
+  }),
   "approval.requested": z.object({
     approval_id: z.string(),
     action: z.string(),

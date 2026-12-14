@@ -219,6 +219,14 @@ export function applyEvent(db: DatabaseSync, event: MantaEvent): void {
       db.prepare("UPDATE approvals SET status = ?, decision_reason = ?, choice = ?, decided_at = ? WHERE id = ?").run(p.decision, p.reason ?? null, p.choice ?? null, ts, p.approval_id);
       return;
     }
+    case "agent.quota": {
+      const p = payloadOf<"agent.quota">(event);
+      db.prepare(
+        `INSERT INTO agent_quota (adapter, window, utilization, resets_at, exhausted, seen_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(adapter, window) DO UPDATE SET utilization = excluded.utilization, resets_at = excluded.resets_at, exhausted = excluded.exhausted, seen_at = excluded.seen_at`,
+      ).run(p.adapter, p.window, p.utilization ?? null, p.resets_at ?? null, p.exhausted ? 1 : 0, ts);
+      return;
+    }
     case "device.pairing_opened":
       return; // audit only
     case "device.paired": {

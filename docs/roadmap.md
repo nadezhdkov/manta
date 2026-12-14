@@ -150,6 +150,7 @@ already marks **Keep**, with a column for what the phone can do.
    draft PR** (GitHub credential from the OS keychain, the approval in front of it below autonomy 3; nothing merges on its own, architecture
    rules 3, 4, 7), then the **GitHub Inbox**. The ADR is written and **proposed, not agreed**: [0018](decisions/0018-commit-and-draft-pr.md).
 2. **Make runs survive real life:** quota waits (wait for the retry time and resume), and the first run of Web Push on a real phone.
+   Built so far: a **plan-limit bar** (event `agent.quota`, `GET /api/quota`): each agent's own report of its limit (percent used, time to reset) per window, in a bar under the work on a computer and on Overview on a phone. It is only as fresh as the last run that reported it (shown as such). Manta does not read the agents' login files to ask the providers directly; that would be a decision for the owner (architecture rule 4).
 3. **Close the phone's blind spots by design, not by exception:** an owner-granted, time-limited "emergency" grant for what a phone never
    does today (add a project, edit a Flow, create files). This changes ADR 0008's rule that those are never a phone's, so it is proposed
    with its risk (a lost phone) and needs the owner's decision in an ADR.

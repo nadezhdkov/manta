@@ -72,6 +72,7 @@ export class AgentRuntime {
     // The adapter can only kill a process it started; a cancel that arrives while it is starting reaches it here.
     const stop = () => void adapter.cancel(spec.taskId);
 
+    const seen = new Map<string, string>();
     let result: TaskResult;
     try {
       const running = adapter.run(
@@ -98,7 +99,15 @@ export class AgentRuntime {
             } else if (event.kind === "resume_token") {
               publish({ type: "task.resume_token", payload: { adapter: adapter.id, token: event.token } });
             }
-            // `quota` and `subagent` have no Manta event yet; they are observed by the adapter only.
+            else if (event.kind === "quota") {
+              // Agents repeat the same reading many times a run: record it when it changes.
+              const key = `${event.window}|${event.utilization === undefined ? "" : Math.round(event.utilization)}|${event.resetsAt ?? ""}|${event.exhausted ? 1 : 0}`;
+              if (seen.get(event.window) !== key) {
+                seen.set(event.window, key);
+                publish({ type: "agent.quota", payload: { adapter: adapter.id, window: event.window, ...(event.utilization === undefined ? {} : { utilization: event.utilization }), ...(event.resetsAt ? { resets_at: event.resetsAt } : {}), ...(event.exhausted ? { exhausted: true } : {}) } });
+              }
+            }
+            // `subagent` has no Manta event yet; it is observed by the adapter only.
           },
         },
       );

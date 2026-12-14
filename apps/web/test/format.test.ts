@@ -76,3 +76,23 @@ describe("describeEvent", () => {
     expect(describeEvent(event("something.new", {}))).toBe("something.new");
   });
 });
+
+import { groupQuota, untilReset } from "../src/lib/quota.ts";
+describe("plan limits", () => {
+  const now = Date.parse("2026-12-14T12:00:00Z");
+  it("formats the time to a reset, and nothing for a missing or past one", () => {
+    expect(untilReset("2026-12-14T13:01:30Z", now)).toBe("1h 1m");
+    expect(untilReset("2026-12-14T12:12:00Z", now)).toBe("12m");
+    expect(untilReset("2026-12-19T21:00:00Z", now)).toBe("5d 9h");
+    expect(untilReset("2026-12-14T11:00:00Z", now)).toBeNull();
+    expect(untilReset(null, now)).toBeNull();
+  });
+  it("groups by agent, rounds, and marks a window whose reset has passed as stale", () => {
+    const row = (adapter: string, window: string, utilization: number | null, resets_at: string | null, exhausted = false) => ({ adapter, window, utilization, resets_at, exhausted, seen_at: "x" });
+    const out = groupQuota([row("claude-code", "5h", 46.4, "2026-12-14T13:00:00Z"), row("claude-code", "7d", 62, null), row("codex", "5h", 100, "2026-12-14T09:00:00Z", true), row("other", "1d", null, null)], now);
+    expect(out.map((a) => [a.name, a.windows.length])).toEqual([["Claude", 2], ["Codex", 1], ["other", 1]]);
+    expect(out[0]!.windows[0]).toMatchObject({ percent: 46, reset: "1h 0m", exhausted: false, stale: false });
+    expect(out[1]!.windows[0]).toMatchObject({ percent: 100, reset: null, exhausted: false, stale: true });
+    expect(out[2]!.windows[0]).toMatchObject({ percent: null, stale: false });
+  });
+});
