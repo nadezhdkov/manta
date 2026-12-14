@@ -287,6 +287,8 @@ export function applyEvent(db: DatabaseSync, event: MantaEvent): void {
     case "lsp.started":
     case "lsp.stopped":
     case "terminal.closed":
+    case "workspace.committed":
+      return; // audit only
     case "workspace.file_edited":
     case "workspace.file_created":
     case "workspace.file_renamed":

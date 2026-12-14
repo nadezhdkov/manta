@@ -127,6 +127,8 @@ export const EventPayloads = {
    */
   "device.grants_changed": z.object({ device_id: z.string(), terminal: z.boolean(), edit: z.boolean().optional() }),
   /** A file of a workspace was replaced from a phone's Files screen (M3 #5). The path and sizes, never the content. */
+  /** The owner committed a run's work on its own manta/* branch (ADR 0018). Audit only: the sha and counts, not the diff. */
+  "workspace.committed": z.object({ workspace_id: z.string(), sha: z.string(), branch: z.string(), files: z.number().int().nonnegative(), message: z.string() }),
   "workspace.file_edited": z.object({ workspace_id: z.string(), path: z.string(), bytes: z.number().int().nonnegative(), previous_bytes: z.number().int().nonnegative() }),
   /** The owner, at a computer, created, moved or deleted a file or folder of a workspace from the editor. Paths only, never content. */
   "workspace.file_created": z.object({ workspace_id: z.string(), path: z.string(), kind: z.enum(["file", "dir"]) }),

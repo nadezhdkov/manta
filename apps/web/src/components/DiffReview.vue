@@ -81,6 +81,33 @@ async function send(): Promise<void> {
     sending.value = false;
   }
 }
+/** Commit from Review (ADR 0018): the work stays on the run's own manta/* branch; nothing is pushed. */
+const commitMessage = ref("");
+const commitOpen = ref(false);
+const committing = ref(false);
+const commitNote = ref("");
+const commitError = ref("");
+async function openCommit(): Promise<void> {
+  commitOpen.value = true;
+  commitError.value = "";
+  commitNote.value = "";
+  if (!commitMessage.value) commitMessage.value = await Api.commitSuggestion(props.workspaceId).then((s) => s.message, () => "");
+}
+async function commit(): Promise<void> {
+  committing.value = true;
+  commitError.value = "";
+  try {
+    const done = await Api.commit(props.workspaceId, commitMessage.value.trim());
+    commitNote.value = `Committed ${done.files} file${done.files === 1 ? "" : "s"} on ${done.branch} (${done.sha.slice(0, 7)}). Nothing was pushed.`;
+    commitMessage.value = "";
+    commitOpen.value = false;
+    await load();
+  } catch (e) {
+    commitError.value = e instanceof Error ? e.message : "could not commit";
+  } finally {
+    committing.value = false;
+  }
+}
 function clearAll(): void {
   if (comments.value.length && window.confirm(`Delete all ${comments.value.length} review comments for this workspace?`)) {
     comments.value = [];
@@ -107,9 +134,19 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
       <span class="muted small">{{ comments.length }} note{{ comments.length === 1 ? "" : "s" }}</span>
       <span class="review-end">
         <button v-if="comments.length" type="button" class="link" @click="clearAll">Clear notes</button>
+        <button v-if="files.length && !commitOpen" type="button" class="link" :disabled="busy" @click="openCommit">Commit…</button>
         <button type="button" class="link" :disabled="loading" @click="load">{{ loading ? "Loading…" : "Refresh" }}</button>
       </span>
     </header>
+    <form v-if="commitOpen" class="review-send" aria-label="Commit" @submit.prevent="commit">
+      <label class="sr" for="commit-message">Commit message (a suggestion from the run's prompt; edit it)</label>
+      <input id="commit-message" v-model="commitMessage" type="text" maxlength="2000" required />
+      <button type="submit" class="primary" :disabled="committing || busy || !commitMessage.trim()">{{ committing ? "Committing…" : "Commit all changes" }}</button>
+      <button type="button" class="link" @click="commitOpen = false">Cancel</button>
+      <span class="muted small">Suggested from the prompt. Stays on this run's own branch; nothing is pushed.</span>
+    </form>
+    <p v-if="commitError" class="error small pad" role="alert">{{ commitError }}</p>
+    <p v-if="commitNote" class="ok-note small pad" role="status">{{ commitNote }}</p>
     <form v-if="comments.length" class="review-send" @submit.prevent="send">
       <label class="sr" for="review-message">General note for the agent (optional)</label>
       <input id="review-message" v-model="message" type="text" maxlength="4000" placeholder="General note for the agent (optional)" />
