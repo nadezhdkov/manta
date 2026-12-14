@@ -108,3 +108,53 @@ requests with the owner merging between them. Proposed order; nothing here is do
 
 After R6 the rest of M3 (Web Push, offline shell, the phone code viewer, the relay) continues; ADR 0010 and ADR 0011 are decided
 with the owner when the shell exists.
+
+## M5 plan (proposed on 2026-12-14; **not agreed by the owner**)
+
+**What Manta is for, in the owner's words (2026-12-14):** bring what Navarch and Orca do into one place, so the owner depends on one program
+instead of several; be able to leave the desk (an emergency, an errand) and **run the work from the phone**, not depend on the computer; be easy
+to use; have a pleasant interface; good features. The charter's exit criterion for M5 (a month of daily use without falling back to Navarch or
+Orca) is how that is checked, not the goal itself. So the plan is a **parity matrix** over what [comparison.md](research/comparison.md)
+already marks **Keep**, with a column for what the phone can do.
+
+### The matrix (state checked in the code and documents on 2026-12-14)
+
+"Phone" is what a paired phone may do **by default** according to the policy rules; "grant" means the owner can allow it per device at a computer
+([ADR 0008](decisions/0008-what-a-phone-may-do.md)); "never" means the rules deny it to a phone whatever the grant.
+
+| Capability (comparison.md) | State | Phone |
+|---|---|---|
+| Worktree per task, runs, Flows in YAML, approvals, autonomy 0-3, Policy Engine, event log | done (M1-M2) | starts, steers, pauses, stops and approves runs |
+| Flow Studio (write, check, dry-run, draw, publish) | done (M4) | **never** saves or publishes a Flow; reads |
+| Claude Code and Codex, terminal and chat | adapters, terminals and chat done; **Codex does not work in the container** ([guide](guides/docker.md)) | terminal: grant |
+| PTY terminals that survive reloads | done (M2) | grant; accessory key row built |
+| Diff review with notes sent back to the agent | done (M2) | yes |
+| **Commit, and a draft PR from a run** ("commit and PR drafts", Keep M2; the charter's flow ends here) | **not found in the code**; the policy has `github.pr.create` and nothing executes it | - |
+| **GitHub Inbox** (issues, triage; Keep) | **not built** | - |
+| Own editor (replaces Monaco and VS Code, [ADR 0013](decisions/0013-own-code-editor.md)) | built, with a phone viewer | edit text: grant; **never** create, move, delete files or use the language server |
+| Budgets and **quota waits** (Keep, M2) | budgets done; the adapters detect a rate limit and its retry time, but I found nothing in the orchestrator that waits and resumes | - |
+| Phone: PWA, Tailscale, Web Push, offline shell | built; **Web Push never run on a real phone** | - |
+| Phone: **own relay** (Keep, M3) | not started, optional | - |
+| Phone: **Live mode, dictation, attachments** (Keep, M3) | not found in the web code | - |
+| Chat and terminal on the same session; fork (fork is Later) | not checked | - |
+| **Team mode** with a lead; worker messages as a Flow node (Keep) | not started | - |
+| **SSH hosts** (Later, but in the charter's M4 criterion) | not started | - |
+| Add a project, pair a device, grant rights | done | **never** from a phone (a lost phone must not widen itself) |
+| Extensions in the editor | none (VS Code was dropped; an own system is an idea for later) | - |
+| CLI and MCP server (charter principle 4; MCP is Later in comparison.md) | no such app or package | - |
+
+### Order proposed, from the owner's goals
+
+1. **Finish the job from the phone (the emergency case).** Today a phone can start, steer and approve a run, but nothing ends it: there is no
+   commit and no draft PR, and no way to start from an issue. This is the first slice: **commit from the review, then a Flow node that opens a
+   draft PR** (GitHub credential from the OS keychain, the approval in front of it below autonomy 3; nothing merges on its own, architecture
+   rules 3, 4, 7), then the **GitHub Inbox**. It needs an ADR first (credentials, what the node may do).
+2. **Make runs survive real life:** quota waits (wait for the retry time and resume), and the first run of Web Push on a real phone.
+3. **Close the phone's blind spots by design, not by exception:** an owner-granted, time-limited "emergency" grant for what a phone never
+   does today (add a project, edit a Flow, create files). This changes ADR 0008's rule that those are never a phone's, so it is proposed
+   with its risk (a lost phone) and needs the owner's decision in an ADR.
+4. **Parity leftovers:** Live mode, dictation and attachments for the phone; team mode; SSH hosts; the relay; then the surfaces (CLI, MCP).
+5. **Polish, checked on a phone-sized screen:** every screen is looked at at 390 px with a real screenshot (the method used for the
+   images of 2026-12-14), because ease of use and a pleasant interface are goals, not a final coat.
+
+Nothing here changes code, the charter or an ADR. The matrix marks "not checked" and "not found" where that is all that is known.
