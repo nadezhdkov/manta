@@ -113,3 +113,16 @@ Kubernetes chart. (`docker compose` and Docker Hub are out of scope by the owner
 - 🟡 Bind mounts of projects and the user-id match are the usual friction on macOS and Windows.
 - Done: `MANTA_BIND` with its refusal and tests (`resolveBind`, `apps/mantad/src/nginx.ts`). Needs, in later pull requests: the Dockerfile and `.dockerignore`, a guide in
   `docs/guides/`, and (with the owner's approval) the publishing workflow.
+
+## Found by running it (2026-12-14)
+
+A real run of the `task` Flow through the API, one per agent, in a container built from `main` (details in the [guide](../guides/docker.md)):
+
+- **`claude-code` works** in the container, with the environment allowlist ([ADR 0017](0017-central-redaction.md) for the prompt).
+- **`codex` does not**, as the image is run: its OS sandbox cannot start under Docker's default settings, so it could not read the
+  repository state or write a file, and the run failed. This is a gap in decision 3 above, which assumed both agents would work.
+
+**Open, not decided:** (a) loosen the container's security options so Codex's sandbox starts, (b) run Codex without its own sandbox
+inside the container and treat the container as the sandbox (this changes what its adapter declares and needs its own ADR), or (c)
+keep it unsupported in the container and say so (done in the guide). A consequence to weigh: `codex` is 300 MB of the image's agent
+layer (measured above), so (c) also raises the question of leaving it out of the image.

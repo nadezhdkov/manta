@@ -3,7 +3,8 @@
 Status: **built, tried only on the machine it was written on** (see "What was checked"). Design and decisions:
 [ADR 0016](../decisions/0016-container-image.md). The project ships **only the image**: no `docker compose` file, no Docker Hub.
 
-You need Docker. Nothing else: Node, pnpm, nginx, `git`, `claude` and `codex` are in the image.
+You need Docker. Nothing else: Node, pnpm, nginx, `git`, `claude` and `codex` are in the image. **Today only `claude` (Claude Code) can do
+work inside it: see "Which agents work in the container".**
 
 ## Build and run
 
@@ -59,6 +60,20 @@ docker run ... -e MANTA_AGENT_ENV="AWS_PROFILE,AWS_REGION,MY_TOOL_*" -e AWS_PROF
 `docker stop manta` (the daemon stops its agents and terminals on `SIGTERM`). To update: `docker build -t manta .` again, then
 `docker rm -f manta` and `docker run` as above; `manta-data` keeps your history. `docker rm -f manta && docker volume rm manta-data` removes everything.
 
+## Which agents work in the container
+
+Tried on 2026-12-14 with the image built from `main`, one real run of the `task` Flow for each agent, through the API:
+
+| Agent | Result |
+|---|---|
+| `claude-code` | **Works.** The run finished (`done`) in 18 s: the file was written, the project's check passed. |
+| `codex` | **Does not work as the image is run.** Codex confines itself with an OS sandbox that needs to create namespaces, and Docker's default settings refuse that. By the agent's own report it could not run `git status` or `printenv` nor write a file; the Flow ran three rounds and the run ended `failed`. On the host the same Codex works. |
+
+What we did **not** try: running the container with looser settings (for example `--security-opt seccomp=unconfined`), which would
+probably let Codex's sandbox start but also weakens the container; or running Codex without its own sandbox inside the container, which
+changes the guarantee its adapter declares (`enforcement: sandbox`, [ADR 0016](../decisions/0016-container-image.md)) and needs a decision of its own. Until
+one of them is chosen, use the `claude-code` adapter in the container and the host for Codex. The image still contains `codex`.
+
 ## What the container does and does not give you
 
 - The daemon is on loopback inside the container; **nginx** listens on the container's interface (`MANTA_BIND=0.0.0.0`, allowed only
@@ -69,5 +84,13 @@ docker run ... -e MANTA_AGENT_ENV="AWS_PROFILE,AWS_REGION,MY_TOOL_*" -e AWS_PROF
 
 ## What was checked
 
-See the pull request that added this guide: the size, build times and the checks run are recorded there from real output. Not checked:
-Docker on macOS or Windows, `linux/arm64`, a real agent run inside the container, a phone through `tailscale serve`.
+See the pull request that added this guide: the size, build times and the checks run are recorded there from real output. Added on
+2026-12-14, from a real run through the API of a container built from `main`:
+
+- a `claude-code` run finished, and its prompt (with a made-up key in it) was masked in the event log and in the UI while the agent got it as
+  written ([ADR 0017](../decisions/0017-central-redaction.md));
+- the agent saw none of two decoy secrets set in the container's environment (`AWS_SECRET_ACCESS_KEY`, `NPM_TOKEN`), only the allowlist;
+- `codex` could not work (above).
+
+Not checked: Docker on macOS or Windows, a phone through `tailscale serve`, a longer or larger task than a two-file edit. `linux/arm64` is not
+built and is not planned (the owner does not use it).
