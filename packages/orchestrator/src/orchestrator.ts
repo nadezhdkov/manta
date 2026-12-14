@@ -49,6 +49,8 @@ export type OrchestratorDeps = {
   taskTimeoutMs?: number;
   /** Per verification check. */
   verifyTimeoutMs?: number;
+  /** Quota waits: how long past the provider's reset time to wait (default 30 s), the longest wait taken (12 h) and how many a task may take (3). */
+  quotaWait?: { marginMs?: number; maxMs?: number; maxWaits?: number };
 };
 
 export type StartRun = {
@@ -68,6 +70,7 @@ export type StartRun = {
 
 const system: Actor = { kind: "system", component: "orchestrator" };
 const TRANSIENT = new Set(["transient"]);
+const DEFAULT_QUOTA_WAIT = { marginMs: 30_000, maxMs: 12 * 3_600_000, maxWaits: 3 };
 /** Attempts a task may lose to daemon restarts, beyond its own `max_attempts`. */
 const MAX_INTERRUPTIONS = 3;
 type Stop = "stop" | "continue";
@@ -329,6 +332,9 @@ export class Orchestrator {
       if (tasks.some((t) => t.status === "waiting_approval")) return void this.setRun(run, "awaiting_approval", "waiting for an approval");
       const ready = tasks.find((t) => t.status === "ready");
       if (ready) {
+        // A task that hit its plan limit waits for the reset the provider named, then goes on (the run stays "executing").
+        const wait = ready.not_before ? Date.parse(ready.not_before) - Date.now() : 0;
+        if (wait > 0 && (await this.sleep(wait, signal)) === "aborted") return;
         if ((await this.runTask(run, ready, flow, signal)) === "stop") return;
         continue;
       }
@@ -567,10 +573,27 @@ export class Orchestrator {
     if (signal.aborted || done.error?.kind === "cancelled") return this.setTask(run.id, current, "cancelled", { attempt, reason: "cancelled" });
     const error: TaskError = done.error ?? { kind: "fatal", message: status === "needs_input" ? "the agent needs input, which is not supported yet" : "failed" };
     this.setTask(run.id, current, "failed", { attempt, error });
+    const quota = { ...DEFAULT_QUOTA_WAIT, ...this.d.quotaWait };
+    const resetAt = error.kind === "rate_limited" && error.retry_at ? Date.parse(error.retry_at) : NaN;
+    const waitMs = resetAt - Date.now();
+    if (error.kind === "rate_limited" && Number.isFinite(waitMs) && waitMs <= quota.maxMs && this.d.store.getTask(task.id)!.rate_limit_waits < quota.maxWaits) {
+      const at = new Date(Math.max(resetAt, Date.now()) + quota.marginMs).toISOString();
+      return this.setTask(run.id, this.d.store.getTask(task.id)!, "ready", { attempt, reason: `the plan limit is used up; waiting for it to reset (${at})`, notBefore: at });
+    }
     if (TRANSIENT.has(error.kind) && attempt < task.max_attempts) this.setTask(run.id, store.getTask(task.id)!, "ready", { attempt, reason: "retry after a transient failure" });
   }
 
   // --- helpers ---
+
+  /** Sleeps `ms` (in slices, so a cancel, a pause or a daemon stop ends it at once). */
+  private sleep(ms: number, signal: AbortSignal): Promise<"done" | "aborted"> {
+    return new Promise((resolve) => {
+      if (signal.aborted) return resolve("aborted");
+      const timer = setTimeout(() => (signal.removeEventListener("abort", onAbort), resolve("done")), ms);
+      const onAbort = (): void => (clearTimeout(timer), resolve("aborted"));
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+  }
 
   private signal(runId: string): AbortController {
     let c = this.aborts.get(runId);
@@ -585,8 +608,8 @@ export class Orchestrator {
     if (isTerminalRun(to)) this.d.store.dropRawPrompt(run.id);
   }
 
-  private setTask(runId: string, task: TaskRecord, to: TaskStatus, extra: { attempt?: number; reason?: string; error?: TaskError }, actor: Actor = system): void {
-    this.d.store.append([this.event("task.status_changed", runId, task.id, actor, { from: task.status, to, attempt: extra.attempt ?? task.attempt, ...(extra.reason ? { reason: extra.reason } : {}), ...(extra.error ? { error: extra.error } : {}) })]);
+  private setTask(runId: string, task: TaskRecord, to: TaskStatus, extra: { attempt?: number; reason?: string; error?: TaskError; notBefore?: string }, actor: Actor = system): void {
+    this.d.store.append([this.event("task.status_changed", runId, task.id, actor, { from: task.status, to, attempt: extra.attempt ?? task.attempt, ...(extra.reason ? { reason: extra.reason } : {}), ...(extra.error ? { error: extra.error } : {}), ...(extra.notBefore ? { not_before: extra.notBefore } : {}) })]);
   }
 
   private event(type: NewEvent["type"], runId: string | null, taskId: string | null, actor: Actor, payload: unknown): NewEvent {
