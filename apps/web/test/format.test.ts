@@ -67,6 +67,7 @@ describe("describeEvent", () => {
     expect(describeEvent(event("run.status_changed", { from: "executing", to: "verifying", reason: "verify started" }))).toBe("Run verifying: verify started");
     expect(describeEvent(event("task.status_changed", { from: "ready", to: "running", attempt: 1 }, "t1"), nodes)).toBe("verify running");
     expect(describeEvent(event("task.status_changed", { from: "running", to: "failed", attempt: 1, error: { kind: "fatal", message: "bad" } }, "t1"), nodes)).toBe("verify failed: bad");
+    expect(describeEvent(event("team.member_finished", { member_id: "api", status: "failed", summary: "could not build" }), nodes)).toBe("Member api failed: could not build");
     expect(describeEvent(event("task.completed", { status: "succeeded", summary: "all checks passed" }, "t1"), nodes)).toBe("verify finished (succeeded): all checks passed");
     expect(describeEvent(event("task.progress", { message: "Edit a.ts" }))).toBe("Edit a.ts");
     expect(describeEvent(event("model.call.completed", { model: "m", cost: 0.25 }))).toBe("Model call m: $0.25");

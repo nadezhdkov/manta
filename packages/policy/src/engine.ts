@@ -125,6 +125,9 @@ export const defaultRules: PolicyRule[] = [
   { match: (r) => r.action === "budget.exceed", effect: "require_approval", reason: "a budget is used up; spending beyond it needs a human" },
 
   // Starting an agent task.
+  // Team mode (ADR 0021): the lead's plan runs members that edit files, so it follows the same levels as an editing task.
+  { match: (r) => r.action === "team.delegate" && r.context.autonomyLevel >= 2, effect: "allow", reason: "autonomy level 2+ lets members edit files" },
+  { match: (r) => r.action === "team.delegate", effect: "require_approval", reason: "running the lead's plan (agents that edit files) requires approval below autonomy level 2" },
   { match: (r) => r.action === "task.start" && r.context.autonomyLevel < 1, effect: "require_approval", reason: "autonomy level 0 (observe) requires approval for any agent execution" },
   { match: (r) => r.action === "task.start" && r.context.edits === true && r.context.autonomyLevel < 2, effect: "require_approval", reason: "autonomy level 1 (analyse) requires approval to edit files" },
   { match: (r) => r.action === "task.start", effect: "allow", reason: "agent task within the autonomy level" },

@@ -137,8 +137,8 @@ already marks **Keep**, with a column for what the phone can do.
 | Phone: **own relay** (Keep, M3) | not started, optional | - |
 | Phone: **Live mode, dictation, attachments** (Keep, M3) | **attachments built** (pictures on a prompt, [ADR 0020](decisions/0020-picture-attachments.md)); **Live mode built** ([guide](guides/phone-terminal.md)); **dictation built** (a microphone on the prompt and the chat, [guide](guides/dictation.md)) | - |
 | Chat and terminal on the same session; fork (fork is Later) | not checked | - |
-| **Team mode** with a lead; worker messages as a Flow node (Keep) | not started | - |
-| **SSH hosts** (Later, but in the charter's M4 criterion) | not started | - |
+| **Team mode** with a lead; worker messages as a Flow node (Keep) | **built, simple version** (a lead delegating to members one at a time, [ADR 0021](decisions/0021-team-mode.md), [guide](guides/team-mode.md)); parallel members and worker messages not built; not tried with a real agent | - |
+| **SSH hosts** (Later, but in the charter's M4 criterion) | not started; issue #116 lists what an ADR must decide first | - |
 | Add a project, pair a device, grant rights | done | **never** from a phone (a lost phone must not widen itself) |
 | Extensions in the editor | none (VS Code was dropped; an own system is an idea for later) | - |
 | CLI and MCP server (charter principle 4; MCP is Later in comparison.md) | **CLI built** (`apps/cli`, [guide](guides/cli.md)): status, projects, runs, run (`--wait`), show, approvals, approve/reject, cancel, quota. **MCP server built** (`apps/mcp`, [guide](guides/mcp.md), [ADR 0019](decisions/0019-agent-client-token.md)): stdio, six tools, an agent-client token with a daemon-side allowlist; not yet tried with a real MCP client | - |

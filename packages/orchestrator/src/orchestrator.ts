@@ -20,6 +20,7 @@ import {
 import type { EventStore, RunRecord, TaskRecord } from "@manta/event-store";
 import { chain, next, parseFlow, renderInputs, resolveParams, type RunContext } from "@manta/flow-engine";
 import { ALWAYS_DENIED_COMMANDS, type PolicyEngine } from "@manta/policy";
+import { MAX_MEMBERS_PER_RUN, parseTeamPlan, type TeamMember } from "./team.ts";
 import { branchFor, changedFiles, placeAttachments, CommitError, commitWorkspace, createWorktree, git, minimalEnv, openDraftPr, ProjectConfigError, PullRequestError, readProjectConfig, runSetup, suggestMessage } from "@manta/runner";
 import { verify } from "@manta/verification";
 
@@ -459,7 +460,7 @@ export class Orchestrator {
           action,
           resource,
           reason: decision.reason,
-          summary: node.type === "agent" ? `Start the ${node.profile} agent on: ${run.prompt.slice(0, 200)}` : `Run ${node.uses} in the workspace`,
+          summary: node.type === "agent" ? `Start the ${node.profile} agent on: ${run.prompt.slice(0, 200)}` : node.uses === "team.delegate" ? this.planSummary(run, task) : `Run ${node.uses} in the workspace`,
         }),
       ]);
       this.setTask(run.id, task, "waiting_approval", { reason: decision.reason });
@@ -477,7 +478,7 @@ export class Orchestrator {
     this.setTask(run.id, task, "running", { attempt });
     const started = Date.now();
     try {
-      const done = node.type === "agent" ? await this.runAgent(run, task, node, profile!, attempt, signal) : await this.runAction(run, node.uses, signal);
+      const done = node.type === "agent" ? await this.runAgent(run, task, node, profile!, attempt, signal) : await this.runAction(run, task, node.uses, signal);
       this.finish(run, task, attempt, started, done, signal);
     } catch (err) {
       this.finish(run, task, attempt, started, { status: "failed", summary: "", error: { kind: "fatal", message: redact(err instanceof Error ? err.message : String(err)) } }, signal);
@@ -508,6 +509,12 @@ export class Orchestrator {
       ...(chatting && resumeToken ? { resumePrompt: this.promptOf(run) } : {}),
       signal,
     });
+    // The team lead's answer carries a plan: read as data and checked here (ADR 0021). An invalid plan is a failed attempt, tried again.
+    if (profile.id === "lead" && outcome.status === "succeeded") {
+      const parsed = parseTeamPlan(outcome.summary);
+      if (!parsed.ok) return { status: "failed", summary: outcome.summary, cost: outcome.cost, error: { kind: "transient", message: redact(parsed.error) } };
+      return { status: "succeeded", summary: redact(parsed.plan.summary || outcome.summary).slice(0, 2000), cost: outcome.cost, outputs: { done: parsed.plan.done, members: parsed.plan.members, plan_summary: redact(parsed.plan.summary) } };
+    }
     return {
       status: outcome.status,
       summary: outcome.summary,
@@ -515,6 +522,65 @@ export class Orchestrator {
       ...(outcome.error ? { error: outcome.error } : {}),
       outputs: { ...outcome.outputs, changed_files: outcome.changedFiles },
     };
+  }
+
+  /** The members the lead planned for this turn (the lead task of the same iteration). */
+  private planOf(run: RunRecord, task: TaskRecord): TeamMember[] {
+    const lead = this.d.store.tasksOfRun(run.id).filter((t) => t.node_id === "lead" && t.iteration === task.iteration && t.status === "succeeded").at(-1);
+    const members = lead?.outputs?.members;
+    return Array.isArray(members) ? (members as TeamMember[]) : [];
+  }
+
+  /** What the owner is asked to approve: each member and its goal. */
+  private planSummary(run: RunRecord, task: TaskRecord): string {
+    const members = this.planOf(run, task);
+    return members.length ? `Run the lead's plan: ${members.map((m) => `${m.id}: ${redact(m.goal).slice(0, 160)}`).join(" | ")}`.slice(0, 900) : "Run the lead's plan";
+  }
+
+  /**
+   * `team.delegate` (ADR 0021): runs the lead's members one after another in the run's workspace, each as an `implementer`. A member's
+   * failure stops the turn and goes back to the lead as a result, not as a failure of the run. The budget is checked before each member.
+   */
+  private async delegate(run: RunRecord, task: TaskRecord, signal: AbortSignal): Promise<Done> {
+    const { store, policy, runtime } = this.d;
+    const members = this.planOf(run, task);
+    const earlier = store.tasksOfRun(run.id).filter((t) => t.node_id === "delegate" && t.id !== task.id).reduce((n, t) => n + (Number(t.outputs?.members_run) || 0), 0);
+    if (earlier + members.length > MAX_MEMBERS_PER_RUN) return { status: "failed", summary: "", error: { kind: "fatal", message: `the plan would run more than ${MAX_MEMBERS_PER_RUN} members in this run` } };
+    const profile = PROFILES.get("implementer")!;
+    const ws = store.getWorkspace(run.workspace_id)!;
+    const grant = policy.taskGrant(run.allow_commands, true);
+    const results: string[] = [];
+    let spent = 0;
+    let ran = 0;
+    for (const m of members) {
+      if (signal.aborted) return { status: "failed", summary: "", cost: spent, error: { kind: "cancelled", message: "cancelled" } };
+      if (run.cost_total + spent >= run.budget) return { status: "failed", summary: results.join("\n"), cost: spent, error: { kind: "budget_exceeded", message: `the run's budget of ${run.budget} is used up` } };
+      const prior: Record<string, string> = results.length ? { earlier_members: results.join("\n") } : {};
+      const outcome = await runtime.execute({
+        runId: run.id,
+        taskId: task.id,
+        attempt: task.attempt + 1,
+        workspace: { id: ws.id, kind: "worktree", path: ws.path, branch: ws.branch ?? "", baseCommit: ws.base_commit ?? "" },
+        adapter: run.adapter,
+        profile,
+        instructions: buildInstructions(profile, m.goal, grant, { ...prior, whole_request: this.promptOf(run) }),
+        ...(run.model ? { model: run.model } : {}),
+        tools: grant,
+        budget: { maxCost: Math.max(run.budget - run.cost_total - spent, 0), maxTurns: 0, timeoutMs: this.d.taskTimeoutMs ?? 30 * 60_000 },
+        signal,
+      });
+      spent += outcome.cost ?? 0;
+      ran += 1;
+      const ok = outcome.status === "succeeded";
+      const line = `member ${m.id}: ${ok ? "succeeded" : "failed"}${outcome.summary ? ` - ${redact(outcome.summary).slice(0, 600)}` : ""}${outcome.error ? ` (${redact(outcome.error.message).slice(0, 200)})` : ""}`;
+      results.push(line);
+      store.append([this.event("team.member_finished", run.id, task.id, system, { member_id: m.id, goal: redact(m.goal).slice(0, 300), status: ok ? "succeeded" : "failed", summary: redact(outcome.summary ?? "").slice(0, 600), cost: outcome.cost ?? 0 })]);
+      if (!ok) {
+        if (outcome.error?.kind === "cancelled") return { status: "failed", summary: results.join("\n"), cost: spent, error: outcome.error };
+        break; // the lead reads this and decides
+      }
+    }
+    return { status: "succeeded", summary: `${ran} of ${members.length} member(s) ran`, cost: spent, outputs: { members_run: ran, results: results.join("\n") } };
   }
 
   /** The newest agent session of this adapter in the run's workspace (an earlier chat turn or run), to carry on. */
@@ -558,8 +624,9 @@ export class Orchestrator {
     }
   }
 
-  private async runAction(run: RunRecord, uses: string, signal: AbortSignal): Promise<Done> {
+  private async runAction(run: RunRecord, task: TaskRecord, uses: string, signal: AbortSignal): Promise<Done> {
     if (uses === "github.pr.create") return this.openPullRequest(run);
+    if (uses === "team.delegate") return this.delegate(run, task, signal);
     if (uses !== "verification.run") return { status: "failed", summary: "", error: { kind: "fatal", message: `unknown action ${uses}` } };
     const { store } = this.d;
     const ws = store.getWorkspace(run.workspace_id)!;

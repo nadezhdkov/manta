@@ -158,6 +158,8 @@ export const EventPayloads = {
     /** Pictures the owner attached (ADR 0020): paths inside the workspace, shown to the agent as data. */
     attachments: z.array(z.string()).optional(),
   }),
+  /** Team mode (ADR 0021): one member of a lead's plan ended. `goal` and `summary` are clipped and redacted. */
+  "team.member_finished": z.object({ member_id: z.string(), goal: z.string(), status: z.enum(["succeeded", "failed"]), summary: z.string(), cost: z.number().nonnegative() }),
   "run.status_changed": z.object({ from: RunStatus, to: RunStatus, reason: z.string().optional() }),
   "task.created": z.object({
     node_id: z.string(),
