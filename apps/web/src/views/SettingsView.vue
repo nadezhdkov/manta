@@ -20,7 +20,8 @@ onMounted(async () => {
     info.value = null;
   }
 });
-async function toggle(on: boolean): Promise<void> {
+async function toggle(box: HTMLInputElement): Promise<void> {
+  const on = box.checked;
   if (!info.value) return;
   pushBusy.value = true;
   pushError.value = "";
@@ -32,6 +33,8 @@ async function toggle(on: boolean): Promise<void> {
     pushError.value = e instanceof Error ? e.message : "could not change notifications";
   } finally {
     pushBusy.value = false;
+    // The box flips as soon as it is tapped; if the browser's question was refused (or anything failed) it must go back.
+    box.checked = info.value?.subscribed ?? false;
   }
 }
 async function changed(): Promise<void> {
@@ -78,7 +81,8 @@ const choices: ReadonlyArray<{ id: ThemeChoice; name: string; blurb: string; pre
       <p v-else-if="support === 'unsupported'" class="muted small" role="status">This browser cannot receive Web Push. On an iPhone, add Manta to the Home Screen first.</p>
       <template v-else-if="info">
         <p class="muted small">Off by default. A notification carries only the run's name and its state, with a link back here; never what an agent wrote.</p>
-        <label class="check"><input type="checkbox" :checked="info.subscribed" :disabled="pushBusy" @change="toggle(($event.target as HTMLInputElement).checked)" /> Notify this device</label>
+        <label class="check"><input type="checkbox" :checked="info.subscribed" :disabled="pushBusy" @change="toggle($event.target as HTMLInputElement)" /> Notify this device</label>
+        <p v-if="pushBusy" class="muted small" role="status">Waiting for your answer to the browser's question…</p>
         <div v-show="info.subscribed" class="notify-kinds">
           <label class="check"><input v-model="prefs.approval" type="checkbox" @change="changed" /> A run needs my approval</label>
           <label class="check"><input v-model="prefs.done" type="checkbox" @change="changed" /> A run is done</label>
