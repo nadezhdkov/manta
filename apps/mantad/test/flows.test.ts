@@ -1,9 +1,9 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentAdapter } from "@manta/contracts";
 import { afterEach, describe, expect, it } from "vitest";
-import { Daemon } from "../src/index.ts";
+import { Daemon, FLOWS_DIR } from "../src/index.ts";
 
 const adapter: AgentAdapter = {
   id: "fake",
@@ -47,5 +47,48 @@ describe("GET /api/flows/:name", () => {
     expect(await missing.json()).toMatchObject({ error: "unknown_flow" });
     expect((await get("/api/flows/task", null)).status).toBe(401);
     expect((await get("/api/flows/task", "wrong")).status).toBe(401);
+  });
+});
+
+describe("POST /api/flows/validate", () => {
+  const start = async () => {
+    const daemon = new Daemon({ home: mkdtempSync(join(tmpdir(), "mantad-validate-")), port: 0, adapters: [adapter] });
+    daemons.push(daemon);
+    await daemon.start();
+    return (body: unknown, bearer: string | null = daemon.token) =>
+      fetch(`${daemon.url}/api/flows/validate`, { method: "POST", headers: { "content-type": "application/json", ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) }, body: JSON.stringify(body) });
+  };
+
+  it("accepts a shipped Flow", async () => {
+    const post = await start();
+    const text = readFileSync(join(FLOWS_DIR, "task.yaml"), "utf8");
+    const res = await post({ yaml: text });
+    const out = (await res.json()) as { valid: boolean; problems: unknown[]; flow: { metadata: { name: string } } };
+    expect(res.status).toBe(200);
+    expect(out.valid).toBe(true);
+    expect(out.flow.metadata.name).toBe("task");
+  });
+
+  it("reports an unknown profile with its node and line", async () => {
+    const post = await start();
+    const text = readFileSync(join(FLOWS_DIR, "task.yaml"), "utf8").replace(/profile: implementer/, "profile: wizard");
+    const out = (await (await post({ yaml: text })).json()) as { valid: boolean; problems: Array<{ message: string; line?: number }>; flow: unknown };
+    expect(out.valid).toBe(false);
+    expect(out.flow).toBeNull();
+    expect(out.problems.some((p) => /unknown agent profile "wizard"/.test(p.message) && typeof p.line === "number")).toBe(true);
+  });
+
+  it("reports broken YAML as a problem, not a server error", async () => {
+    const post = await start();
+    const res = await post({ yaml: "nodes: [unclosed" });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { valid: boolean }).valid).toBe(false);
+  });
+
+  it("needs a token and refuses an oversize or unknown body", async () => {
+    const post = await start();
+    expect((await post({ yaml: "x" }, null)).status).toBe(401);
+    expect((await post({ yaml: "x".repeat(70 * 1024) })).status).toBeGreaterThanOrEqual(400);
+    expect((await post({ yaml: "x", extra: 1 })).status).toBe(400);
   });
 });

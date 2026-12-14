@@ -6,10 +6,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ClaudeCodeAdapter } from "@manta/adapter-claude-code";
 import { CodexAdapter } from "@manta/adapter-codex";
-import { AgentRuntime } from "@manta/agent-runtime";
+import { AgentRuntime, PROFILES } from "@manta/agent-runtime";
 import { redact, runtimePaths, type AgentAdapter, type FlowDefinition, type RuntimePaths } from "@manta/contracts";
 import { EventStore } from "@manta/event-store";
-import { parseFlow } from "@manta/flow-engine";
+import { parseFlow, type FlowCatalog } from "@manta/flow-engine";
 import { Orchestrator, type OrchestratorDeps } from "@manta/orchestrator";
 import { PolicyEngine } from "@manta/policy";
 import type { FastifyInstance } from "fastify";
@@ -96,6 +96,10 @@ export class Daemon {
   /** The Flows a run can use, by name (read-only: `GET /api/flows/:name`). */
   readonly flows: ReadonlyMap<string, FlowDefinition>;
   readonly policy = new PolicyEngine();
+  /** What a Flow may name (agent profiles and adapters), so a check can say "unknown profile". */
+  get flowCatalog(): FlowCatalog {
+    return { profiles: [...PROFILES.keys()], adapters: this.adapters.map((a) => a.id) };
+  }
   readonly token: string;
   /** The directory the daemon serves the web UI from, if it does (no nginx). */
   readonly webRoot: string | undefined;

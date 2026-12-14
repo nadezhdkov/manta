@@ -2,6 +2,7 @@
 // approvals and events. Surfaces hold no logic (architecture rule 1): every route calls the store or the orchestrator.
 import { basename, isAbsolute } from "node:path";
 import { isTerminalRun, newId, type Actor, type MantaEvent } from "@manta/contracts";
+import { checkFlow } from "@manta/flow-engine";
 import { OrchestratorError } from "@manta/orchestrator";
 import { LspError } from "@manta/lsp";
 import { FileError, GitError, cleanPath, createEntry, deleteEntry, fileAtCommit, fileCommitPatch, fileHistory, listDir, listPaths, readText, renameEntry, searchText, toplevel, workspaceDiff, writeText } from "@manta/runner";
@@ -608,6 +609,13 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     const flow = daemon.flows.get(name);
     if (!flow) throw new HttpError(404, "unknown_flow", `no flow named ${name}`);
     return flow;
+  });
+
+  // Checks a Flow's YAML text (Flow Studio, ADR 0015): nothing is stored or run, so it needs no policy decision beyond signing in.
+  app.post("/api/flows/validate", async (req) => {
+    const { yaml } = z.strictObject({ yaml: z.string().max(64 * 1024) }).parse(req.body);
+    const { flow, problems } = checkFlow(yaml, daemon.flowCatalog);
+    return { valid: !problems.some((p) => p.severity === "error"), problems, flow };
   });
 
   // --- usage (read-only; the Overview page) ---
