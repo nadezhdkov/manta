@@ -1,6 +1,6 @@
 ---
 name: manta-docker
-description: Build, optimise and publish Manta's container image the Manta way (small, reproducible, non-root, no secrets, measured). Use when writing or changing a Dockerfile, .dockerignore, compose file or image publishing for this repository, or when asked to shrink the image or speed up its build.
+description: Build, optimise and publish Manta's container image the Manta way (small, reproducible, non-root, no secrets, measured). Use when writing or changing a Dockerfile, .dockerignore or image publishing for this repository, or when asked to shrink the image or speed up its build.
 ---
 
 # Manta container image
@@ -63,8 +63,8 @@ Record before and after, in the pull request, from real output:
 
 ## 3. Publishing (only when the owner asks)
 
-- Registry: **GHCR** (`ghcr.io/<owner>/manta`) works with the owner's GitHub login; Docker Hub is a separate account. Ask which,
-  and the image name, before the first push.
+- Registry: **GHCR** (`ghcr.io/<owner>/manta`), chosen by the owner (ADR 0016); Docker Hub is not planned and there is no
+  `docker compose` file: the project ships only the image. Confirm the image name before the first push.
 - Tags: the release version and the commit; never only `latest`. Build for `linux/amd64` and `linux/arm64` with `buildx`, and attach
   provenance and an SBOM where the registry supports it. Nothing releases or deploys automatically (rule 7): a human triggers it.
 - The workflow that builds and pushes is a CI change: it needs the owner's approval and its own pull request.

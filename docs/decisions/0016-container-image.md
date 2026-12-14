@@ -1,7 +1,7 @@
 # 0016: Running Manta in a container
 
-Status: **proposed. Nothing is built: no Dockerfile, no image, no workflow.** The owner asked on 2026-12-14 to run Manta through
-Docker, so there is nothing to download and install, and to publish the image. This ADR is the design the first pull request
+Status: **accepted by the owner on 2026-12-14 for the image, option A for the agents and GHCR as the registry; built so far: `MANTA_BIND` (decision 1). The Dockerfile and the publishing workflow are not built.** The owner asked to run Manta through
+Docker, so there is nothing to download and install, and to publish the image. The owner also chose to keep **only the Docker image** in the project: no `docker compose` file, no Docker Hub. This ADR is the design the first pull request
 would follow. It is checked against the code on `main` and against the [threat model](../architecture/threat-model.md); every
 number is left out until it is measured (skill `manta-docker`).
 
@@ -39,17 +39,16 @@ Five facts in the code decide the design:
    `HEALTHCHECK` on `/health`, one process tree (`mantad` and its nginx child).
 3. **State is volumes, never layers.** `MANTA_HOME` is a volume; each project is a bind mount; the user ids match the host's so files
    are not owned by root. The startup that makes the home private (`fix/home-permissions`) applies inside the container too.
-4. **Agents and credentials: not in the image's layers.** Two options; the owner picks:
-   - **A. The agent programs are in the image** (pinned versions, installed in the build: they are **new third-party packages**, so
-     each needs the owner's approval), and their credentials arrive at run time as a read-only mount or variables.
-   - **B. No agent in the image**: Manta runs, but a run cannot start an agent until one is mounted or reachable. Honest, and a
-     smaller image, but of little use alone.
+4. **Agents and credentials: not in the image's layers.** **Option A, chosen by the owner (2026-12-14): the agent programs are in the
+   image** (pinned versions, installed in the build; they are third-party packages, and the owner approved adding them for the
+   image), and their credentials arrive at run time as a read-only mount or variables. (Option B, no agent in the image, was
+   rejected: Manta would run but could not start an agent.)
    Whichever is chosen, the agent's environment becomes an **allowlist** in the container (proposal 2 of the threat model): the
    denylist over the whole environment is not a boundary.
 5. **Rule 4 (keychain) has no equivalent in a container.** The image reads credentials only from what the run supplies (mounts,
    variables), never stores them, and redaction applies as on the host. This is written in the image's guide, not hidden.
-6. **Publishing is a person's decision.** The registry is **GHCR** (`ghcr.io/<owner>/manta`) by default, since the owner is
-   signed in to GitHub; Docker Hub needs its own login and is a second step. Tags: version and commit, never only `latest`;
+6. **Publishing is a person's decision.** The registry is **GHCR** (`ghcr.io/<owner>/manta`), chosen by the owner, who is
+   signed in to GitHub. **Docker Hub is not planned.** Tags: version and commit, never only `latest`;
    `linux/amd64` and `linux/arm64` with `buildx`; provenance and an SBOM where the registry supports them. The workflow that builds
    and pushes is a CI change: it needs the owner's approval and its own pull request, and it never runs by itself on a merge to
    `main` (rule 7).
@@ -69,8 +68,8 @@ Five facts in the code decide the design:
 
 ## Not decided here
 
-Windows and macOS file sharing performance, `docker compose` as the documented way to run it, signing images, auto-update, a
-Kubernetes chart, and the options in 4 (the owner decides).
+Windows and macOS file sharing performance, signing images, auto-update, a
+Kubernetes chart. (`docker compose` and Docker Hub are out of scope by the owner's choice.)
 
 ## Consequences
 
@@ -79,5 +78,5 @@ Kubernetes chart, and the options in 4 (the owner decides).
   container is not a sandbox against a hostile agent.
 - 🟡 `nginx` and `git` are in the image, which costs size (to be measured); `node-pty` is built in a stage and copied.
 - 🟡 Bind mounts of projects and the user-id match are the usual friction on macOS and Windows.
-- Needs, in later pull requests: `MANTA_BIND` with its refusal and tests, the Dockerfile and `.dockerignore`, a guide in
+- Done: `MANTA_BIND` with its refusal and tests (`resolveBind`, `apps/mantad/src/nginx.ts`). Needs, in later pull requests: the Dockerfile and `.dockerignore`, a guide in
   `docs/guides/`, and (with the owner's approval) the publishing workflow.

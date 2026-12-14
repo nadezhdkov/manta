@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { isIPv4 } from "node:net";
 import { delimiter, isAbsolute, join } from "node:path";
 import { redact } from "@manta/contracts";
 import { CSP, IMMUTABLE_CACHE, MIME_TYPES } from "./web.ts";
@@ -20,8 +21,10 @@ const SAFE_PATH = /^[^"\\$;{}\r\n\0]+$/;
 export type EdgeConfig = {
   /** Directory nginx runs in: config, pid, logs and temp files. Mode 0700 is the caller's business (the Manta home). */
   dir: string;
-  /** The port clients use, on 127.0.0.1. */
+  /** The port clients use. */
   port: number;
+  /** The address nginx listens on: an IPv4 address, `127.0.0.1` (loopback) when not given. See `resolveBind`. */
+  bind?: string;
   /** The daemon's loopback port. */
   upstreamPort: number;
   /** The daemon's bearer token: what clients must present. */
@@ -37,10 +40,29 @@ const quoted = (path: string): string => {
   return `"${path}"`;
 };
 
+/** Is this an IPv4 loopback address (127.0.0.0/8)? */
+export const isLoopbackBind = (address: string): boolean => isIPv4(address) && address.startsWith("127.");
+
+/**
+ * The address the edge listens on (`MANTA_BIND`, ADR 0016). Loopback by default. An address that faces a network (`0.0.0.0`, a LAN
+ * address) is only allowed **with the edge**: the daemon on its own never listens beyond loopback (architecture rule 6), so a
+ * setting that would expose it without the edge's Host, token and rate checks is refused instead of obeyed.
+ */
+export function resolveBind(value: string | undefined, hasEdge: boolean): string {
+  const bind = value?.trim() || "127.0.0.1";
+  if (!isIPv4(bind)) throw new Error(`MANTA_BIND must be an IPv4 address such as 127.0.0.1 or 0.0.0.0, got ${JSON.stringify(bind)}`);
+  if (!isLoopbackBind(bind) && !hasEdge) {
+    throw new Error(`MANTA_BIND=${bind} faces a network, which only the nginx edge may do (the daemon itself stays on loopback): set MANTA_NGINX=on and install nginx, or leave MANTA_BIND unset`);
+  }
+  return bind;
+}
+
 /** The nginx configuration text. Every value that reaches it is validated, so nothing can add directives. */
 export function renderNginxConfig(c: EdgeConfig): string {
   if (!TOKEN.test(c.token)) throw new Error("the token must be at least 32 lowercase hex characters");
   for (const p of [c.port, c.upstreamPort]) if (!Number.isInteger(p) || p < 1 || p > 65535) throw new Error(`invalid port ${p}`);
+  const bind = c.bind ?? "127.0.0.1";
+  if (!isIPv4(bind)) throw new Error(`invalid bind address ${JSON.stringify(bind)}`);
   const hosts = ["127.0.0.1", "localhost", ...(c.hosts ?? [])];
   for (const h of hosts) if (!HOSTNAME.test(h)) throw new Error(`invalid host name ${JSON.stringify(h)}`);
   const dir = (name: string) => quoted(join(c.dir, name));
@@ -131,12 +153,12 @@ ${typesBlock}  }
 
   # Any Host that is not named below gets its connection closed.
   server {
-    listen 127.0.0.1:${c.port} default_server;
+    listen ${bind}:${c.port} default_server;
     return 444;
   }
 
   server {
-    listen 127.0.0.1:${c.port};
+    listen ${bind}:${c.port};
     server_name ${hosts.join(" ")};
 
     client_max_body_size ${EDGE_BODY_LIMIT};

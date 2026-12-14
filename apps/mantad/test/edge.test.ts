@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { AgentAdapter } from "@manta/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { startWithFreePort } from "./free-port.ts";
-import { CSP, Daemon, findNginx, renderNginxConfig } from "../src/index.ts";
+import { CSP, Daemon, findNginx, isLoopbackBind, renderNginxConfig, resolveBind } from "../src/index.ts";
 
 const nginx = findNginx();
 const TOKEN = "a".repeat(64);
@@ -87,9 +87,9 @@ afterEach(async () => {
   for (const d of daemons.splice(0)) await d.stop();
 });
 
-async function start(hosts: string[] = [], webRoot?: string) {
+async function start(hosts: string[] = [], webRoot?: string, bind?: string) {
   const home = mkdtempSync(join(tmpdir(), "mantad-edge-"));
-  const daemon = await startWithFreePort((p) => new Daemon({ home, port: p, adapters: [adapter], edge: { nginx: nginx!, hosts, ...(webRoot ? { webRoot } : {}) } }));
+  const daemon = await startWithFreePort((p) => new Daemon({ home, port: p, adapters: [adapter], edge: { nginx: nginx!, hosts, ...(webRoot ? { webRoot } : {}), ...(bind ? { bind } : {}) } }));
   const port = Number(new URL(daemon.url).port);
   daemons.push(daemon);
   const auth = { authorization: `Bearer ${daemon.token}` };
@@ -104,7 +104,45 @@ const rawGet = (port: number, path: string, headers: Record<string, string>) =>
     req.end();
   });
 
+describe("the address the edge listens on (MANTA_BIND, ADR 0016)", () => {
+  it("is loopback unless said otherwise, and the config says so", () => {
+    expect(renderNginxConfig(base)).toContain("listen 127.0.0.1:7777 default_server;");
+    const conf = renderNginxConfig({ ...base, bind: "0.0.0.0" });
+    expect(conf).toContain("listen 0.0.0.0:7777 default_server;");
+    expect(conf).toContain("listen 0.0.0.0:7777;");
+    expect(conf).not.toContain("listen 127.0.0.1");
+    expect(conf).toContain("proxy_pass http://127.0.0.1:40000;"); // the daemon stays on loopback
+    expect(() => renderNginxConfig({ ...base, bind: "0.0.0.0; listen 80" })).toThrow(/bind/);
+  });
+
+  it("refuses an address that faces a network unless the edge is there", () => {
+    expect(resolveBind(undefined, false)).toBe("127.0.0.1");
+    expect(resolveBind("127.0.0.2", false)).toBe("127.0.0.2");
+    expect(resolveBind("0.0.0.0", true)).toBe("0.0.0.0");
+    expect(() => resolveBind("0.0.0.0", false)).toThrow(/nginx edge/);
+    expect(() => resolveBind("192.168.1.5", false)).toThrow(/nginx edge/);
+    expect(() => resolveBind("localhost", true)).toThrow(/IPv4/);
+    expect(() => resolveBind("::", true)).toThrow(/IPv4/);
+    expect(isLoopbackBind("127.0.0.1")).toBe(true);
+    expect(isLoopbackBind("0.0.0.0")).toBe(false);
+  });
+
+  it("makes the daemon program refuse to start on 0.0.0.0 without nginx, before it listens", () => {
+    const main = join(import.meta.dirname, "../src/main.ts");
+    const run = () => execFileSync(process.execPath, [main], { env: { ...process.env, MANTA_HOME: mkdtempSync(join(tmpdir(), "mantad-bind-")), MANTA_PORT: "0", MANTA_NGINX: "off", MANTA_BIND: "0.0.0.0" }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 });
+    expect(run).toThrow(/MANTA_BIND=0\.0\.0\.0 faces a network/);
+  });
+});
+
 describe.skipIf(!nginx)("behind nginx", () => {
+  it("listens on the address it is given, serves through 127.0.0.1, and still closes an unknown Host", async () => {
+    const { daemon, port, home, auth } = await start([], undefined, "0.0.0.0");
+    expect(readFileSync(join(home, "nginx/nginx.conf"), "utf8")).toContain(`listen 0.0.0.0:${port};`);
+    expect((await fetch(`${daemon.url}/api/projects`, { headers: auth })).status).toBe(200);
+    expect(await rawGet(port, "/health", { host: "evil.example" })).toBe("closed");
+    expect((await fetch(`${daemon.url}/api/projects`)).status).toBe(401);
+  });
+
   it("serves on the public port with nginx in front, and the daemon on another port", async () => {
     const { daemon, port, home } = await start();
     expect(daemon.url).toBe(`http://127.0.0.1:${port}`);

@@ -88,7 +88,7 @@ export type DaemonOptions = {
   tailscale?: { bin?: string; off?: boolean };
   /** Web Push: extra exact `host[:port]` endpoints the daemon may post to, beyond the known push services (tests). */
   push?: { allowHosts?: readonly string[] };
-  edge?: { nginx: string; hosts?: readonly string[]; webRoot?: string };
+  edge?: { nginx: string; hosts?: readonly string[]; webRoot?: string; /** The address nginx listens on (default loopback), see `resolveBind`. */ bind?: string };
   orchestrator?: Partial<Pick<OrchestratorDeps, "defaultAutonomy" | "defaultBudget" | "taskTimeoutMs" | "verifyTimeoutMs">>;
 };
 
@@ -262,7 +262,7 @@ export class Daemon {
     }
     await this.connectInfo(true); // a tailnet name that `tailscale serve` already shares goes into nginx's Host list
     this.edgeHosts = [...new Set([...(this.edgeOptions.hosts ?? []), ...this.detectedHosts])];
-    const config: EdgeConfig = { dir: join(this.paths.home, "nginx"), port: this.port, upstreamPort: address.port, token: this.token, ...(this.edgeHosts.length ? { hosts: this.edgeHosts } : {}), ...(this.edgeOptions.webRoot ? { webRoot: this.edgeOptions.webRoot } : {}) };
+    const config: EdgeConfig = { dir: join(this.paths.home, "nginx"), port: this.port, upstreamPort: address.port, token: this.token, ...(this.edgeHosts.length ? { hosts: this.edgeHosts } : {}), ...(this.edgeOptions.webRoot ? { webRoot: this.edgeOptions.webRoot } : {}), ...(this.edgeOptions.bind ? { bind: this.edgeOptions.bind } : {}) };
     this.edge = new Edge(this.edgeOptions.nginx, config);
     try {
       await this.edge.start();
