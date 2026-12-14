@@ -41,4 +41,4 @@ next until it says the work is done. Manta's Flow engine runs a fixed chain of n
 
 ## Built
 
-See the pull request that adds this ADR; limits and what was and was not tried with a real agent are listed in `docs/guides/team-mode.md`.
+See `docs/guides/team-mode.md`: tested with stand-in agents, and run once with real Claude Code on a small task (it worked end to end). Larger tasks and the budget limit were not tried.
