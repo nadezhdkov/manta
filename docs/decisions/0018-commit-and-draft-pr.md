@@ -1,8 +1,7 @@
 # 0018: Finishing a run: commit, then a draft pull request
 
 Status: **accepted by the owner on 2026-12-14** ("pode fazer o uso dessas coisas para github"), including the GitHub credential in the
-OS keychain and the use of `git`/`gh`. **Built so far: decision 1 (commit from Review) and a button for decision 2 (push and open a draft PR), without a Flow node.** Not built: the
-`pull_request` Flow node, the Inbox. Written on 2026-12-14 from the M5 plan (roadmap, "finish the job from the
+OS keychain and the use of `git`/`gh`. **Built so far: decision 1 (commit from Review) and decision 2 (push and open a draft PR), as a button in Review and as a Flow step.** Written on 2026-12-14 from the M5 plan (roadmap, "finish the job from the
 phone"). Before the first built part, no code committed a run's work or opened a pull request.
 
 ## Context
@@ -88,3 +87,15 @@ body (4000 characters at most) **quoted in a fence as data** with the instructio
 fence cannot be closed from inside. Pull requests are listed and opened on GitHub, not worked on yet. Limits: only the first 30 of each,
 no comments, no labels filter, no search; an issue's text can still try to steer the agent, which is why the agent keeps its command
 allowlist, its scrubbed environment and its sandbox, and why the run is shown to the owner like any other.
+
+## Built: the Flow step and the `pr` Flow (2026-12-14)
+
+Instead of a new node type, the step is an `action` node with `uses: github.pr.create`. The orchestrator already decides every
+action's `uses` as a policy action with the run's autonomy, so the existing rule applies unchanged: **below autonomy 3 the run waits
+for an approval** (from a phone too), at 3 or more it goes on, and an agent never opens it by itself. The step commits what the run
+changed on its own `manta/*` branch (title: the prompt's first line as a `feat:` subject; events `workspace.committed` and
+`github.pr_opened`), pushes it (`git.push` is decided too: `manta/*` only) and opens a draft with `gh`. The body says "Opened by Manta
+from run <name>" and nothing else: the prompt is not copied because the repository may be public. A failed push is reported as the
+task's error; the run fails and the work stays committed in the workspace. A new built-in Flow, **`pr`**, is `task` plus this step. An
+owner's Flow can use the step too (Flow Studio accepts the action). Not done: a title or body written by the agent, choosing a base
+branch, updating an existing pull request, and waiting on the pull request's checks.

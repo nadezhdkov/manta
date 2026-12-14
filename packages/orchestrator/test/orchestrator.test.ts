@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentRuntime } from "@manta/agent-runtime";
@@ -551,5 +551,64 @@ describe("a prompt with a secret in it (ADR 0017)", () => {
     expect(store.rawPrompt(secretRun.id)).toBeDefined();
     await orch.cancel(secretRun.id, user);
     expect(store.rawPrompt(secretRun.id)).toBeUndefined();
+  });
+});
+
+describe("the pr Flow: commit, push and a draft pull request", () => {
+  const prFlow = parseFlow(readFileSync(new URL("../../../flows/pr.yaml", import.meta.url), "utf8"), "flows/pr.yaml");
+  /** A repository with a bare `origin`, and a stand-in `gh` on the PATH that records its arguments. */
+  function withOrigin() {
+    const repoPath = repo();
+    const origin = mkdtempSync(join(tmpdir(), "manta-orch-origin-"));
+    execFileSync("git", ["init", "-q", "--bare", origin]);
+    git(repoPath, "remote", "add", "origin", origin);
+    const bin = mkdtempSync(join(tmpdir(), "manta-orch-gh-"));
+    const log = join(bin, "gh.log");
+    writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "$@" >> "${log}"\necho https://github.com/o/r/pull/3\n`);
+    chmodSync(join(bin, "gh"), 0o755);
+    const oldPath = process.env.PATH;
+    process.env.PATH = `${bin}:${oldPath}`;
+    return { repoPath, origin, log, restore: () => void (process.env.PATH = oldPath) };
+  }
+
+  it("at autonomy 3 commits the work, pushes the run's branch and opens a draft, recording both", async () => {
+    const o = withOrigin();
+    try {
+      const { store, orch } = setup(writesOk, o.repoPath, { autonomy: 3, extraFlows: [["pr", prFlow]] });
+      const run = await orch.startRun({ ...request, flow: "pr", prompt: "Create ok.txt." }, user);
+      await orch.drive(run.id);
+      expect(store.getRun(run.id)?.status).toBe("done");
+      const types2 = types(store, run.id);
+      expect(types2).toContain("workspace.committed");
+      expect(types2).toContain("github.pr_opened");
+      expect(git(o.origin, "branch", "--list")).toContain("manta/");
+      const args = readFileSync(o.log, "utf8");
+      expect(args).toContain("pr create --draft --head manta/");
+      expect(args).toContain("--title feat: create ok.txt");
+      expect(args).not.toContain("Create ok.txt"); // the prompt is not copied into the body
+    } finally {
+      o.restore();
+    }
+  });
+
+  it("below autonomy 3 asks for an approval first and does nothing until it is given", async () => {
+    const o = withOrigin();
+    try {
+      const { store, orch } = setup(writesOk, o.repoPath, { autonomy: 2, extraFlows: [["pr", prFlow]] });
+      const run = await orch.startRun({ ...request, flow: "pr" }, user);
+      await orch.drive(run.id);
+      expect(store.getRun(run.id)?.status).toBe("awaiting_approval");
+      expect(existsSync(o.log)).toBe(false); // gh has not been called
+      expect(git(o.origin, "branch", "--list")).toBe("");
+      const approval = store.listApprovals("pending")[0]!;
+      expect(approval.action).toBe("github.pr.create");
+      orch.decide(approval.id, "approved", user);
+      await orch.drive(run.id);
+      expect(store.getRun(run.id)?.status).toBe("done");
+      expect(git(o.origin, "branch", "--list")).toContain("manta/");
+      expect(readFileSync(o.log, "utf8")).toContain("pr create --draft");
+    } finally {
+      o.restore();
+    }
   });
 });
