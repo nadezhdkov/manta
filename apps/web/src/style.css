@@ -549,7 +549,12 @@ button, .button { border-radius: 8px; }
   .shell { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
   .topbar { padding-top: calc(0.4rem + env(safe-area-inset-top)); }
   /* Bottom bar: five sections, each a 44 px+ target */
-  .tabbar a { min-height: var(--bar-h); min-width: 44px; font-size: 0.68rem; padding-inline: 0.1rem; }
+  .tabbar a { min-height: var(--bar-h); min-width: 44px; font-size: 0.75rem; padding-inline: 0.1rem; }
+  /* Checked on a real phone (2026-12-14): a keyboard hint is no use here, and small targets and paths need room */
+  .palette-btn kbd { display: none; }
+  .avatar { width: 2.75rem; height: 2.75rem; }
+  details > summary { display: flex; align-items: center; min-height: 44px; }
+  code { overflow-wrap: anywhere; word-break: break-all; }
   /* Project: one screen at a time, switched from a bar just above the main one */
   .shell > .page.wide { overflow: visible; padding-bottom: calc(var(--bar-h) + var(--switch-h) + env(safe-area-inset-bottom) + 0.5rem); }
   .phone-switch { position: fixed; inset: auto 0 calc(var(--bar-h) + env(safe-area-inset-bottom)) 0; z-index: 5; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; padding: 6px 10px; background: var(--surface); border-top: 1px solid var(--line); }
