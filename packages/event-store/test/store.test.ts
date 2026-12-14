@@ -326,3 +326,41 @@ describe("replay and persistence", () => {
     });
   });
 });
+
+describe("secrets never reach the log (ADR 0017)", () => {
+  const secret = "sk-ant-api03-abcdefghijklmnopqrstuv";
+
+  it("masks any string of any payload before it is stored, hashed or heard, and the chain still verifies", () => {
+    store.append([project(), workspace()]);
+    const heard: string[] = [];
+    store.subscribe((e) => heard.push(JSON.stringify(e.payload)));
+    store.append([
+      ev({ type: "run.created", run_id: "run_1", task_id: null, payload: { workspace_id: "ws_1", prompt: `use ${secret} for the api`, budget: 2, adapter: "claude-code", profile: "implementer", allow_commands: [`curl -H "x: ${secret}"`] } }),
+    ]);
+    const run = store.getRun("run_1")!;
+    expect(run.prompt).toBe("use [REDACTED] for the api");
+    expect(run.allow_commands[0]).toContain("[REDACTED]");
+    expect(JSON.stringify(store.events({}))).not.toContain("abcdefghijklmnopqrstuv");
+    expect(heard.join("")).not.toContain("abcdefghijklmnopqrstuv");
+    expect(store.verifyChain().ok).toBe(true);
+    store.rebuildProjections();
+    expect(store.getRun("run_1")?.prompt).toBe("use [REDACTED] for the api");
+  });
+
+  it("does not touch the names the store keeps: a branch, a path, a flow name", () => {
+    store.append([project()]);
+    const name = "manta/run_01jabcdefghijklmnopqr/task-implementation-details";
+    store.append([ev({ type: "workspace.created", run_id: null, task_id: null, payload: { workspace_id: "ws_1", project_id: "prj_1", name: "main", kind: "worktree", path: "/wt/risk-assessment-for-the-new-release", branch: name } })]);
+    expect(store.getWorkspace("ws_1")).toMatchObject({ branch: name, path: "/wt/risk-assessment-for-the-new-release" });
+  });
+
+  it("keeps a run's prompt as written in its own table, survives a rebuild, and forgets it on request", () => {
+    store.append([project(), workspace(), run()]);
+    expect(store.rawPrompt("run_1")).toBeUndefined();
+    store.setRawPrompt("run_1", `the real ${secret}`);
+    store.rebuildProjections();
+    expect(store.rawPrompt("run_1")).toBe(`the real ${secret}`);
+    store.dropRawPrompt("run_1");
+    expect(store.rawPrompt("run_1")).toBeUndefined();
+  });
+});

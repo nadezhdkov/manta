@@ -488,3 +488,30 @@ describe("a Flow the owner published (Flow Studio, ADR 0015)", () => {
     expect(store.getFlowDraft("mine")).toBeUndefined(); // publishing consumes the draft
   });
 });
+
+describe("a prompt with a secret in it (ADR 0017)", () => {
+  const secret = "sk-ant-api03-abcdefghijklmnopqrstuv";
+
+  it("masks it everywhere it is logged, gives the agent the text as written, and forgets the original when the run ends", async () => {
+    const { store, orch, contexts } = setup(writesOk);
+    const run = await orch.startRun({ ...request, prompt: `call the api with ${secret}` }, user);
+    expect(store.getRun(run.id)?.prompt).toBe("call the api with [REDACTED]");
+    expect(store.rawPrompt(run.id)).toBe(`call the api with ${secret}`);
+    await orch.drive(run.id);
+    expect(store.getRun(run.id)?.status).toBe("done");
+    expect(contexts[0]?.instructions).toContain(`call the api with ${secret}`);
+    expect(JSON.stringify(store.events({}))).not.toContain("abcdefghijklmnopqrstuv");
+    expect(store.rawPrompt(run.id)).toBeUndefined();
+    expect(store.verifyChain().ok).toBe(true);
+  });
+
+  it("keeps nothing extra for an ordinary prompt, and drops the original when a run is cancelled", async () => {
+    const { store, orch } = setup(writesOk);
+    const plain = await orch.startRun(request, user);
+    expect(store.rawPrompt(plain.id)).toBeUndefined();
+    const secretRun = await orch.startRun({ ...request, prompt: `x ${secret}` }, user);
+    expect(store.rawPrompt(secretRun.id)).toBeDefined();
+    await orch.cancel(secretRun.id, user);
+    expect(store.rawPrompt(secretRun.id)).toBeUndefined();
+  });
+});

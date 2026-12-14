@@ -169,7 +169,15 @@ export class Orchestrator {
         protected_paths: config.protected_paths,
       }),
     ]);
-    return store.getRun(runId)!;
+    const stored = store.getRun(runId)!;
+    // The log masked a secret in the prompt (ADR 0017): the agent still gets the text as written, kept until the run ends.
+    if (stored.prompt !== req.prompt) store.setRawPrompt(runId, req.prompt);
+    return stored;
+  }
+
+  /** What the agent is told to do: the prompt as the owner wrote it, not the masked copy the log keeps. */
+  private promptOf(run: RunRecord): string {
+    return this.d.store.rawPrompt(run.id) ?? run.prompt;
   }
 
   /** Advances a run until it finishes, fails, waits for an approval or is cancelled. Calls on one run run one after another. */
@@ -477,13 +485,13 @@ export class Orchestrator {
       workspace: { id: ws.id, kind: "worktree", path: ws.path, branch: ws.branch ?? "", baseCommit: ws.base_commit ?? "" },
       adapter: node.adapter ?? run.adapter,
       profile,
-      instructions: buildInstructions(profile, run.prompt, grant, task.inputs ?? {}),
+      instructions: buildInstructions(profile, this.promptOf(run), grant, task.inputs ?? {}),
       ...(run.model ? { model: run.model } : {}),
       tools: grant,
       budget: { maxCost: Math.max(run.budget - run.cost_total, 0), maxTurns: 0, timeoutMs: this.d.taskTimeoutMs ?? 30 * 60_000 },
       ...(resumeToken ? { resumeToken } : {}),
       // A conversation turn sent to a session that already exists is just the message.
-      ...(chatting && resumeToken ? { resumePrompt: run.prompt } : {}),
+      ...(chatting && resumeToken ? { resumePrompt: this.promptOf(run) } : {}),
       signal,
     });
     return {
@@ -574,6 +582,7 @@ export class Orchestrator {
     const current = this.d.store.getRun(run.id)!;
     if (current.status === to || !canTransitionRun(current.status, to)) return;
     this.d.store.append([this.event("run.status_changed", run.id, null, actor, { from: current.status, to, reason })]);
+    if (isTerminalRun(to)) this.d.store.dropRawPrompt(run.id);
   }
 
   private setTask(runId: string, task: TaskRecord, to: TaskStatus, extra: { attempt?: number; reason?: string; error?: TaskError }, actor: Actor = system): void {
