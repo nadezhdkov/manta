@@ -1,4 +1,4 @@
-import type { FlowCheck, FlowEdit, Simulation, FlowListItem, StudioDraft, StudioFlow, StudioListItem, AgentHealth, QuotaRow, ConnectInfo, DirListing, RepoSuggestion, FileListing, FileSaved, FileText, SearchResult, FileCommit, PushInfo, UsageOverview, Approval, ChatTurn, Device, FlowDef, Me, Project, Run, RunDetail, MantaEvent, Workspace, TerminalInfo, WorkspaceDiff } from "./types.ts";
+import type { FlowCheck, FlowEdit, Simulation, FlowListItem, StudioDraft, StudioFlow, StudioListItem, AgentHealth, InboxIssue, InboxPr, QuotaRow, ConnectInfo, DirListing, RepoSuggestion, FileListing, FileSaved, FileText, SearchResult, FileCommit, PushInfo, UsageOverview, Approval, ChatTurn, Device, FlowDef, Me, Project, Run, RunDetail, MantaEvent, Workspace, TerminalInfo, WorkspaceDiff } from "./types.ts";
 
 const KEY = "manta.token";
 
@@ -113,6 +113,8 @@ export const Api = {
   pushInfo: () => api<PushInfo>("GET", "/api/push"),
   pushPut: (body: { endpoint: string; keys: { p256dh: string; auth: string }; approval: boolean; done: boolean; failed: boolean }) => api<{ subscribed: true }>("PUT", "/api/push", body),
   pushDelete: () => api<{ subscribed: false }>("DELETE", "/api/push"),
+  inbox: (projectId: string) => api<{ issues: InboxIssue[]; prs: InboxPr[] }>("GET", `/api/projects/${encodeURIComponent(projectId)}/inbox`),
+  runFromIssue: (projectId: string, issue: number, note?: string) => api<Run>("POST", `/api/projects/${encodeURIComponent(projectId)}/issues/${issue}/run`, note?.trim() ? { note: note.trim() } : {}),
   quota: () => api<QuotaRow[]>("GET", "/api/quota"),
   usage: (days = 84) => api<UsageOverview>("GET", `/api/usage?days=${days}`),
   run: (ref: string) => api<RunDetail>("GET", `/api/runs/${encodeURIComponent(ref)}`),

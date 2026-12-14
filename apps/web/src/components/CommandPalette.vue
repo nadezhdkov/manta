@@ -25,6 +25,7 @@ const commands = computed<Command[]>(() => [
   { id: "runs", label: "Go to Runs", hint: "Go", run: () => router.push({ name: "home" }) },
   { id: "workspaces", label: "Go to Workspaces", hint: "Go", run: () => router.push({ name: "workspaces" }) },
   { id: "agents", label: "Go to Agents", hint: "Go", run: () => router.push({ name: "agents" }) },
+  { id: "inbox", label: "Go to GitHub Inbox", hint: "Issues and pull requests", run: () => router.push({ name: "inbox" }) },
   { id: "flows", label: "Go to Flows", hint: "Go", run: () => router.push({ name: "flows" }) },
   { id: "devices", label: "Go to Devices", hint: "Go", run: () => router.push({ name: "devices" }) },
   { id: "settings", label: "Go to Settings", hint: "Go", run: () => router.push({ name: "settings" }) },

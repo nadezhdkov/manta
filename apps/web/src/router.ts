@@ -6,6 +6,7 @@ import DevicesView from "./views/DevicesView.vue";
 import MoreView from "./views/MoreView.vue";
 import OverviewView from "./views/OverviewView.vue";
 import FlowsView from "./views/FlowsView.vue";
+import InboxView from "./views/InboxView.vue";
 import HomeView from "./views/HomeView.vue";
 import ProjectView from "./views/ProjectView.vue";
 import RunView from "./views/RunView.vue";
@@ -26,6 +27,7 @@ export const router = createRouter({
     { path: "/welcome", name: "welcome", component: WelcomeView },
     { path: "/agents", name: "agents", component: AgentsView },
     { path: "/flows", name: "flows", component: FlowsView },
+    { path: "/inbox", name: "inbox", component: InboxView },
     { path: "/devices", name: "devices", component: DevicesView },
     { path: "/settings", name: "settings", component: SettingsView },
     { path: "/sign-in", name: "sign-in", component: SignInView, meta: { public: true } },

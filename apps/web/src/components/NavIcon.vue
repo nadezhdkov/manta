@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ name: "runs" | "workspaces" | "devices" | "settings" | "agents" | "flows" | "plus" | "search" | "bell" | "overview" | "more" | "sidebar" | "panel-right" }>();
+defineProps<{ name: "runs" | "workspaces" | "devices" | "settings" | "agents" | "flows" | "inbox" | "plus" | "search" | "bell" | "overview" | "more" | "sidebar" | "panel-right" }>();
 </script>
 
 <template>
@@ -10,6 +10,7 @@ defineProps<{ name: "runs" | "workspaces" | "devices" | "settings" | "agents" | 
     <g v-else-if="name === 'devices'"><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" /></g>
     <g v-else-if="name === 'agents'"><circle cx="6" cy="5.5" r="2" /><circle cx="6" cy="18.5" r="2" /><circle cx="18" cy="9" r="2" /><path d="M6 7.5v9M18 11c0 3-6 2-12 5" /></g>
     <g v-else-if="name === 'flows'"><rect x="3.5" y="4" width="6" height="5" rx="1.2" /><rect x="14.5" y="4" width="6" height="5" rx="1.2" /><rect x="9" y="15" width="6" height="5" rx="1.2" /><path d="M6.5 9v2.5h11V9M12 11.5V15" /></g>
+    <g v-else-if="name === 'inbox'"><path d="M4 13l2.5-7.5h11L20 13v5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z" /><path d="M4 13h4.5l1 2.5h5l1-2.5H20" /></g>
     <path v-else-if="name === 'plus'" d="M12 5v14M5 12h14" />
     <g v-else-if="name === 'search'"><circle cx="11" cy="11" r="6" /><path d="m20 20-4.5-4.5" /></g>
     <g v-else-if="name === 'more'"><circle cx="5.5" cy="12" r="1.6" fill="currentColor" /><circle cx="12" cy="12" r="1.6" fill="currentColor" /><circle cx="18.5" cy="12" r="1.6" fill="currentColor" /></g>

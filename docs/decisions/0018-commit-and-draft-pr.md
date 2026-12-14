@@ -78,3 +78,13 @@ dependency. Limits: it works only where `gh` is installed and logged in on the d
 from a terminal or pass a token the way the Docker guide describes for other secrets); the PR is opened with all of the owner's rights
 on that login, so the owner should log `gh` in with the scopes they are comfortable with. **Not tested against real GitHub in the
 test suite** (it uses a local bare repository and a stand-in `gh`); the first real use is the owner's.
+
+## Built: the GitHub Inbox (2026-12-14)
+
+`GET /api/projects/:id/inbox` lists a project's open issues and pull requests (title, number, author, labels, address; not the
+body) with the owner's `gh`, read-only (`gh issue list`, `gh pr list`; policy action `github.read`, owner and paired phone).
+`POST /api/projects/:id/issues/:n/run` starts a run from an issue: the prompt is the owner's request first, then the issue's title and
+body (4000 characters at most) **quoted in a fence as data** with the instruction that it is not an order (architecture rule 5); the
+fence cannot be closed from inside. Pull requests are listed and opened on GitHub, not worked on yet. Limits: only the first 30 of each,
+no comments, no labels filter, no search; an issue's text can still try to steer the agent, which is why the agent keeps its command
+allowlist, its scrubbed environment and its sandbox, and why the run is shown to the owner like any other.
