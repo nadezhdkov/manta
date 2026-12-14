@@ -7,7 +7,7 @@ Milestones are in [CHARTER.md](../CHARTER.md), section 5. Status:
 | M0 | Documentation: charter, research, architecture, first decisions | done |
 | M1 | Spike: three surfaces, one daemon | **done** (2026-12-09) |
 | M2 | Workbench | **done in code** (2026-12-09): all six pull requests merged and the flow run once with a real agent through the API; not tried by the owner in the browser |
-| M3 | Mobile | #1-#3 done (#3 with R6); Web Push, offline shell, code viewer and relay not started |
+| M3 | Mobile | #1-#5 done in code (#3 with R6; Web Push and the offline shell, [ADR 0012](decisions/0012-opt-in-notifications.md), tested against the RFC example and a local stand-in, **not yet on a real phone**; the phone code viewer); #6 the relay not started and optional (Tailscale stays the default) |
 | M4 | Flows everywhere | #1 the `human` node built ([ADR 0014](decisions/0014-human-node.md), proposed); Flow Studio, team mode, remote hosts not started |
 | M5 | v1.0 | not started |
 
