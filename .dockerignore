@@ -1,0 +1,18 @@
+# What a build does not need. Keeps the context small and keeps secrets and local state out of every layer.
+**/node_modules
+**/dist
+**/target
+.git
+.github
+.claude
+.agents
+.env*
+**/.env*
+*.log
+# The desktop app (Tauri, Rust) is not part of the image.
+apps/desktop
+# Tests, documentation and the repository's own notes are not run in the container.
+**/test
+docs
+*.md
+Makefile
