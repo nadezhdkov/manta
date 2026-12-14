@@ -13,5 +13,11 @@ results and decides the next turn until it says the work is done; then the check
 - Ends where `task` ends: you review, commit and open the pull request. Nothing merges.
 
 **Not built:** parallel members each in their own worktree (Navarch's version), a lead that asks you a question mid-run, routing members to
-other adapters by quota, and a graph view of members (they show as events, not as nodes). **Not tried with a real agent:** the tests use
-stand-in agents; a real lead may need prompt tuning to answer with a valid plan.
+other adapters by quota, and a graph view of members (they show as events, not as nodes). 
+
+**Tried with a real agent on 2026-12-14** (Claude Code for the lead and both members, autonomy 2, `pnpm manta run … --flow team --wait`): a
+small request ("write greet.js and a test for it, with two members") ended `done` in under a minute. The lead's first plan was valid
+(two members, the test depending on the function), the members ran in that order, the checks passed, the lead's second turn said done
+with no members, and the final check passed. Seen: each member **committed its own work** on the run's `manta/*` branch (the profile
+forbids pushing, not committing); the run's cost shows $0.00 because the agent is billed by subscription here, so the budget limit was
+not exercised; only one small task, so the lead's behaviour on larger or ambiguous requests is not known.
