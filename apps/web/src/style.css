@@ -816,3 +816,4 @@ button, .button { border-radius: 8px; }
 .human-step { border: 1px solid var(--accent); border-radius: var(--radius-lg); padding: 0.75rem 1rem; display: grid; gap: 0.5rem; }
 .human-step p { margin: 0; }
 .human-instructions { white-space: pre-wrap; color: var(--muted); }
+.new-where { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }

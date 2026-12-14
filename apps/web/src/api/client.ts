@@ -78,6 +78,8 @@ export const Api = {
   repoSuggestions: () => api<RepoSuggestion[]>("GET", "/api/fs/repos"),
   agentHealth: () => api<AgentHealth[]>("GET", "/api/setup/agents"),
   connectInfo: (refresh = false) => api<ConnectInfo>("GET", `/api/setup/connect${refresh ? "?refresh=1" : ""}`),
+  projectsFolder: () => api<{ dir: string }>("GET", "/api/projects/folder"),
+  createProject: (name: string, parent?: string) => api<Project>("POST", "/api/projects/create", { name, ...(parent ? { parent } : {}) }),
   addProject: (path: string, name?: string) => api<Project>("POST", "/api/projects", { path, ...(name ? { name } : {}) }),
   workspaces: () => api<Workspace[]>("GET", "/api/workspaces"),
     diff: (workspaceId: string) => api<WorkspaceDiff>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/diff`),

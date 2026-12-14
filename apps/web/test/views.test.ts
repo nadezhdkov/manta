@@ -8,6 +8,8 @@ const Api = vi.hoisted(() => ({
   check: vi.fn(),
   projects: vi.fn(),
   addProject: vi.fn(),
+  createProject: vi.fn(),
+  projectsFolder: vi.fn(),
   workspaces: vi.fn(),
   runs: vi.fn(),
   run: vi.fn(),
@@ -363,6 +365,29 @@ describe("HomeView", () => {
     await flushPromises();
     expect(Api.startRun).toHaveBeenCalledWith({ project_id: "prj_1", prompt: "fix the bug", budget: 2.5 });
     expect(router.currentRoute.value.path).toBe("/runs/quiet-ray");
+  });
+
+  it("creates a project from scratch in the default folder, and only names another folder when it was changed", async () => {
+    Api.projects.mockResolvedValue([project]);
+    Api.runs.mockResolvedValue([]);
+    session.role = "owner";
+    Api.projectsFolder.mockResolvedValue({ dir: "/home/me/projects" });
+    Api.createProject.mockResolvedValue({ ...project, id: "prj_2", name: "my-app" });
+    const router = routerFor(HomeView);
+    await router.push("/");
+    const wrapper = mount(HomeView, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(wrapper.text()).toContain("/home/me/projects");
+    await wrapper.find("#new-name").setValue("my-app");
+    await wrapper.find("form[aria-label='New project']").trigger("submit");
+    await flushPromises();
+    expect(Api.createProject).toHaveBeenLastCalledWith("my-app", undefined);
+    await wrapper.findAll("button").find((b) => b.text() === "Change folder")!.trigger("click");
+    await wrapper.find("input[aria-label='Folder for new projects']").setValue("/home/me/other");
+    await wrapper.find("#new-name").setValue("second");
+    await wrapper.find("form[aria-label='New project']").trigger("submit");
+    await flushPromises();
+    expect(Api.createProject).toHaveBeenLastCalledWith("second", "/home/me/other");
   });
 
   it("keeps chat turns out of the runs list", async () => {

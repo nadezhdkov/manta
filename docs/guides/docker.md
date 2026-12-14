@@ -24,6 +24,7 @@ docker run -d --name manta \
   with `-e MANTA_PUBLIC_URL=https://<name>.<tailnet>.ts.net -e MANTA_HTTPS=1` (as in [the phone guide](phone.md)).
 - **`manta-data`** is Manta's home (`/data`): the event log, the token (mode 0600), the keys. Keep it; deleting it forgets every run.
 - **`/work`** is where your repositories are. Add a project from the UI with its path **inside the container** (`/work/my-repo`).
+  "Create project" only makes folders inside the container's home folder (not `/work`), so in a container add existing repositories by path, or create them from a terminal and add them.
 - **Agent credentials** (`~/.claude`, `~/.codex`) are mounted at run time, never built into the image. They are your logins, and the
   agents act with them: mount only what you mean to. Instead of a mount you can pass a key, `-e ANTHROPIC_API_KEY=...`, and
   put it in an env file you do not commit (`--env-file`). The container's user is `node` (uid 1000); on Linux, if your user is
