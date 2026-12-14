@@ -67,6 +67,8 @@ export const defaultRules: PolicyRule[] = [
   { match: (r) => r.action === "git.push" && glob(PUSH_BRANCH_PATTERN, r.context.branch), effect: "allow", reason: "push to manta/* branches is allowed" },
   { match: (r) => r.action === "git.push", effect: "deny", reason: "push outside manta/* is never allowed" },
   { match: (r) => r.action === "github.pr.merge", effect: "require_approval", reason: "merging always needs the owner; Manta never merges on its own" },
+  // The owner asking for it is the approval (from a computer or a paired phone); an agent or a Flow still needs level 3 or an approval.
+  { match: (r) => r.action === "github.pr.create" && isUser(r), effect: "allow", reason: "the owner asked to open this draft pull request" },
   { match: (r) => r.action === "github.pr.create" && r.context.autonomyLevel >= 3, effect: "allow", reason: "autonomy level 3+ opens draft PRs on manta/* branches" },
   { match: (r) => r.action === "github.pr.create", effect: "require_approval", reason: "opening a PR requires approval below autonomy level 3" },
   { match: (r) => (r.action === "github.pr.review" || r.action === "github.pr.comment") && r.context.autonomyLevel >= 3, effect: "allow", reason: "autonomy level 3+ posts reviews and comments on pull requests" },

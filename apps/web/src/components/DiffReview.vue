@@ -98,6 +98,7 @@ async function commit(): Promise<void> {
   commitError.value = "";
   try {
     const done = await Api.commit(props.workspaceId, commitMessage.value.trim());
+    prTitle.value = commitMessage.value.trim().split("\n")[0] ?? "";
     commitNote.value = `Committed ${done.files} file${done.files === 1 ? "" : "s"} on ${done.branch} (${done.sha.slice(0, 7)}). Nothing was pushed.`;
     commitMessage.value = "";
     commitOpen.value = false;
@@ -106,6 +107,29 @@ async function commit(): Promise<void> {
     commitError.value = e instanceof Error ? e.message : "could not commit";
   } finally {
     committing.value = false;
+  }
+}
+/** After a commit: push the branch and open a draft pull request. The owner taps; nothing merges. */
+const prOpen = ref(false);
+const prTitle = ref("");
+const prBusy = ref(false);
+const prUrl = ref("");
+const prError = ref("");
+function openPrForm(): void {
+  prOpen.value = true;
+  prError.value = "";
+  prUrl.value = "";
+}
+async function openPr(): Promise<void> {
+  prBusy.value = true;
+  prError.value = "";
+  try {
+    prUrl.value = (await Api.openPullRequest(props.workspaceId, prTitle.value.trim())).url;
+    prOpen.value = false;
+  } catch (e) {
+    prError.value = e instanceof Error ? e.message : "could not open the pull request";
+  } finally {
+    prBusy.value = false;
   }
 }
 function clearAll(): void {
@@ -146,7 +170,17 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
       <span class="muted small">Suggested from the prompt. Stays on this run's own branch; nothing is pushed.</span>
     </form>
     <p v-if="commitError" class="error small pad" role="alert">{{ commitError }}</p>
-    <p v-if="commitNote" class="ok-note small pad" role="status">{{ commitNote }}</p>
+    <p v-if="commitNote" class="ok-note small pad" role="status">{{ commitNote }}
+      <button v-if="!prOpen && !prUrl" type="button" class="link" @click="openPrForm">Open a draft pull request…</button></p>
+    <form v-if="prOpen" class="review-send" aria-label="Pull request" @submit.prevent="openPr">
+      <label class="sr" for="pr-title">Pull request title</label>
+      <input id="pr-title" v-model="prTitle" type="text" maxlength="200" required />
+      <button type="submit" class="primary" :disabled="prBusy || !prTitle.trim()">{{ prBusy ? "Opening…" : "Push and open a draft" }}</button>
+      <button type="button" class="link" @click="prOpen = false">Cancel</button>
+      <span class="muted small">Pushes this run's branch with your GitHub login. A draft: nothing merges on its own.</span>
+    </form>
+    <p v-if="prError" class="error small pad" role="alert">{{ prError }}</p>
+    <p v-if="prUrl" class="ok-note small pad" role="status">Draft pull request opened: <a :href="prUrl" target="_blank" rel="noopener noreferrer">{{ prUrl }}</a></p>
     <form v-if="comments.length" class="review-send" @submit.prevent="send">
       <label class="sr" for="review-message">General note for the agent (optional)</label>
       <input id="review-message" v-model="message" type="text" maxlength="4000" placeholder="General note for the agent (optional)" />
