@@ -10,6 +10,7 @@ import { adoptStyles } from "../lib/csp-styles.ts";
 import { LIMITS, layout, resetSize, setSize } from "../layout.ts";
 import { theme } from "../themes.ts";
 import { applyCtrl } from "../lib/keys.ts";
+import { liveBytes, LIVE_RESET_AT } from "../lib/live-input.ts";
 import { watchKeyboard } from "../lib/viewport.ts";
 import KeyRow from "./KeyRow.vue";
 import Resizer from "./Resizer.vue";
@@ -44,6 +45,7 @@ function attach(info: TerminalInfo, el: HTMLElement): void {
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.open(el);
+  if (props.phone && term.textarea) (term.textarea.inputMode = "none"), (term.textarea.tabIndex = -1); // the live field takes the keyboard instead
   const abort = new AbortController();
   const entry: Live = { release: adoptStyles(el), term, fit, el, abort, sending: Promise.resolve(), observer: new ResizeObserver(() => refit(info.id)) };
   entry.observer.observe(el);
@@ -63,6 +65,28 @@ function send(id: string, raw: string): void {
   l.sending = l.sending.then(() => Api.terminalInput(id, data)).catch(() => void ended(id));
 }
 const sendKey = (data: string): void => send(current.value, data);
+
+// Live mode (phones): the keyboard types into our own field, and what changes in it goes to the terminal as a diff. xterm's own
+// text area is left out of it, because a phone keyboard rewrites the whole word it is composing, and xterm would send it all again.
+const liveField = ref<HTMLInputElement>();
+let mirror = "";
+function liveInput(ev: Event): void {
+  const el = ev.target as HTMLInputElement;
+  const bytes = liveBytes(mirror, el.value);
+  mirror = el.value;
+  if (bytes) send(current.value, ctrl.value && bytes.length === 1 ? applyCtrl(bytes) : bytes);
+  if (!(ev as InputEvent).isComposing && el.value.length > LIVE_RESET_AT) (el.value = ""), (mirror = "");
+}
+function liveKey(ev: KeyboardEvent): void {
+  if (ev.key === "Enter") {
+    ev.preventDefault();
+    sendKey("\r");
+    (liveField.value!.value = ""), (mirror = "");
+  } else if (ev.key === "Backspace" && mirror === "") {
+    sendKey("\x7f"); // nothing in the field to take back: the key still reaches the shell
+  }
+}
+const focusLive = (): void => liveField.value?.focus();
 
 let resizeTimer: ReturnType<typeof setTimeout> | undefined;
 function refit(id: string): void {
@@ -172,7 +196,8 @@ onUnmounted(() => {
       <button type="button" class="term-new" aria-label="New terminal" title="New terminal" @click="open">+</button>
       <span v-if="problem" class="error small" role="alert">{{ problem }}</span>
     </div>
-    <div ref="host" class="term-host"></div>
+    <div ref="host" class="term-host" @click="phone && focusLive()"></div>
+    <input v-if="phone" ref="liveField" class="live-field" type="text" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Type into the terminal" placeholder="Type here" @input="liveInput" @keydown="liveKey" />
     <KeyRow v-if="phone" :ctrl="ctrl" @key="sendKey" @ctrl="ctrl = !ctrl" />
   </section>
 </template>
