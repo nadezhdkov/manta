@@ -79,6 +79,25 @@ describe("AgentRuntime.execute", () => {
     expect(path).toBeTruthy();
   });
 
+  it("records a plan-limit reading as an event, once while it does not change", async () => {
+    const { runtime, spec, events } = setup(
+      adapter(async (_ctx, io) => {
+        io.emit({ kind: "quota", window: "5h", utilization: 46.2, resetsAt: "2026-12-14T20:00:00Z" });
+        io.emit({ kind: "quota", window: "5h", utilization: 46.4, resetsAt: "2026-12-14T20:00:00Z" });
+        io.emit({ kind: "quota", window: "5h", utilization: 51, resetsAt: "2026-12-14T20:00:00Z", exhausted: false });
+        io.emit({ kind: "quota", window: "7d", utilization: 62 });
+        return ok;
+      }),
+    );
+    await runtime.execute(spec);
+    const quota = events.filter((e) => e.type === "agent.quota").map((e) => e.payload);
+    expect(quota).toEqual([
+      { adapter: "fake", window: "5h", utilization: 46.2, resets_at: "2026-12-14T20:00:00Z" },
+      { adapter: "fake", window: "5h", utilization: 51, resets_at: "2026-12-14T20:00:00Z" },
+      { adapter: "fake", window: "7d", utilization: 62 },
+    ]);
+  });
+
   it("sees changes the agent committed, too", async () => {
     const { runtime, spec } = setup(
       adapter(async (ctx) => {

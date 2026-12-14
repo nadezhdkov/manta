@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { Api } from "../api/client.ts";
+import QuotaBar from "../components/QuotaBar.vue";
 import type { Run, UsageOverview } from "../api/types.ts";
 import { isTerminalRun, money } from "../lib/format.ts";
 import { bars, compact, heatCells } from "../lib/overview.ts";
@@ -72,6 +73,7 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
     <h1>Overview</h1>
     <p class="muted">What your agents did and what it cost, from the event log.</p>
   </header>
+  <QuotaBar class="in-page" />
   <p v-if="problem" class="error" role="alert">{{ problem }}</p>
 
   <div class="stat-row">

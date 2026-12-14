@@ -292,6 +292,15 @@ button, .button { border-radius: 8px; }
 
 /* ===== The Studio shell (ADR 0009, R3): top bar, sidebar, work area, agents panel, flow strip ===== */
 .shell { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); min-height: 100dvh; }
+/* Plan limits per agent: a bar under the work on a computer, a block on Overview on a phone. */
+.quota-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1.1rem; font-size: 0.8125rem; padding: 0.35rem 0.75rem; }
+.quota-bar.in-page { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.quota-bar.statusbar { display: none; }
+.quota-agent, .quota-window { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.4rem; }
+.quota-bar meter { width: 3.5rem; height: 0.5rem; }
+.quota-window.hot { color: var(--danger); }
+.quota-window.stale { opacity: 0.65; }
+@media (min-width: 768px) { .quota-bar.in-page { display: none; } .quota-bar.statusbar { display: flex; grid-area: status; border-top: 1px solid var(--line); background: var(--surface); } }
 .shell > .page { min-width: 0; }
 .topbar { display: flex; align-items: center; gap: 1rem; padding: calc(0.4rem + env(safe-area-inset-top)) 1rem 0.4rem; border-bottom: 1px solid var(--line); background: var(--surface); }
 .topnav { display: none; gap: 0.15rem; }
@@ -404,7 +413,7 @@ button, .button { border-radius: 8px; }
 .tone-attention .flow-node { border-color: var(--attention); } .tone-attention .flow-state, .flow-end.tone-attention .flow-node { color: var(--attention); }
 
 @media (min-width: 768px) {
-  .shell { grid-template-columns: var(--sidebar-w, 224px) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "top top" "side banner" "side main"; height: 100dvh; min-height: 0; }
+  .shell { grid-template-columns: var(--sidebar-w, 224px) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "top top" "side banner" "side main" "status status"; height: 100dvh; min-height: 0; }
   .shell.out { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "banner" "main"; }
   .topbar { grid-area: top; padding: 0.45rem 1rem; }
   .topbar .brand { width: 12rem; }
@@ -485,7 +494,7 @@ button, .button { border-radius: 8px; }
 .card, .rows, .palette, .menu-pop, .agent-pane > section, .flow-area { border-radius: var(--radius-lg); }
 .side-count { margin-left: 0.3rem; padding: 0 0.4rem; border-radius: 999px; background: var(--raised); color: var(--muted); font-size: 0.7rem; letter-spacing: 0; }
 @media (min-width: 768px) {
-  .shell { grid-template-columns: 56px var(--sidebar-w, 224px) minmax(0, 1fr); grid-template-areas: "top top top" "rail side banner" "rail side main"; background: var(--bg); }
+  .shell { grid-template-columns: 56px var(--sidebar-w, 224px) minmax(0, 1fr); grid-template-areas: "top top top" "rail side banner" "rail side main" "status status status"; background: var(--bg); }
   .shell.out { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "banner" "main"; }
   .shell.no-sidebar { grid-template-columns: 56px 0 minmax(0, 1fr); }
   .shell.out .rail { display: none; }

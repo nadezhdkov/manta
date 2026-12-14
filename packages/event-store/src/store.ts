@@ -372,6 +372,14 @@ export class EventStore {
     return !!this.db.prepare("SELECT 1 FROM approvals WHERE task_id = ? AND status = 'approved' AND (? IS NULL OR action = ?) LIMIT 1").get(taskId, action ?? null, action ?? null);
   }
 
+  /** The last plan-limit reading each agent reported, per window (only as fresh as the last run that reported it). */
+  listQuota(): { adapter: string; window: string; utilization: number | null; resets_at: string | null; exhausted: boolean; seen_at: string }[] {
+    const rows = this.db.prepare("SELECT adapter, window, utilization, resets_at, exhausted, seen_at FROM agent_quota ORDER BY adapter, window").all() as {
+      adapter: string; window: string; utilization: number | null; resets_at: string | null; exhausted: number; seen_at: string;
+    }[];
+    return rows.map((r) => ({ ...r, exhausted: r.exhausted === 1 }));
+  }
+
   /** Billed (`metered`) and plan-equivalent cost since an ISO time, or in total. */
   usageTotals(since: string | null = null): { billed: number; plan: number; calls: number } {
     const row = this.db

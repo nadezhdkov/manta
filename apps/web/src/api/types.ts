@@ -111,6 +111,8 @@ export type UsageOverview = {
   totals: { calls: number; tokens_in: number; tokens_out: number; cached_tokens: number; billed: number; plan: number };
 };
 
+export type QuotaRow = { adapter: string; window: string; utilization: number | null; resets_at: string | null; exhausted: boolean; seen_at: string };
+
 export type PushInfo = { https: boolean; public_key: string | null; subscribed: boolean; approval?: boolean; done?: boolean; failed?: boolean };
 
 export type FileEntry = { name: string; kind: "dir" | "file" | "link"; size?: number; hidden?: "secret" };

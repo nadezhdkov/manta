@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import CommandPalette from "./components/CommandPalette.vue";
 import NavIcon from "./components/NavIcon.vue";
+import QuotaBar from "./components/QuotaBar.vue";
 import Resizer from "./components/Resizer.vue";
 import { LIMITS, focusMode, layout, resetSize, setSize, toggleAgents, toggleSidebar } from "./layout.ts";
 import { projectTree, recent, refreshRecent } from "./lib/recent.ts";
@@ -114,6 +115,7 @@ onUnmounted(() => (window.removeEventListener("keydown", onKey), stop(), clearTi
     <p v-if="!network.online" class="banner offline" role="status">You are offline. This is the last screen Manta loaded; nothing will change or send until the connection is back.</p>
     <p v-else-if="session.signedIn && live.state === 'reconnecting'" class="banner" role="status">Lost the live connection to the daemon; reconnecting…</p>
     <main class="page" :class="{ wide: route.meta.wide }"><RouterView /></main>
+    <QuotaBar v-if="session.signedIn" class="statusbar" />
     <nav v-if="session.signedIn" class="tabbar" aria-label="Main">
       <RouterLink to="/" :class="{ here: route.name === 'run' }"><NavIcon name="runs" />Runs</RouterLink>
       <RouterLink to="/workspaces" :class="{ here: route.name === 'project' }"><NavIcon name="workspaces" />Projects</RouterLink>

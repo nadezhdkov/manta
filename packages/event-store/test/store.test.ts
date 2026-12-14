@@ -52,6 +52,16 @@ describe("append and projections", () => {
     expect(store.listApprovals("pending")).toHaveLength(1);
   });
 
+  it("keeps the latest plan-limit reading per agent and window", () => {
+    const q = (adapter: string, window: string, utilization: number, extra: Record<string, unknown> = {}) =>
+      ev({ type: "agent.quota", run_id: null, task_id: null, actor: system, payload: { adapter, window, utilization, ...extra } });
+    store.append([q("claude-code", "5h", 40, { resets_at: "2026-12-14T20:00:00Z" }), q("codex", "5h", 10), q("claude-code", "5h", 55, { exhausted: true })]);
+    expect(store.listQuota().map((r) => [r.adapter, r.window, r.utilization, r.resets_at, r.exhausted])).toEqual([
+      ["claude-code", "5h", 55, null, true],
+      ["codex", "5h", 10, null, false],
+    ]);
+  });
+
   it("sums model use per day (zeros filled in) and per model, billed apart from plan", () => {
     let day = "2026-11-01T09:00:00.000Z";
     const s2 = new EventStore(":memory:", { now: () => new Date(day) });

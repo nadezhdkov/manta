@@ -601,6 +601,8 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
     return store.usageOverview(q.days);
   });
 
+  app.get("/api/quota", async () => store.listQuota());
+
   // --- runs ---
   app.get("/api/runs", async () => store.listRuns());
   app.post("/api/runs", async (req, reply) => {
