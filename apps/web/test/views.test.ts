@@ -15,6 +15,8 @@ const Api = vi.hoisted(() => ({
   run: vi.fn(),
   runEvents: vi.fn(),
   startRun: vi.fn(),
+  startSession: vi.fn(),
+  sendChat: vi.fn(),
   attachPicture: vi.fn(),
   cancel: vi.fn(),
   pause: vi.fn(),
@@ -338,11 +340,11 @@ describe("choosing a flow on Home", () => {
     const options = w.findAll("#flow option").map((o) => o.text());
     expect(options).toEqual(["task", "review (you review)"]); // chat turns are not started from here
     await w.find("#prompt").setValue("do it");
-    await w.find("form").trigger("submit");
+    await w.findAll("button").find((b) => b.text() === "Start run")!.trigger("click");
     await flushPromises();
     expect(Api.startRun.mock.calls[0]![0]).not.toHaveProperty("flow");
     await w.find("#flow").setValue("review");
-    await w.find("form").trigger("submit");
+    await w.findAll("button").find((b) => b.text() === "Start run")!.trigger("click");
     await flushPromises();
     expect(Api.startRun.mock.calls[1]![0]).toMatchObject({ flow: "review" });
   });
@@ -373,7 +375,8 @@ describe("pictures on Home", () => {
     await choose("ok.gif");
     expect(w.findAll(".pic-list li")).toHaveLength(1);
     await w.find("#prompt").setValue("like this");
-    await w.find("form").trigger("submit");
+    expect(w.findAll("button").find((b) => b.text() === "Ask the agent")!.attributes("disabled")).toBeDefined(); // a chat turn carries no pictures
+    await w.findAll("button").find((b) => b.text() === "Start run")!.trigger("click");
     await flushPromises();
     expect(Api.startRun.mock.calls[0]![0]).toMatchObject({ prompt: "like this", attachments: ["att_1"] });
   });
@@ -393,10 +396,29 @@ describe("HomeView", () => {
     expect(start.attributes("disabled")).toBeDefined(); // no prompt yet
     await wrapper.find("textarea").setValue("fix the bug");
     await wrapper.find("#budget").setValue("2.5");
-    await wrapper.find("form").trigger("submit");
+    await start.trigger("click");
     await flushPromises();
     expect(Api.startRun).toHaveBeenCalledWith({ project_id: "prj_1", prompt: "fix the bug", budget: 2.5 });
     expect(router.currentRoute.value.path).toBe("/runs/quiet-ray");
+  });
+
+  it("asks the agent: opens a session with no run, sends the message as its first turn and goes to the project", async () => {
+    Api.projects.mockResolvedValue([project]);
+    Api.runs.mockResolvedValue([]);
+    Api.startSession.mockResolvedValue({ id: "ws_9", project_id: "prj_1", name: "calm-whelk" });
+    Api.sendChat.mockResolvedValue(run());
+    const router = routerFor(HomeView);
+    router.addRoute({ name: "project", path: "/workspaces/:workspaceId", component: { template: "<div/>" } });
+    await router.push("/");
+    const wrapper = mount(HomeView, { global: { plugins: [router] } });
+    await flushPromises();
+    await wrapper.find("textarea").setValue("give me a summary of the project");
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    expect(Api.startSession).toHaveBeenCalledWith("prj_1");
+    expect(Api.sendChat).toHaveBeenCalledWith("ws_9", "give me a summary of the project");
+    expect(Api.startRun).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.path).toBe("/workspaces/ws_9");
   });
 
   it("creates a project from scratch in the default folder, and only names another folder when it was changed", async () => {
@@ -458,7 +480,7 @@ describe("HomeView", () => {
     await flushPromises();
     await wrapper.find("textarea").setValue("x");
     await wrapper.find("#budget").setValue("lots");
-    await wrapper.find("form").trigger("submit");
+    await wrapper.findAll("button").find((b) => b.text() === "Start run")!.trigger("click");
     await flushPromises();
     expect(Api.startRun).not.toHaveBeenCalled();
     expect(wrapper.find('[role="alert"]').text()).toContain("budget must be a number");

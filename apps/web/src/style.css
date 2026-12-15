@@ -446,6 +446,7 @@ button, .button { border-radius: 8px; }
 .new-run-card { padding: 0.8rem; }
 .new-run-form { display: grid; gap: 0.5rem; }
 .nr-head { display: flex; gap: 0.5rem; }
+.nr-actions { display: flex; gap: 0.5rem; justify-content: flex-end; flex-wrap: wrap; }
 .nr-head select, .nr-head .pp { flex: 1 1 auto; } .nr-head input { flex: 0 0 9rem; }
 .nr-head .pp { min-width: 11rem; }
 /* On a phone the project gets a row of its own; the flow and the budget share the next one */

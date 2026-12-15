@@ -1,6 +1,6 @@
 # ADR 0023: Talk to the agent first (a session); a run is for a checked change
 
-- Status: **proposed** (written by the agent from the owner's request of 2026-12-15; the owner decides by merging, or says what to change)
+- Status: **accepted** (the owner, in chat on 2026-12-15, after reading it in pull request #123; written by the agent from the owner's request)
 - Relates to: ADR 0008 (what a phone may do), ADR 0021 (team mode), architecture rules 3 and 4; M2 #6 (agent chat) in `docs/roadmap.md`
 
 ## Context
@@ -57,7 +57,7 @@ What already exists (checked in the code on 2026-12-15, not assumed):
 - 🟡 Today's chat turn has the implementer's grant, so a session can change files. "A conversation with no changes allowed" is listed
   as not done in M2 #6; sessions should offer it ("Ask only") before being the default on a phone.
 - 🟡 Chat shows whole messages and tool steps, not tokens, so a long answer appears in pieces.
-- 🟡 Until built, `docs/roadmap.md` must say sessions are proposed. This pull request records the decision only; it changes no code.
+- 🟡 Built step by step: `docs/roadmap.md` says which steps exist.
 
 ## Next steps, if accepted (each a pull request)
 

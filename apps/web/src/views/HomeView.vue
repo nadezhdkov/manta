@@ -30,6 +30,8 @@ const startError = ref("");
 const busy = ref(false);
 
 const canStart = computed(() => !!projectId.value && prompt.value.trim().length > 0 && !busy.value);
+/** A chat turn carries text only: pictures go with a run for now. */
+const canAsk = computed(() => canStart.value && !pics.value.length);
 
 async function load(): Promise<void> {
   try {
@@ -115,6 +117,22 @@ function dropPicture(p: Pic): void {
   pics.value = pics.value.filter((x) => x.id !== p.id);
 }
 
+/** A session (ADR 0023): a workspace with no run, the message sent as its first chat turn, then the Project page where the chat is. */
+async function ask(): Promise<void> {
+  if (!canAsk.value || picBusy.value) return;
+  busy.value = true;
+  startError.value = "";
+  try {
+    const ws = await Api.startSession(projectId.value);
+    await Api.sendChat(ws.id, prompt.value);
+    await router.push({ name: "project", params: { workspaceId: ws.id } });
+  } catch (e) {
+    startError.value = e instanceof Error ? e.message : "could not open the session";
+  } finally {
+    busy.value = false;
+  }
+}
+
 async function start(): Promise<void> {
   busy.value = true;
   startError.value = "";
@@ -150,7 +168,7 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
 
   <section class="card new-run-card" aria-label="New run">
     <p v-if="loaded && !projects.length" class="muted">Pick the folder with your code to get started. <RouterLink :to="{ name: 'welcome' }">Getting started</RouterLink> walks you through it.</p>
-    <form v-else class="new-run-form" @submit.prevent="start">
+    <form v-else class="new-run-form" @submit.prevent="ask">
       <div class="nr-head">
         <ProjectPicker v-model="projectId" :projects="projects" @add="goAdd" />
         <template v-if="flowChoices.length > 1">
@@ -175,7 +193,10 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
         </ul>
       </div>
       <p v-if="startError" class="error" role="alert">{{ startError }}</p>
-      <button class="primary" type="submit" :disabled="!canStart || picBusy">{{ busy ? "Starting…" : "Start run" }}</button>
+      <div class="nr-actions">
+        <button type="button" :disabled="!canStart || picBusy" title="A task with a budget, the project's checks and a fix loop (see ADR 0023)" @click="start">Start run</button>
+        <button class="primary" type="submit" :disabled="!canAsk || picBusy" :title="pics.length ? 'Pictures go with a run for now' : undefined">{{ busy ? "Opening…" : "Ask the agent" }}</button>
+      </div>
     </form>
   </section>
 
