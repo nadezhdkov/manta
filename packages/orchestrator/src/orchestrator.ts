@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { AgentRuntime, buildInstructions, PROFILES } from "@manta/agent-runtime";
 import {
   canTransitionRun,
+  codename,
   isTerminalRun,
   newId,
   redact,
@@ -17,7 +18,7 @@ import {
   type TaskError,
   type TaskStatus,
 } from "@manta/contracts";
-import type { EventStore, RunRecord, TaskRecord } from "@manta/event-store";
+import type { EventStore, RunRecord, TaskRecord, WorkspaceRecord } from "@manta/event-store";
 import { chain, next, parseFlow, renderInputs, resolveParams, type RunContext } from "@manta/flow-engine";
 import { ALWAYS_DENIED_COMMANDS, type PolicyEngine } from "@manta/policy";
 import { MAX_MEMBERS_PER_RUN, parseTeamPlan, type TeamMember } from "./team.ts";
@@ -114,6 +115,35 @@ export class Orchestrator {
     return flow;
   }
 
+  /**
+   * Opens a session (ADR 0023): a workspace on its own branch with no run in it. The first message (a chat turn, which is a run
+   * in this workspace) sets it up and starts the agent. Nothing runs here.
+   */
+  async startSession(projectId: string, actor: Actor): Promise<WorkspaceRecord> {
+    const { store, policy } = this.d;
+    const project = store.getProject(projectId);
+    if (!project || project.removed_at) throw new OrchestratorError("unknown_project", `no project ${projectId}`);
+    let baseCommit: string;
+    try {
+      baseCommit = (await git(project.path, ["rev-parse", "--verify", "HEAD^{commit}"])).trim();
+    } catch {
+      throw new OrchestratorError("invalid_repo", `${project.path} is not a git repository with at least one commit`);
+    }
+    let config;
+    try {
+      config = await readProjectConfig(project.path, baseCommit);
+    } catch (err) {
+      if (err instanceof ProjectConfigError) throw new OrchestratorError("invalid_config", err.message);
+      throw err;
+    }
+    const decision = policy.decide(system, "workspace.create", project.id, { autonomyLevel: config.autonomy_level ?? this.d.defaultAutonomy ?? 2 });
+    if (decision.effect !== "allow") throw new OrchestratorError("policy_denied", decision.reason);
+    const wsId = newId("ws");
+    const created = await createWorktree({ repo: project.path, path: join(this.d.home, "worktrees", wsId), branch: branchFor(wsId, "session"), startPoint: baseCommit });
+    store.append([this.event("workspace.created", null, null, actor, { workspace_id: wsId, project_id: project.id, name: codename(wsId), kind: "worktree", path: created.path, branch: created.branch, base_commit: created.base_commit })]);
+    return store.getWorkspace(wsId)!;
+  }
+
   /** Creates the workspace and the run. Nothing runs until `drive`. */
   async startRun(req: StartRun, actor: Actor): Promise<RunRecord> {
     const { store, policy } = this.d;
@@ -168,8 +198,8 @@ export class Orchestrator {
         adapter,
         profile: "implementer",
         allow_commands: config.allowlist,
-        // A workspace that already exists was set up by its first run.
-        setup_commands: existing ? [] : config.setup,
+        // A workspace that already has a run was set up by its first run; a session's workspace has none until its first turn.
+        setup_commands: existing && store.listRuns(500).some((r) => r.workspace_id === existing.id) ? [] : config.setup,
         ...(req.model ? { model: req.model } : {}),
         flow_name: flowName,
         ...(published ? { flow_version: published.version } : {}),

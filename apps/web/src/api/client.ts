@@ -142,6 +142,7 @@ export const Api = {
     if (!res.ok || !data.id) throw new ApiError(res.status, data.error ?? "error", data.message ?? `upload failed (${res.status})`);
     return { id: data.id, type: data.type ?? "", size: data.size ?? 0 };
   },
+  startSession: (projectId: string) => api<Workspace>("POST", `/api/projects/${encodeURIComponent(projectId)}/sessions`),
   startRun: (req: { project_id: string; prompt: string; budget?: number; adapter?: string; flow?: string; attachments?: string[] }) => api<Run>("POST", "/api/runs", req),
   chat: (workspaceId: string) => api<ChatTurn[]>("GET", `/api/workspaces/${encodeURIComponent(workspaceId)}/chat`),
   sendChat: (workspaceId: string, message: string) => api<Run>("POST", `/api/workspaces/${encodeURIComponent(workspaceId)}/chat`, { message }),

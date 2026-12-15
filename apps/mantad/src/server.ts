@@ -343,6 +343,19 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   });
 
   /**
+   * Opens a session in a project (ADR 0023): a workspace with no run. The first chat message starts the agent in it. The policy is
+   * the chat's (`run.message`): the owner, also from a paired phone.
+   */
+  app.post("/api/projects/:id/sessions", async (req, reply) => {
+    const project = store.getProject((req.params as { id: string }).id);
+    if (!project || project.removed_at) throw new HttpError(404, "unknown_project", "no such project");
+    const actor = actorOf(req);
+    const decision = daemon.policy.decide(actor, "run.message", project.id, { autonomyLevel: 0 });
+    if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
+    return reply.code(201).send(await orchestrator.startSession(project.id, actor));
+  });
+
+  /**
    * Chat with the agent in a workspace (M2 #6). A turn is a run of the `chat` Flow whose prompt is the message; it resumes
    * the agent's earlier session in this workspace. The turns are those runs, oldest first, with the agent's reply.
    */

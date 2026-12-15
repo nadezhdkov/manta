@@ -217,6 +217,23 @@ describe("chat with the agent", () => {
     expect(seen[1]).toMatchObject({ resumeToken: "sess-1", resumePrompt: "what did you change?" });
   });
 
+  it("opens a session in a project with no run, and the first message starts the agent in it", async () => {
+    const handler: Handler = (ctx) => ({ ...ok, summary: `answer to: ${ctx.resumePrompt ?? ctx.instructions.slice(0, 0)}ok` });
+    const { call } = await start(handler);
+    const added = await call("POST", "/api/projects", { path: repo() });
+    expect((await call("POST", "/api/projects/prj_nope/sessions")).status).toBe(404);
+    const session = await call("POST", `/api/projects/${added.body.id}/sessions`);
+    expect(session.status).toBe(201);
+    expect(session.body).toMatchObject({ project_id: added.body.id, kind: "worktree" });
+    expect((await call("GET", "/api/runs")).body).toHaveLength(0); // a session is not a run
+    expect((await call("GET", `/api/workspaces/${session.body.id}/chat`)).body).toEqual([]);
+
+    const turn = await call("POST", `/api/workspaces/${session.body.id}/chat`, { message: "give me a summary of the project" });
+    expect(turn.status).toBe(202);
+    await until(() => call("GET", `/api/runs/${turn.body.id}`), (r) => r.body.run.status === "done");
+    expect((await call("GET", `/api/workspaces/${session.body.id}/chat`)).body[0]).toMatchObject({ message: "give me a summary of the project", status: "done" });
+  });
+
   it("shows what the agent has done so far while a turn works", async () => {
     let release!: (r: TaskResult) => void;
     const handler: Handler = (ctx, io) => {
