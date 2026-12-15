@@ -59,13 +59,11 @@ async function addProject(): Promise<void> {
   }
 }
 
-/** "Add a project" in the picker: on the computer, Getting started finds them; on a phone, the form below. */
-async function goAdd(): Promise<void> {
-  if (session.role !== "device") return void router.push({ name: "welcome" });
-  document.getElementById("add-project")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  await nextTick();
-  document.getElementById("path")?.focus({ preventScroll: true });
+/** "Add a project" in the picker: Getting started lists the repositories found on the computer (a phone too, ADR 0022). */
+function goAdd(): void {
+  void router.push({ name: "welcome" });
 }
+const isDevice = computed(() => session.role === "device");
 
 const newName = ref("");
 const newParent = ref("");
@@ -83,7 +81,6 @@ async function createProject(): Promise<void> {
   }
 }
 async function loadFolder(): Promise<void> {
-  if (session.role === "device") return;
   try {
     defaultParent.value = newParent.value = (await Api.projectsFolder()).dir;
   } catch {
@@ -202,7 +199,7 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
     <ul class="rows">
       <li v-for="p in projects" :key="p.id" class="row-plain"><strong>{{ p.name }}</strong> <code class="muted">{{ p.path }}</code></li>
     </ul>
-    <form class="inline" @submit.prevent="addProject">
+    <form v-if="!isDevice" class="inline" @submit.prevent="addProject">
       <label for="path" class="sr">Path of a git repository</label>
       <input id="path" v-model="projectPath" placeholder="/home/you/code/my-repo" required />
       <button type="submit">Add project</button>
@@ -213,7 +210,7 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
       <button type="submit">Create project</button>
     </form>
     <p class="muted small new-where">In <code>{{ showParent ? "" : defaultParent }}</code>
-      <button v-if="!showParent" type="button" class="link" @click="showParent = true">Change folder</button>
+      <button v-if="!showParent && !isDevice" type="button" class="link" @click="showParent = true">Change folder</button>
       <input v-else v-model="newParent" aria-label="Folder for new projects" />
       · <RouterLink :to="{ name: 'welcome' }">Find repositories on this computer</RouterLink></p>
     <p v-if="addError" class="error" role="alert">{{ addError }}</p>

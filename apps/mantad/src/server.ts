@@ -168,8 +168,9 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
       throw err;
     }
   });
+  // The repositories found under the home folder: names and paths only, also for a paired phone (ADR 0022).
   app.get("/api/fs/repos", async (req) => {
-    allowOwner(req, "project.browse");
+    allowOwner(req, "project.discover");
     return suggestRepos(daemon.userHome);
   });
   app.get("/api/setup/agents", async (req) => {
@@ -187,14 +188,17 @@ export async function buildServer(daemon: Daemon, opts: { now?: () => number; be
   app.post("/api/projects", async (req, reply) => {
     const body = AddProject.parse(req.body);
     if (!isAbsolute(body.path)) throw new HttpError(400, "invalid_request", "path must be absolute");
-    const decision = daemon.policy.decide(actorOf(req), "project.add", body.path, { autonomyLevel: 0 });
-    if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
-    let root: string;
-    try {
-      root = await toplevel(body.path);
-    } catch {
-      throw new HttpError(400, "invalid_repo", `${body.path} is not inside a git repository`);
+    const actor = actorOf(req);
+    const rootOf = (path: string): Promise<string> => toplevel(path).catch(() => "");
+    let decision = daemon.policy.decide(actor, "project.add", body.path, { autonomyLevel: 0, place: "other" });
+    // A phone may still add a repository Manta found (ADR 0022): only then is the computer looked through (up to 1.5 s).
+    if (decision.effect !== "allow" && actor.kind === "user" && actor.via === "mobile") {
+      const at = await rootOf(body.path);
+      if (at && (await suggestRepos(daemon.userHome)).some((s) => s.path === at)) decision = daemon.policy.decide(actor, "project.add", body.path, { autonomyLevel: 0, place: "found" });
     }
+    if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
+    const root = await rootOf(body.path);
+    if (!root) throw new HttpError(400, "invalid_repo", `${body.path} is not inside a git repository`);
     if (store.listProjects().some((p) => p.path === root)) throw new HttpError(409, "conflict", `${root} is already a project`);
     const project_id = newId("prj");
     store.append([{ type: "project.added", run_id: null, task_id: null, actor: actorOf(req), payload: { project_id, name: body.name ?? basename(root), repo: null, path: root } }]);

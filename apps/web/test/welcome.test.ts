@@ -119,13 +119,6 @@ describe("WelcomeView", () => {
     expect(welcomeDismissed()).toBe(true);
     expect(router.currentRoute.value.name).toBe("home");
   });
-
-  it("leaves a paired phone out: it is set up on the computer", async () => {
-    session.role = "device";
-    const { w } = await mountIt();
-    expect(w.text()).toContain("done on the computer");
-    expect(Api.repoSuggestions).not.toHaveBeenCalled();
-  });
 });
 
 describe("adding many projects at once", () => {
@@ -157,5 +150,22 @@ describe("adding many projects at once", () => {
     expect(w.text()).toContain("2 of 3 selected");
     await w.findAll(".check-folder")[0]!.trigger("click");
     expect(w.text()).toContain("0 of 3 selected");
+  });
+});
+
+describe("Getting started on a paired phone", () => {
+  it("lists the repositories found on the computer and adds the ticked ones, without the computer's setup or folder browsing", async () => {
+    Object.assign(session, { role: "device", deviceId: "dev_1" });
+    Api.addProject.mockResolvedValue({ id: "prj_1", name: "api", path: "/home/me/code/api" });
+    const { w } = await mountIt();
+    expect(Api.agentHealth).not.toHaveBeenCalled();
+    expect(Api.connectInfo).not.toHaveBeenCalled();
+    expect(w.text()).toContain("Found on your computer");
+    expect(w.text()).not.toContain("Your agents");
+    expect(w.findAll("button").some((b) => b.text().startsWith("Choose another folder"))).toBe(false);
+    await w.find(".check-row input").trigger("change");
+    await w.findAll("button").find((b) => b.text() === "Add 1 project")!.trigger("click");
+    await flushPromises();
+    expect(Api.addProject).toHaveBeenCalledWith("/home/me/code/api");
   });
 });

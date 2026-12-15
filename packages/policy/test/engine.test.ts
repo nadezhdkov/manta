@@ -64,10 +64,17 @@ describe("what only the owner may do", () => {
     }
   });
 
-  it("keeps project changes off a paired phone", () => {
+  it("lets a paired phone add only a repository Manta found or a new one in the default folder, and never remove one", () => {
     expect(decide(user, "project.add")).toBe("allow");
     expect(decide(phone, "project.add")).toBe("deny");
+    expect(decide(phone, "project.add", { place: "other" })).toBe("deny");
+    expect(decide(phone, "project.add", { place: "found" })).toBe("allow");
+    expect(decide(phone, "project.add", { place: "default-folder" })).toBe("allow");
+    expect(decide(agent, "project.add", { place: "found" })).toBe("deny");
+    expect(decide(phone, "project.remove")).toBe("deny");
     expect(decide(agent, "project.remove")).toBe("deny");
+    for (const who of [user, phone]) expect(decide(who, "project.discover")).toBe("allow");
+    for (const who of [agent, system]) expect(decide(who, "project.discover")).toBe("deny");
   });
 
   it("lets a paired phone chat, send review notes, take a run over, stop it and approve (it is the owner's phone)", () => {

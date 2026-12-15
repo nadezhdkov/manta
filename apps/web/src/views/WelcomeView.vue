@@ -42,7 +42,15 @@ const progress = ref("");
 const message = (e: unknown, fallback: string): string => (e instanceof ApiError || e instanceof Error ? e.message : fallback);
 
 async function load(): Promise<void> {
-  if (isDevice.value) return;
+  if (isDevice.value) {
+    // A paired phone adds projects from what the computer found; the setup of the computer stays at the computer.
+    const [p, s] = await Promise.allSettled([Api.projects(), Api.repoSuggestions()]);
+    if (p.status === "fulfilled") projects.value = p.value;
+    if (s.status === "fulfilled") suggestions.value = s.value;
+    if (p.status === "rejected") problem.value = message(p.reason, "could not load");
+    if (s.status === "rejected") projectProblem.value = message(s.reason, "could not look for projects on the computer");
+    return;
+  }
   const [p, s, a, c] = await Promise.allSettled([Api.projects(), Api.repoSuggestions(), Api.agentHealth(), Api.connectInfo()]);
   if (p.status === "fulfilled") projects.value = p.value;
   if (s.status === "fulfilled") suggestions.value = s.value;
@@ -171,75 +179,74 @@ onMounted(() => void load());
 <template>
   <header class="page-head">
     <h1>Getting started</h1>
-    <p class="muted">Three short steps. Only the first one is needed to start.</p>
+    <p class="muted">{{ isDevice ? "Pick the projects Manta works on, from the repositories it found on your computer." : "Three short steps. Only the first one is needed to start." }}</p>
   </header>
   <p v-if="problem" class="error" role="alert">{{ problem }}</p>
 
-  <section v-if="isDevice" class="card">
-    <p>Getting started is done on the computer that runs Manta. This phone is already connected.</p>
-    <RouterLink :to="{ name: 'home' }" class="button primary">Back to Manta</RouterLink>
+  <section class="card step" aria-label="Add your first project">
+    <h2><span v-if="!isDevice" class="step-no">1</span> {{ isDevice ? "Add projects from your computer" : "Add your first project" }}</h2>
+    <p class="muted">A project is a folder with your code, managed by git. Manta works on a copy of it, so your own files stay as they are until you decide.</p>
+    <p v-if="added" class="ok-note" role="status">✓ Added “{{ added }}”.</p>
+    <ul v-if="projects.length" class="chips" aria-label="Your projects">
+      <li v-for="p in projects" :key="p.id" class="chip-static">{{ p.name }}</li>
+    </ul>
+
+    <template v-if="fresh.length && !picking">
+      <h3>{{ isDevice ? "Found on your computer" : "Found on this computer" }}</h3>
+      <div class="checklist" role="group" aria-label="Projects found on this computer">
+        <input v-if="fresh.length > 8" v-model="filter" class="checklist-search" type="search" placeholder="Filter by name or folder" aria-label="Filter the folders found" autocomplete="off" spellcheck="false" />
+        <label class="check-all">
+          <input type="checkbox" :checked="allShownChosen" :indeterminate="someShownChosen" :disabled="busy || !shownFresh.length" @change="toggleAll" />
+          <span>{{ allShownChosen ? "Deselect all" : "Select all" }}</span>
+          <span class="muted small check-count">{{ chosen.size }} of {{ fresh.length }} selected</span>
+        </label>
+        <div class="check-scroll">
+          <section v-for="g in groups" :key="g.dir" class="check-group" :aria-label="g.dir">
+            <button v-if="groups.length > 1" type="button" class="check-folder" :title="g.dir" :disabled="busy" @click="toggleGroup(g.items.map((i) => i.path))">
+              📁 {{ g.label }} <span class="muted small">{{ g.items.length }}</span>
+            </button>
+            <label v-for="s in g.items" :key="s.path" class="check-row" :class="{ on: chosen.has(s.path) }">
+              <input type="checkbox" :checked="chosen.has(s.path)" :disabled="busy" @change="toggle(s.path)" />
+              <span class="pick-name">{{ s.name }}</span>
+              <span class="muted small pick-path">{{ s.path }}</span>
+            </label>
+          </section>
+          <p v-if="!shownFresh.length" class="muted small check-none">Nothing matches “{{ filter }}”.</p>
+        </div>
+      </div>
+      <div class="check-actions">
+        <button type="button" class="primary" :disabled="busy || !chosen.size" @click="addChosen">{{ progress || (chosen.size === 1 ? "Add 1 project" : `Add ${chosen.size} projects`) }}</button>
+      </div>
+    </template>
+
+    <p v-if="isDevice && !fresh.length && suggestions.length" class="muted small">Every repository found on the computer is already a project.</p>
+    <p v-if="isDevice" class="muted small">Only repositories Manta found on the computer can be added from a phone. To pick any other folder, use the computer.</p>
+    <div v-else-if="!picking">
+      <button type="button" @click="browse()">Choose another folder…</button>
+    </div>
+    <div v-else-if="listing" class="picker" role="group" aria-label="Choose a folder">
+      <p class="picker-path"><code>{{ listing.path }}</code></p>
+      <div class="picker-actions">
+        <button v-if="listing.parent" type="button" @click="browse(listing.parent)">↑ Up</button>
+        <button type="button" class="primary" :disabled="busy" @click="add(listing.path)">Use this folder</button>
+        <button type="button" @click="picking = false">Cancel</button>
+      </div>
+      <ul class="pick-list">
+        <li v-for="e in listing.entries" :key="e.path">
+          <button type="button" class="pick-open" @click="browse(e.path)">📁 {{ e.name }}</button>
+          <span v-if="e.repo" class="badge-repo">git project</span>
+          <button v-if="e.repo" type="button" :disabled="busy" @click="add(e.path)">Add</button>
+        </li>
+        <li v-if="!listing.entries.length" class="muted small">No folders here.</li>
+      </ul>
+      <p v-if="listing.truncated" class="muted small">Only the first folders are shown.</p>
+    </div>
+    <p v-if="projectProblem" class="error" role="alert">{{ projectProblem }}</p>
   </section>
 
+  <p v-if="isDevice" class="welcome-end"><RouterLink :to="{ name: 'home' }" class="button primary">Back to Manta</RouterLink></p>
+
   <template v-else>
-    <section class="card step" aria-label="Add your first project">
-      <h2><span class="step-no">1</span> Add your first project</h2>
-      <p class="muted">A project is a folder with your code, managed by git. Manta works on a copy of it, so your own files stay as they are until you decide.</p>
-      <p v-if="added" class="ok-note" role="status">✓ Added “{{ added }}”.</p>
-      <ul v-if="projects.length" class="chips" aria-label="Your projects">
-        <li v-for="p in projects" :key="p.id" class="chip-static">{{ p.name }}</li>
-      </ul>
-
-      <template v-if="fresh.length && !picking">
-        <h3>Found on this computer</h3>
-        <div class="checklist" role="group" aria-label="Projects found on this computer">
-          <input v-if="fresh.length > 8" v-model="filter" class="checklist-search" type="search" placeholder="Filter by name or folder" aria-label="Filter the folders found" autocomplete="off" spellcheck="false" />
-          <label class="check-all">
-            <input type="checkbox" :checked="allShownChosen" :indeterminate="someShownChosen" :disabled="busy || !shownFresh.length" @change="toggleAll" />
-            <span>{{ allShownChosen ? "Deselect all" : "Select all" }}</span>
-            <span class="muted small check-count">{{ chosen.size }} of {{ fresh.length }} selected</span>
-          </label>
-          <div class="check-scroll">
-            <section v-for="g in groups" :key="g.dir" class="check-group" :aria-label="g.dir">
-              <button v-if="groups.length > 1" type="button" class="check-folder" :title="g.dir" :disabled="busy" @click="toggleGroup(g.items.map((i) => i.path))">
-                📁 {{ g.label }} <span class="muted small">{{ g.items.length }}</span>
-              </button>
-              <label v-for="s in g.items" :key="s.path" class="check-row" :class="{ on: chosen.has(s.path) }">
-                <input type="checkbox" :checked="chosen.has(s.path)" :disabled="busy" @change="toggle(s.path)" />
-                <span class="pick-name">{{ s.name }}</span>
-                <span class="muted small pick-path">{{ s.path }}</span>
-              </label>
-            </section>
-            <p v-if="!shownFresh.length" class="muted small check-none">Nothing matches “{{ filter }}”.</p>
-          </div>
-        </div>
-        <div class="check-actions">
-          <button type="button" class="primary" :disabled="busy || !chosen.size" @click="addChosen">{{ progress || (chosen.size === 1 ? "Add 1 project" : `Add ${chosen.size} projects`) }}</button>
-        </div>
-      </template>
-
-      <div v-if="!picking">
-        <button type="button" @click="browse()">Choose another folder…</button>
-      </div>
-      <div v-else-if="listing" class="picker" role="group" aria-label="Choose a folder">
-        <p class="picker-path"><code>{{ listing.path }}</code></p>
-        <div class="picker-actions">
-          <button v-if="listing.parent" type="button" @click="browse(listing.parent)">↑ Up</button>
-          <button type="button" class="primary" :disabled="busy" @click="add(listing.path)">Use this folder</button>
-          <button type="button" @click="picking = false">Cancel</button>
-        </div>
-        <ul class="pick-list">
-          <li v-for="e in listing.entries" :key="e.path">
-            <button type="button" class="pick-open" @click="browse(e.path)">📁 {{ e.name }}</button>
-            <span v-if="e.repo" class="badge-repo">git project</span>
-            <button v-if="e.repo" type="button" :disabled="busy" @click="add(e.path)">Add</button>
-          </li>
-          <li v-if="!listing.entries.length" class="muted small">No folders here.</li>
-        </ul>
-        <p v-if="listing.truncated" class="muted small">Only the first folders are shown.</p>
-      </div>
-      <p v-if="projectProblem" class="error" role="alert">{{ projectProblem }}</p>
-    </section>
-
     <section class="card step" aria-label="Your agents">
       <h2><span class="step-no">2</span> Your agents</h2>
       <p class="muted">Agents are the AI coding tools that do the work. Manta runs the ones installed on this computer.</p>

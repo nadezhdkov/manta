@@ -1,4 +1,5 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -149,7 +150,23 @@ describe("the setup routes", () => {
     expect((await owner("/api/fs/dirs?path=/etc")).status).toBe(400);
     expect((await owner("/api/fs/dirs?path=relative")).status).toBe(400);
     const asPhone = await phone();
-    for (const path of ["/api/fs/dirs", "/api/fs/repos", "/api/setup/agents", "/api/setup/connect"]) expect((await asPhone(path)).status, path).toBe(403);
+    for (const path of ["/api/fs/dirs", "/api/setup/agents", "/api/setup/connect"]) expect((await asPhone(path)).status, path).toBe(403);
+    expect(((await (await asPhone("/api/fs/repos")).json()) as { name: string }[]).map((r) => r.name).sort()).toEqual(["api", "site"]); // ADR 0022
+  });
+
+  it("lets a paired phone add a repository Manta found, and nothing else (ADR 0022)", async () => {
+    const home = tmp("onb-real-");
+    for (const p of ["code/api", "Documents/a/b/c/hidden-deep"]) {
+      mkdirSync(join(home, p), { recursive: true });
+      execFileSync("git", ["init", "-q", join(home, p)]);
+    }
+    const { daemon, owner } = await start({ home });
+    const { code } = (await (await owner("/api/devices/pairing", { method: "POST" })).json()) as { code: string };
+    const { token } = (await (await fetch(`${daemon.url}/api/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, name: "P" }) })).json()) as { token: string };
+    const add = (path: string) => fetch(`${daemon.url}/api/projects`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ path }) });
+    expect((await add(join(home, "Documents/a/b/c/hidden-deep"))).status).toBe(403); // a real repository, but not one Manta found
+    expect((await add("/etc")).status).toBe(403);
+    expect((await add(join(home, "code/api"))).status).toBe(201);
   });
 
   it("reports which agent programs answer", async () => {
