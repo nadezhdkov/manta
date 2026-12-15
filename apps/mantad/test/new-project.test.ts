@@ -68,10 +68,15 @@ describe("POST /api/projects/create", () => {
     expect(existsSync(join(outside, "b"))).toBe(false);
   });
 
-  it("is for the owner: a paired phone is refused", async () => {
-    const { daemon, post } = await start();
+  it("lets a paired phone make one only in the default folder", async () => {
+    const { daemon, userHome, post } = await start();
     const code = (await (await post("/api/devices/pairing", {})).json()) as { code: string };
     const paired = (await (await fetch(`${daemon.url}/api/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: code.code, name: "p" }) })).json()) as { token: string };
-    expect((await post("/api/projects/create", { name: "nope" }, paired.token)).status).toBe(403);
+    expect((await post("/api/projects/create", { name: "nope", parent: join(userHome, "elsewhere") }, paired.token)).status).toBe(403);
+    expect(existsSync(join(userHome, "elsewhere", "nope"))).toBe(false);
+    const res = await post("/api/projects/create", { name: "Test" }, paired.token);
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as { name: string }).name).toBe("Test");
+    expect((await fetch(`${daemon.url}/api/projects/folder`, { headers: { authorization: `Bearer ${paired.token}` } })).status).toBe(200);
   });
 });

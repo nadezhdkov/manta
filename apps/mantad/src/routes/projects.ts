@@ -13,20 +13,21 @@ const CreateProject = z.strictObject({ name: z.string().min(1).max(100), parent:
 export function registerProjectRoutes(app: FastifyInstance, deps: { daemon: Daemon; actorOf: (req: FastifyRequest) => Actor }): void {
   const { daemon, actorOf } = deps;
   const { store } = daemon;
-  const allow = (req: FastifyRequest, target: string): void => {
-    const decision = daemon.policy.decide(actorOf(req), "project.add", target, { autonomyLevel: 0 });
+  const allow = (req: FastifyRequest, target: string, place: "default-folder" | "other"): void => {
+    const decision = daemon.policy.decide(actorOf(req), "project.add", target, { autonomyLevel: 0, place });
     if (decision.effect !== "allow") throw new HttpError(403, "policy_denied", decision.reason);
   };
 
   app.get("/api/projects/folder", async (req) => {
-    allow(req, "folder");
+    allow(req, "folder", "default-folder");
     return { dir: defaultProjectsDir(daemon.userHome) };
   });
 
   app.post("/api/projects/create", async (req, reply) => {
     const body = CreateProject.parse(req.body);
-    const parent = body.parent ?? defaultProjectsDir(daemon.userHome);
-    allow(req, parent);
+    const home = defaultProjectsDir(daemon.userHome);
+    const parent = body.parent ?? home;
+    allow(req, parent, parent === home ? "default-folder" : "other");
     let path: string;
     try {
       path = await createProjectFolder(daemon.userHome, body.name, parent);

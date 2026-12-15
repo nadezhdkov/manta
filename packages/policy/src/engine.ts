@@ -20,6 +20,11 @@ export type PolicyContext = {
   deviceTerminal?: boolean;
   /** For a paired phone's `workspace.file.edit`: whether the owner granted it file edits. */
   deviceEdit?: boolean;
+  /**
+   * For `project.add`: where the project is. `found`: a repository Manta found under the home folder (the list the
+   * Welcome screen shows); `default-folder`: a new project in the default projects folder; `other`: any other path.
+   */
+  place?: "found" | "default-folder" | "other";
 };
 
 export type PolicyRequest = {
@@ -79,7 +84,11 @@ export const defaultRules: PolicyRule[] = [
   // Control of runs and workspaces belongs to the owner.
   ...ownerOnly(["run.message"], "the user may instruct their own runs"),
   ...ownerOnly(["run.pause", "run.resume", "fleet.stop"], "the user may pause, resume and stop their own runs"),
-  ...ownerOnly(["project.add", "project.remove"], "the user chooses which repositories Manta works on", isUserNotMobile),
+  // A paired phone adds only what the computer offers: a repository Manta found, or a new project in the default folder
+  // (ADR 0022). Any other path, browsing folders and removing a project stay at the computer.
+  { match: (r) => r.action === "project.add" && r.actor.kind === "user" && r.actor.via === "mobile" && (r.context.place === "found" || r.context.place === "default-folder"), effect: "allow", reason: "a paired phone adds a repository Manta found, or a new project in the default folder" },
+  ...ownerOnly(["project.add", "project.remove"], "the user chooses which repositories Manta works on; from a phone, only one Manta found or a new one in the default folder", isUserNotMobile),
+  ...ownerOnly(["project.discover"], "the user sees the repositories Manta found on this computer, from the computer or a paired phone"),
   // A workspace is created by the user or by the daemon for a run (agents never create them) and deleted by the user.
   { match: (r) => r.action === "workspace.create" && (isUser(r) || isSystem(r)), effect: "allow", reason: "workspaces are created by the user or by the daemon for a run" },
   { match: (r) => r.action === "workspace.create", effect: "deny", reason: "agents do not create workspaces" },
