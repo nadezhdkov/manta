@@ -5,6 +5,7 @@ import { shrink } from "../lib/pictures.ts";
 import DictateButton from "../components/DictateButton.vue";
 import { Api, ApiError } from "../api/client.ts";
 import type { Project, Run } from "../api/types.ts";
+import ProjectPicker from "../components/ProjectPicker.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import { ago, clip, money, runStatusInfo } from "../lib/format.ts";
 import { welcomeDismissed } from "../lib/welcome.ts";
@@ -56,6 +57,14 @@ async function addProject(): Promise<void> {
   } catch (e) {
     addError.value = e instanceof ApiError ? e.message : "could not add the project";
   }
+}
+
+/** "Add a project" in the picker: on the computer, Getting started finds them; on a phone, the form below. */
+async function goAdd(): Promise<void> {
+  if (session.role !== "device") return void router.push({ name: "welcome" });
+  document.getElementById("add-project")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  await nextTick();
+  document.getElementById("path")?.focus({ preventScroll: true });
 }
 
 const newName = ref("");
@@ -146,10 +155,7 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
     <p v-if="loaded && !projects.length" class="muted">Pick the folder with your code to get started. <RouterLink :to="{ name: 'welcome' }">Getting started</RouterLink> walks you through it.</p>
     <form v-else class="new-run-form" @submit.prevent="start">
       <div class="nr-head">
-        <label for="project" class="sr">Project</label>
-        <select id="project" v-model="projectId">
-          <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
-        </select>
+        <ProjectPicker v-model="projectId" :projects="projects" @add="goAdd" />
         <template v-if="flowChoices.length > 1">
           <label for="flow" class="sr">Flow</label>
           <select id="flow" v-model="flowName" :title="flowChoices.find((f) => f.name === flowName)?.description">

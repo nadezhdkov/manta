@@ -446,7 +446,7 @@ button, .button { border-radius: 8px; }
 .new-run-card { padding: 0.8rem; }
 .new-run-form { display: grid; gap: 0.5rem; }
 .nr-head { display: flex; gap: 0.5rem; }
-.nr-head select { flex: 1 1 auto; } .nr-head input { flex: 0 0 9rem; }
+.nr-head select, .nr-head .pp { flex: 1 1 auto; } .nr-head input { flex: 0 0 9rem; }
 .new-run-form textarea { min-height: 5rem; resize: vertical; }
 .new-run-form button.primary { justify-self: end; padding-inline: 1.4rem; }
 .row-plain { padding: 0.5rem 0.8rem; display: flex; gap: 0.75rem; align-items: baseline; flex-wrap: wrap; }
@@ -845,3 +845,56 @@ button, .button { border-radius: 8px; }
 .dictate-btn .nav-icon { width: 18px; height: 18px; }
 .dictate-btn.on { border-color: var(--danger); color: var(--danger); }
 .dictate-ask { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; font-size: 0.85rem; padding: 0.5rem; border: 1px solid var(--line); border-radius: 0.5rem; }
+
+/* ===== The project picker (a popover on a computer, a sheet from the bottom on a phone) ===== */
+.pp { position: relative; flex: 1 1 auto; min-width: 0; }
+.pp-trigger { display: flex; align-items: center; gap: 0.55rem; width: 100%; min-width: 0; text-align: left; background: var(--bg); }
+.pp-trigger .pp-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.pp-chev { flex: none; width: 1rem; height: 1rem; margin-left: auto; color: var(--muted); }
+.pp-mark { flex: none; display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 6px; font-size: 0.78rem; font-weight: 700; color: #fff; }
+.pp-tone-0 { background: #2f9e8f; } .pp-tone-1 { background: #5b6ee1; } .pp-tone-2 { background: #c2569b; } .pp-tone-3 { background: #d0782f; }
+.pp-tone-4 { background: #4b9a46; } .pp-tone-5 { background: #8a5cd6; } .pp-tone-6 { background: #c24a4a; } .pp-tone-7 { background: #3a8bc2; }
+.pp-backdrop { position: fixed; inset: 0; z-index: 40; }
+.pp-panel { position: absolute; z-index: 41; top: calc(100% + 0.35rem); left: 0; width: max(100%, 20rem); max-width: min(30rem, calc(100vw - 2rem)); display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); overflow: hidden; outline: none; }
+.pp-grip, .pp-title { display: none; }
+.pp-search { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; padding: 0.7rem 0.9rem; }
+.pp-list { list-style: none; margin: 0; padding: 0.3rem; max-height: 20rem; overflow: auto; overscroll-behavior: contain; }
+.pp-list li { display: flex; align-items: center; gap: 0.65rem; padding: 0.45rem 0.6rem; border-radius: 8px; cursor: pointer; }
+.pp-list li.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.pp-list li[aria-selected="true"] .pp-name { color: var(--accent); }
+.pp-text { display: grid; min-width: 0; flex: 1 1 auto; }
+.pp-text .pp-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-path { font: 0.72rem var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.pp-check { flex: none; width: 1.1rem; height: 1.1rem; color: var(--accent); }
+.pp-list li.pp-empty { cursor: default; color: var(--muted); font-size: 0.9rem; }
+.pp-add { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; text-align: left; padding: 0.7rem 0.9rem; color: var(--muted); }
+.pp-add:hover:not(:disabled) { color: var(--text); background: var(--raised); }
+@media (max-width: 767px) {
+  .pp-backdrop { background: color-mix(in srgb, #000 55%, transparent); }
+  .pp-panel { position: fixed; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: calc(var(--vvh, 100dvh) - 4rem); border-radius: 18px 18px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom); animation: pp-up 0.18s ease-out; }
+  .pp-grip { display: block; width: 2.5rem; height: 4px; margin: 0.55rem auto 0; border-radius: 999px; background: var(--line); }
+  .pp-title { display: block; margin: 0.5rem 1rem 0.25rem; font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .pp-search { margin: 0.25rem 0.75rem 0.4rem; width: auto; border: 1px solid var(--line); border-radius: var(--radius); font-size: 16px; }
+  .pp-list { max-height: none; flex: 1 1 auto; padding: 0 0.5rem 0.4rem; }
+  .pp-list li { min-height: 56px; padding: 0.5rem 0.6rem; }
+  .pp-mark { width: 2.2rem; height: 2.2rem; border-radius: 10px; font-size: 1rem; }
+  .pp-add { min-height: 52px; padding: 0 1.1rem; }
+}
+@media (prefers-reduced-motion: reduce) { .pp-panel { animation: none; } }
+@keyframes pp-up { from { transform: translateY(100%); } to { transform: none; } }
+
+/* Folders found on the computer: tick several, then add them all at once */
+.checklist { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); overflow: hidden; }
+.checklist-search { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
+.checklist input[type="checkbox"] { width: 1rem; height: 1rem; min-height: 0; padding: 0; margin: 0; flex: none; accent-color: var(--accent); }
+.check-all { display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.8rem; background: var(--raised); font-weight: 600; font-size: 0.9rem; cursor: pointer; }
+.check-count { margin-left: auto; font-weight: 400; }
+.check-scroll { max-height: 22rem; overflow: auto; overscroll-behavior: contain; }
+.check-folder { display: flex; align-items: center; gap: 0.4rem; width: 100%; min-height: 0; padding: 0.4rem 0.8rem; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: color-mix(in srgb, var(--raised) 60%, transparent); color: var(--muted); font-size: 0.8rem; text-align: left; }
+.check-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.8rem; border-top: 1px solid var(--line); cursor: pointer; min-width: 0; }
+.check-row:hover { background: var(--raised); }
+.check-row.on { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.check-row .pick-path { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.check-none { padding: 0.6rem 0.8rem; margin: 0; }
+.check-actions { display: flex; justify-content: flex-end; }
+@media (max-width: 767px) { .check-row { min-height: 48px; } .check-row .pick-path { display: none; } .check-scroll { max-height: 60vh; } }

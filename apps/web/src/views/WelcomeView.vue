@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import { Api, ApiError } from "../api/client.ts";
 import type { AgentHealth, ConnectInfo, DirListing, Project, RepoSuggestion } from "../api/types.ts";
 import QrCode from "../components/QrCode.vue";
+import { groupByParent, searchProjects } from "../lib/projects.ts";
 import { agentRows, dismissWelcome, phoneSteps } from "../lib/welcome.ts";
 import { session } from "../state.ts";
 
@@ -29,6 +30,14 @@ const link = computed(() => pairing.value?.link ?? "");
 const expires = computed(() => (pairing.value ? new Date(pairing.value.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""));
 const known = computed(() => new Set(projects.value.map((p) => p.path)));
 const fresh = computed(() => suggestions.value.filter((s) => !known.value.has(s.path)));
+// Many folders can be added at once: tick them (or all of them), then one button adds every one.
+const chosen = ref(new Set<string>());
+const filter = ref("");
+const shownFresh = computed(() => searchProjects(fresh.value, filter.value));
+const groups = computed(() => groupByParent(shownFresh.value));
+const allShownChosen = computed(() => shownFresh.value.length > 0 && shownFresh.value.every((s) => chosen.value.has(s.path)));
+const someShownChosen = computed(() => !allShownChosen.value && shownFresh.value.some((s) => chosen.value.has(s.path)));
+const progress = ref("");
 
 const message = (e: unknown, fallback: string): string => (e instanceof ApiError || e instanceof Error ? e.message : fallback);
 
@@ -66,6 +75,60 @@ async function add(path: string): Promise<void> {
   } finally {
     busy.value = false;
   }
+}
+
+function toggle(path: string): void {
+  const next = new Set(chosen.value);
+  if (!next.delete(path)) next.add(path);
+  chosen.value = next;
+}
+function toggleAll(): void {
+  const next = new Set(chosen.value);
+  const all = allShownChosen.value;
+  for (const s of shownFresh.value) {
+    if (all) next.delete(s.path);
+    else next.add(s.path);
+  }
+  chosen.value = next;
+}
+function toggleGroup(paths: string[]): void {
+  const next = new Set(chosen.value);
+  const all = paths.every((p) => next.has(p));
+  for (const p of paths) {
+    if (all) next.delete(p);
+    else next.add(p);
+  }
+  chosen.value = next;
+}
+
+/** Adds every ticked folder, one after the other; the ones that fail are named and stay ticked so they can be tried again. */
+async function addChosen(): Promise<void> {
+  const paths = fresh.value.map((s) => s.path).filter((p) => chosen.value.has(p));
+  if (!paths.length) return;
+  busy.value = true;
+  projectProblem.value = "";
+  added.value = "";
+  const ok: string[] = [];
+  const failed: string[] = [];
+  const nameOf = (path: string) => suggestions.value.find((s) => s.path === path)?.name ?? path;
+  for (const [i, path] of paths.entries()) {
+    progress.value = `Adding ${i + 1} of ${paths.length}…`;
+    try {
+      ok.push((await Api.addProject(path)).name);
+    } catch {
+      failed.push(path);
+    }
+  }
+  progress.value = "";
+  chosen.value = new Set(failed);
+  if (ok.length) added.value = ok.length === 1 ? ok[0]! : `${ok.length} projects`;
+  if (failed.length) projectProblem.value = `Could not add: ${failed.map(nameOf).join(", ")}. Check that each is a git project.`;
+  try {
+    projects.value = await Api.projects();
+  } catch (e) {
+    projectProblem.value = message(e, "could not load");
+  }
+  busy.value = false;
 }
 
 async function copy(text: string): Promise<void> {
@@ -128,13 +191,30 @@ onMounted(() => void load());
 
       <template v-if="fresh.length && !picking">
         <h3>Found on this computer</h3>
-        <ul class="pick-list">
-          <li v-for="s in fresh" :key="s.path">
-            <span class="pick-name">{{ s.name }}</span>
-            <span class="muted small pick-path">{{ s.path }}</span>
-            <button type="button" class="primary" :disabled="busy" @click="add(s.path)">Add</button>
-          </li>
-        </ul>
+        <div class="checklist" role="group" aria-label="Projects found on this computer">
+          <input v-if="fresh.length > 8" v-model="filter" class="checklist-search" type="search" placeholder="Filter by name or folder" aria-label="Filter the folders found" autocomplete="off" spellcheck="false" />
+          <label class="check-all">
+            <input type="checkbox" :checked="allShownChosen" :indeterminate="someShownChosen" :disabled="busy || !shownFresh.length" @change="toggleAll" />
+            <span>{{ allShownChosen ? "Deselect all" : "Select all" }}</span>
+            <span class="muted small check-count">{{ chosen.size }} of {{ fresh.length }} selected</span>
+          </label>
+          <div class="check-scroll">
+            <section v-for="g in groups" :key="g.dir" class="check-group" :aria-label="g.dir">
+              <button v-if="groups.length > 1" type="button" class="check-folder" :title="g.dir" :disabled="busy" @click="toggleGroup(g.items.map((i) => i.path))">
+                📁 {{ g.label }} <span class="muted small">{{ g.items.length }}</span>
+              </button>
+              <label v-for="s in g.items" :key="s.path" class="check-row" :class="{ on: chosen.has(s.path) }">
+                <input type="checkbox" :checked="chosen.has(s.path)" :disabled="busy" @change="toggle(s.path)" />
+                <span class="pick-name">{{ s.name }}</span>
+                <span class="muted small pick-path">{{ s.path }}</span>
+              </label>
+            </section>
+            <p v-if="!shownFresh.length" class="muted small check-none">Nothing matches “{{ filter }}”.</p>
+          </div>
+        </div>
+        <div class="check-actions">
+          <button type="button" class="primary" :disabled="busy || !chosen.size" @click="addChosen">{{ progress || (chosen.size === 1 ? "Add 1 project" : `Add ${chosen.size} projects`) }}</button>
+        </div>
       </template>
 
       <div v-if="!picking">
