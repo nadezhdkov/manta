@@ -447,6 +447,14 @@ button, .button { border-radius: 8px; }
 .new-run-form { display: grid; gap: 0.5rem; }
 .nr-head { display: flex; gap: 0.5rem; }
 .nr-head select, .nr-head .pp { flex: 1 1 auto; } .nr-head input { flex: 0 0 9rem; }
+.nr-head .pp { min-width: 11rem; }
+/* On a phone the project gets a row of its own; the flow and the budget share the next one */
+@media (max-width: 767px) {
+  .nr-head { flex-wrap: wrap; }
+  .nr-head .pp { flex: 1 1 100%; min-width: 0; }
+  .nr-head select { flex: 1 1 0; min-width: 0; }
+  .nr-head input { flex: 1 1 0; min-width: 0; }
+}
 .new-run-form textarea { min-height: 5rem; resize: vertical; }
 .new-run-form button.primary { justify-self: end; padding-inline: 1.4rem; }
 .row-plain { padding: 0.5rem 0.8rem; display: flex; gap: 0.75rem; align-items: baseline; flex-wrap: wrap; }
