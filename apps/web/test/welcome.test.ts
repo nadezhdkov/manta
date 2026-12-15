@@ -53,11 +53,13 @@ describe("what the Welcome screen tells people to do", () => {
 });
 
 describe("WelcomeView", () => {
-  it("offers repositories found on the computer and adds one with a click", async () => {
+  it("offers repositories found on the computer and adds a ticked one", async () => {
     Api.addProject.mockResolvedValue({ id: "prj_1", name: "api", path: "/home/me/code/api" });
     const { w } = await mountIt();
     expect(w.text()).toContain("Found on this computer");
-    await w.find(".pick-list button.primary").trigger("click");
+    expect(w.findAll("button").find((b) => b.text() === "Add 0 projects")!.attributes("disabled")).toBeDefined();
+    await w.find(".check-row input").trigger("change");
+    await w.findAll("button").find((b) => b.text() === "Add 1 project")!.trigger("click");
     await flushPromises();
     expect(Api.addProject).toHaveBeenCalledWith("/home/me/code/api");
     expect(w.text()).toContain("Added “api”");
@@ -123,5 +125,37 @@ describe("WelcomeView", () => {
     const { w } = await mountIt();
     expect(w.text()).toContain("done on the computer");
     expect(Api.repoSuggestions).not.toHaveBeenCalled();
+  });
+});
+
+describe("adding many projects at once", () => {
+  it("ticks all the folders found and adds them in one go, keeping the ones that failed ticked", async () => {
+    Api.repoSuggestions.mockResolvedValue([{ name: "api", path: "/c/api" }, { name: "web", path: "/c/web" }, { name: "old", path: "/d/old" }]);
+    Api.addProject.mockImplementation(async (path: string) => {
+      if (path === "/d/old") throw new ApiError(400, "invalid_repo", "not a repo");
+      return { id: path, name: path.split("/").pop(), path, repo: null, added_at: "", removed_at: null };
+    });
+    Api.projects.mockResolvedValueOnce([]).mockResolvedValue([{ id: "1", name: "api", path: "/c/api" }, { id: "2", name: "web", path: "/c/web" }]);
+    const { w } = await mountIt();
+    expect(w.text()).toContain("0 of 3 selected");
+    expect(w.findAll(".check-folder").map((b) => b.text())).toEqual([expect.stringContaining("c"), expect.stringContaining("d")]);
+    await w.find(".check-all input").trigger("change");
+    expect(w.text()).toContain("3 of 3 selected");
+    const add = w.findAll("button").find((b) => b.text() === "Add 3 projects")!;
+    await add.trigger("click");
+    await flushPromises();
+    expect(Api.addProject.mock.calls.map((c) => c[0])).toEqual(["/c/api", "/c/web", "/d/old"]);
+    expect(w.text()).toContain("Added “2 projects”");
+    expect(w.find('[role="alert"]').text()).toContain("old");
+    expect(w.findAll(".check-row").map((r) => r.text())).toEqual([expect.stringContaining("old")]);
+    expect(w.text()).toContain("1 of 1 selected");
+  });
+  it("ticks a whole folder from its heading", async () => {
+    Api.repoSuggestions.mockResolvedValue([{ name: "api", path: "/c/api" }, { name: "web", path: "/c/web" }, { name: "old", path: "/d/old" }]);
+    const { w } = await mountIt();
+    await w.findAll(".check-folder")[0]!.trigger("click");
+    expect(w.text()).toContain("2 of 3 selected");
+    await w.findAll(".check-folder")[0]!.trigger("click");
+    expect(w.text()).toContain("0 of 3 selected");
   });
 });
