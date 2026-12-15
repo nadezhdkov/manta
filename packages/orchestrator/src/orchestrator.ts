@@ -644,16 +644,21 @@ export class Orchestrator {
       onOutput: () => {},
       signal,
     });
-    // Checks that pass on an unchanged workspace say nothing about the request: an agent that changed nothing (it could
-    // not, or it stopped early) must not end the run as done. The agent is told, like for any failed check, and the fix
-    // loop's limit ends the run as failed if it keeps changing nothing.
-    const blocking = files.length ? report.blocking_failures : ["nothing changed: no file in the workspace differs from the base commit, so the request is not done. If the change could not be made, say why in the summary."].concat(report.blocking_failures);
-    const passed = report.passed && files.length > 0;
+    // Checks that pass on an unchanged workspace say nothing about a request to change code: an agent that changed nothing
+    // (it could not, or it stopped early) must not end the run as done silently. But a question (a summary, an explanation)
+    // changes nothing by nature: when the agent's last attempt succeeded and answered, the answer is the result, and the
+    // run says so in a warning. An empty answer with nothing changed still fails; the fix loop's limit ends it as failed.
+    const answer = store.tasksOfRun(run.id).filter((t) => t.type === "agent" && t.status === "succeeded" && t.summary?.trim()).at(-1)?.summary;
+    const answerOnly = files.length === 0 && Boolean(answer);
+    const blocking =
+      files.length || answerOnly ? report.blocking_failures : ["nothing changed: no file in the workspace differs from the base commit, so the request is not done. If the change could not be made, say why in the summary."].concat(report.blocking_failures);
+    const warnings = answerOnly ? ["no file changed: the agent's answer is the result. If you asked for a change, it was not made."].concat(report.warnings) : report.warnings;
+    const passed = report.passed && (files.length > 0 || answerOnly);
     return {
       status: signal.aborted ? "failed" : "succeeded",
       summary: passed ? "all required checks passed" : `${blocking.length} blocking failure(s)`,
       ...(signal.aborted ? { error: { kind: "cancelled" as const, message: "cancelled" } } : {}),
-      outputs: { passed, blocking_failures: blocking, warnings: report.warnings, checks: report.checks },
+      outputs: { passed, blocking_failures: blocking, warnings, checks: report.checks, ...(answerOnly ? { answer_only: true } : {}) },
     };
   }
 
