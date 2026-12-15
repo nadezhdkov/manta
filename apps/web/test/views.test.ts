@@ -51,6 +51,7 @@ const routerFor = (component: object) => createRouter({ history: createMemoryHis
 beforeEach(() => {
   for (const fn of Object.values(Api)) fn.mockReset();
   Api.flows.mockResolvedValue([]);
+  Api.workspaces.mockResolvedValue([]);
   sessionStorage.clear();
   localStorage.clear();
   stopLive();
@@ -400,6 +401,21 @@ describe("HomeView", () => {
     await flushPromises();
     expect(Api.startRun).toHaveBeenCalledWith({ project_id: "prj_1", prompt: "fix the bug", budget: 2.5 });
     expect(router.currentRoute.value.path).toBe("/runs/quiet-ray");
+  });
+
+  it("lists the sessions: workspaces with only chat turns or nothing yet, not those that have a run", async () => {
+    Api.projects.mockResolvedValue([project]);
+    Api.runs.mockResolvedValue([run({ id: "run_a", workspace_id: "ws_run" }), run({ id: "run_c", name: "c1", flow_name: "chat", workspace_id: "ws_chat", updated_at: "2026-12-15T10:00:00Z" })]);
+    const ws = (id: string, name: string) => ({ id, project_id: "prj_1", name, kind: "worktree", path: "/x", branch: "b", base_commit: "c", holder: "agent", created_at: "2026-12-15T09:00:00Z", deleted_at: null });
+    Api.workspaces.mockResolvedValue([ws("ws_run", "has-run"), ws("ws_chat", "talked-to"), ws("ws_new", "brand-new")]);
+    const router = routerFor(HomeView);
+    router.addRoute({ name: "project", path: "/workspaces/:workspaceId", component: { template: "<div/>" } });
+    await router.push("/");
+    const wrapper = mount(HomeView, { global: { plugins: [router] } });
+    await flushPromises();
+    const rows = wrapper.findAll("[aria-label='Sessions'] .row-title").map((r) => r.text());
+    expect(rows).toEqual(["talked-to", "brand-new"]);
+    expect(wrapper.find("[aria-label='Sessions']").text()).toContain("1 message");
   });
 
   it("asks the agent: opens a session with no run, sends the message as its first turn and goes to the project", async () => {

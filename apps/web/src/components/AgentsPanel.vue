@@ -13,7 +13,7 @@ import StatusBadge from "./StatusBadge.vue";
  * plan (the Flow's steps and their state), the step picked in the Flow strip, what it changed, what it is doing, and the
  * conversation. Everything comes from data the daemon already serves: the run, its tasks, its events and the workspace diff.
  */
-const props = defineProps<{ workspaceId: string; runs: Run[]; detail: RunDetail | undefined; flow: FlowDef | undefined; node: string | null; busy: boolean; actionError: string }>();
+const props = defineProps<{ part?: "all" | "chat" | "runs"; workspaceId: string; runs: Run[]; detail: RunDetail | undefined; flow: FlowDef | undefined; node: string | null; busy: boolean; actionError: string }>();
 const emit = defineEmits<{ "select-run": [id: string]; "select-node": [id: string | null]; cancel: []; decide: [id: string, decision: "approved" | "rejected"]; review: [] }>();
 
 const run = computed(() => props.detail?.run);
@@ -63,6 +63,7 @@ const tab = (r: Run) => runStatusInfo(r.status);
 
 <template>
   <aside class="agent-pane" aria-label="Agents and run">
+    <template v-if="part !== 'chat'">
     <div class="agent-tabs" role="tablist" aria-label="Agents">
       <button v-for="r in runs" :key="r.id" type="button" role="tab" class="agent-tab" :class="{ on: r.id === run?.id }" :aria-selected="r.id === run?.id" :title="`${r.name}: ${tab(r).label}`" @click="emit('select-run', r.id)">
         <span class="dot" :class="`st-${r.status}`" aria-hidden="true"></span>{{ r.name }}
@@ -139,6 +140,7 @@ const tab = (r: Run) => runStatusInfo(r.status);
     </section>
 
     <RunSummary v-if="run && detail" :run="run" :tasks="detail.tasks" />
-    <ChatPanel :workspace-id="workspaceId" />
+    </template>
+    <ChatPanel v-if="part !== 'runs'" :workspace-id="workspaceId" />
   </aside>
 </template>
