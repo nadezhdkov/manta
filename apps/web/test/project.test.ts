@@ -72,6 +72,8 @@ describe("ProjectView", () => {
     screen(false);
     const w = await open();
     expect(w.find(".own-editor-stub").exists()).toBe(false);
+    expect(w.find("aside").text()).not.toContain("calm-manta"); // a phone opens on the chat first (ADR 0023)
+    await w.findAll(".phone-switch button").find((b) => b.text() === "Agents")!.trigger("click");
     expect(w.find("aside").text()).toContain("calm-manta");
   });
 

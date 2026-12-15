@@ -4,7 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { shrink } from "../lib/pictures.ts";
 import DictateButton from "../components/DictateButton.vue";
 import { Api, ApiError } from "../api/client.ts";
-import type { Project, Run } from "../api/types.ts";
+import type { Project, Run, Workspace } from "../api/types.ts";
 import ProjectPicker from "../components/ProjectPicker.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import { ago, clip, money, runStatusInfo } from "../lib/format.ts";
@@ -15,6 +15,8 @@ const router = useRouter();
 const route = useRoute();
 const projects = ref<Project[]>([]);
 const runs = ref<Run[]>([]);
+/** Sessions (ADR 0023): workspaces where only chat turns, or nothing yet, have run; newest activity first. */
+const sessions = ref<Array<{ ws: Workspace; project: string; last: string; turns: number }>>([]);
 const loaded = ref(false);
 const problem = ref("");
 
@@ -35,10 +37,19 @@ const canAsk = computed(() => canStart.value && !pics.value.length);
 
 async function load(): Promise<void> {
   try {
-    const [all, every] = await Promise.all([Api.projects(), Api.runs()]);
+    const [all, every, spaces] = await Promise.all([Api.projects(), Api.runs(), Api.workspaces().catch(() => [] as Workspace[])]);
     Api.flows().then((f) => (flowChoices.value = f.filter((x) => x.name !== "chat")), () => {}); // the choice is an extra: the form works without it
     projects.value = all;
     runs.value = every.filter((r) => r.flow_name !== "chat"); // chat turns belong to their workspace's chat
+    const withRuns = new Set(runs.value.map((r) => r.workspace_id));
+    sessions.value = spaces
+      .filter((w) => !w.deleted_at && w.kind === "worktree" && !withRuns.has(w.id))
+      .map((ws) => {
+        const turns = every.filter((r) => r.workspace_id === ws.id);
+        return { ws, project: all.find((p) => p.id === ws.project_id)?.name ?? "", last: turns.map((r) => r.updated_at).sort().at(-1) ?? ws.created_at, turns: turns.length };
+      })
+      .sort((a, b) => b.last.localeCompare(a.last))
+      .slice(0, 10);
     if (!projectId.value && projects.value[0]) projectId.value = projects.value[0].id;
     problem.value = "";
     loaded.value = true; // only after a real answer: offline, "no runs yet" would be a lie
@@ -198,6 +209,19 @@ onUnmounted(() => (stop(), clearTimeout(timer)));
         <button class="primary" type="submit" :disabled="!canAsk || picBusy" :title="pics.length ? 'Pictures go with a run for now' : undefined">{{ busy ? "Opening…" : "Ask the agent" }}</button>
       </div>
     </form>
+  </section>
+
+  <section v-if="sessions.length" class="list-section" aria-label="Sessions">
+    <h2>Sessions</h2>
+    <ul class="rows">
+      <li v-for="x in sessions" :key="x.ws.id">
+        <RouterLink :to="{ name: 'project', params: { workspaceId: x.ws.id } }" class="row-link">
+          <span class="row-title">{{ x.ws.name }}</span>
+          <span class="muted row-text">{{ x.project }}</span>
+          <span class="muted small row-meta">{{ x.turns }} {{ x.turns === 1 ? "message" : "messages" }} · {{ ago(x.last) }}</span>
+        </RouterLink>
+      </li>
+    </ul>
   </section>
 
   <section class="list-section" aria-label="Runs">

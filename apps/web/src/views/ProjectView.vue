@@ -50,7 +50,7 @@ function openReview(path: string): void {
 }
 const canTerminal = computed(() => session.terminal);
 /** On a phone the Project page shows one screen at a time, switched from a bar above the main one; without the terminal grant there is no Terminal screen. */
-const phonePanel = ref<"agents" | "review" | "files" | "terminal">("agents");
+const phonePanel = ref<"chat" | "agents" | "review" | "files" | "terminal">("chat");
 const reviewOn = computed(() => (phone.value ? phonePanel.value === "review" : showReview.value));
 watch(canTerminal, (ok) => !ok && phonePanel.value === "terminal" && (phonePanel.value = "agents"));
 
@@ -149,11 +149,12 @@ onUnmounted(() => (stop(), clearTimeout(timer), wide?.removeEventListener("chang
     </div>
 
     <Resizer v-if="layout.agents" class="resize-agents" axis="x" :grow="-1" :value="layout.agentsW" :min="LIMITS.agentsW[0]" :max="LIMITS.agentsW[1]" label="Resize the agents panel" @size="setSize('agentsW', $event)" @reset="resetSize('agentsW')" />
-    <AgentsPanel :class="{ collapsed: !layout.agents }" :workspace-id="props.workspaceId" :runs="agents" :detail="detail" :flow="flow" :node="node" :busy="busy" :action-error="actionError" @select-run="pick" @select-node="node = $event" @cancel="cancel" @decide="decide" @review="showReview = true" />
+    <AgentsPanel :class="{ collapsed: !layout.agents }" :part="phone ? (phonePanel === 'chat' ? 'chat' : 'runs') : 'all'" :workspace-id="props.workspaceId" :runs="agents" :detail="detail" :flow="flow" :node="node" :busy="busy" :action-error="actionError" @select-run="pick" @select-node="node = $event" @cancel="cancel" @decide="decide" @review="showReview = true" />
 
     <FlowStrip v-if="flow && run && detail" class="flow-area" :flow="flow" :run="run" :tasks="detail.tasks" :selected="node" @select="node = node === $event ? null : $event" />
 
     <nav v-if="phone" class="phone-switch" aria-label="Project screens">
+      <button type="button" :class="{ on: phonePanel === 'chat' }" :aria-pressed="phonePanel === 'chat'" @click="phonePanel = 'chat'">Chat</button>
       <button type="button" :class="{ on: phonePanel === 'agents' }" :aria-pressed="phonePanel === 'agents'" @click="phonePanel = 'agents'">Agents</button>
       <button type="button" :class="{ on: phonePanel === 'review' }" :aria-pressed="phonePanel === 'review'" @click="phonePanel = 'review'">Review</button>
       <button type="button" :class="{ on: phonePanel === 'files' }" :aria-pressed="phonePanel === 'files'" @click="phonePanel = 'files'">Files</button>
